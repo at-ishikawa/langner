@@ -30,11 +30,11 @@ import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTy
 function sourceLabel(source: QuizType): string {
   switch (source) {
     case QuizType.REVERSE:
-      return `${MEANING_TO_WORD} — recall the word`;
+      return `${MEANING_TO_WORD} — see the meaning, type the word`;
     case QuizType.SENTENCE:
       return `${WORD_TO_SENTENCE} — use the word in a sentence`;
     default:
-      return `${WORD_TO_MEANING} — recall the meaning`;
+      return `${WORD_TO_MEANING} — see the word, type its meaning`;
   }
 }
 

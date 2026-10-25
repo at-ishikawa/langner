@@ -137,7 +137,7 @@ describe("RelearnSessionPage", () => {
     renderPage();
     expect(screen.getByText("alpha")).toBeInTheDocument();
     expect(screen.getByText("2 words left")).toBeInTheDocument();
-    expect(screen.getByText(/Word → Meaning — recall the meaning/)).toBeInTheDocument();
+    expect(screen.getByText(/Word → Meaning — see the word, type its meaning/)).toBeInTheDocument();
   });
 
   it("renders a reverse-format card as meaning-to-word", () => {
