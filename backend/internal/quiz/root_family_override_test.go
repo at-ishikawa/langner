@@ -62,7 +62,9 @@ func TestOverrideRootFamilyMeaning(t *testing.T) {
 		assert.Equal(t, learning.RootFamilyLogValues{MeaningCorrect: false, Status: "misunderstood", Quality: 1, IntervalDays: before[0].IntervalDays}, got.Original)
 
 		row := repo.logs[0]
-		wantInterval := svc.rootFamilyInterval(nil, notebook.LearnedStatusUnderstood, int(notebook.QualityCorrect), row.LearnedAt)
+		calculator, err := svc.rootFamilyCalculator(ctx, 0)
+		require.NoError(t, err)
+		wantInterval := rootFamilyInterval(calculator, nil, notebook.LearnedStatusUnderstood, int(notebook.QualityCorrect), row.LearnedAt)
 		assert.Equal(t, "understood", row.Status)
 		assert.Equal(t, int(notebook.QualityCorrect), row.Quality)
 		assert.Equal(t, wantInterval, row.IntervalDays, "the interval follows the correct verdict")

@@ -248,6 +248,9 @@ func BuildHandler(cfg *config.Config) (http.Handler, *AuthComponents, func(), er
 	// Record each graded answer of the normal quizzes with its attempt (DB
 	// mode only).
 	svc.SetAnswerGradeRepository(repos.AnswerGrades)
+	// Each user's answers are scheduled with their own review schedule
+	// (Settings), else the quiz config default.
+	svc.SetIntervalSchedules(repos.Intervals)
 
 	if content != nil {
 		svc.SetContent(content, dictionaryEntries)

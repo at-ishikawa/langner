@@ -33,6 +33,10 @@ func (s *Service) OverrideRootFamilyMeaning(ctx context.Context, userID, attempt
 	if err != nil {
 		return RootFamilyOverrideResult{}, err
 	}
+	calculator, err := s.rootFamilyCalculator(ctx, userID)
+	if err != nil {
+		return RootFamilyOverrideResult{}, err
+	}
 	correct := attempt.SortedCorrectly && markCorrect
 	status, quality := notebook.LearnedStatusMisunderstood, int(notebook.QualityWrong)
 	if correct {
@@ -42,7 +46,7 @@ func (s *Service) OverrideRootFamilyMeaning(ctx context.Context, userID, attempt
 		MeaningCorrect: markCorrect,
 		Status:         string(status),
 		Quality:        quality,
-		IntervalDays:   s.rootFamilyInterval(older, status, quality, attempt.LearnedAt),
+		IntervalDays:   rootFamilyInterval(calculator, older, status, quality, attempt.LearnedAt),
 	}
 	result, err := s.rewriteRootFamilyAttempt(ctx, userID, attempt, values)
 	if err != nil {

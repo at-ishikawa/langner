@@ -68,12 +68,13 @@ func DataTablesInDependencyOrder() []string {
 		"semantic_concepts",
 		"definition_concepts",
 		"dictionary_entries",
-		"cli_device_codes",     // -> users (migration 029 CLI device flow); child of users
-		"cli_refresh_tokens",   // -> users (migration 030 CLI refresh tokens); child of users
-		"user_llm_credentials", // -> users (migration 034 per-user LLM keys); child of users
-		"root_family_logs",     // -> users (migration 043 Root Family quiz series)
-		"root_family_skips",    // -> users (migration 043 Root Family exclusions)
-		"pronunciation_audio",  // leaf (migration 044 shared root pronunciations)
+		"cli_device_codes",       // -> users (migration 029 CLI device flow); child of users
+		"cli_refresh_tokens",     // -> users (migration 030 CLI refresh tokens); child of users
+		"user_llm_credentials",   // -> users (migration 034 per-user LLM keys); child of users
+		"root_family_logs",       // -> users (migration 043 Root Family quiz series)
+		"root_family_skips",      // -> users (migration 043 Root Family exclusions)
+		"pronunciation_audio",    // leaf (migration 044 shared root pronunciations)
+		"user_interval_settings", // -> users (migration 042 per-user review schedule); child of users
 		// Notebook content (migration 038), children first; all -> notebooks.
 		"content_corrections",
 		"content_relations",

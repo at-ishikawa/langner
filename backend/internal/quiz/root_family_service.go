@@ -676,6 +676,10 @@ func (s *Service) SubmitRootFamilyRound(ctx context.Context, userID int64, sub R
 	for _, k := range sub.Targets {
 		targets[k.Canonical()] = true
 	}
+	calculator, err := s.rootFamilyCalculator(ctx, userID)
+	if err != nil {
+		return RootFamilyRoundResult{}, err
+	}
 	now := time.Now()
 	var logs []learning.RootFamilyLog
 	var saved []int // result index of each log
@@ -689,7 +693,7 @@ func (s *Service) SubmitRootFamilyRound(ctx context.Context, userID int64, sub R
 		if r.Correct {
 			status = notebook.LearnedStatusUnderstood
 		}
-		interval := s.rootFamilyInterval(state.logs[r.Family.Key.Canonical()], status, qualities[f], now)
+		interval := rootFamilyInterval(calculator, state.logs[r.Family.Key.Canonical()], status, qualities[f], now)
 		logs = append(logs, learning.RootFamilyLog{
 			UserID: userID, Key: r.Family.Key, Status: string(status),
 			SortedCorrectly: r.SortedCorrectly, MeaningCorrect: r.MeaningCorrect, MeaningAnswer: r.MeaningAnswer,
@@ -741,13 +745,25 @@ func checkRootFamilyTargets(catalog rootFamilyCatalog, state rootFamilyState, su
 	return nil
 }
 
+// rootFamilyCalculator is the calculator userID's root family attempts are
+// scheduled with: their own review schedule, else the quiz config default
+// (intervals.CalculatorFor). A failed lookup is RFQ-109.
+func (s *Service) rootFamilyCalculator(ctx context.Context, userID int64) (notebook.IntervalCalculator, error) {
+	calculator, err := s.intervals.CalculatorFor(ctx, userID)
+	if err != nil {
+		return nil, apperr.Errorf(apperr.RootFamilyScheduleLoadFailed, "load the review schedule of user %d: %w", userID, err)
+	}
+	return calculator, nil
+}
+
 // rootFamilyInterval is THE interval of a graded root family attempt: the
 // calculator's next interval after the family's earlier logs (older, newest
 // first) for an attempt of status and quality at learnedAt. Grading a round
-// and marking a result correct / incorrect both use it.
-func (s *Service) rootFamilyInterval(older []notebook.LearningRecord, status notebook.LearnedStatus, quality int, learnedAt time.Time) int {
+// and marking a result correct / incorrect both use it, with the user's
+// calculator (rootFamilyCalculator).
+func rootFamilyInterval(calculator notebook.IntervalCalculator, older []notebook.LearningRecord, status notebook.LearnedStatus, quality int, learnedAt time.Time) int {
 	tentative := notebook.LearningRecord{Status: status, LearnedAt: notebook.NewDate(learnedAt), Quality: quality, QuizType: string(notebook.QuizTypeRootFamily)}
-	interval, _ := s.calculator.NextIntervalForWrite(older, tentative)
+	interval, _ := calculator.NextIntervalForWrite(older, tentative)
 	return interval
 }
 
