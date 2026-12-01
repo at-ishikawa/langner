@@ -2504,7 +2504,7 @@ func TestMaskWord(t *testing.T) {
 // start page would put "Session 10" before "Session 2" — visible
 // regression vs how etymology orders the same book.
 //
-// Per-section ReviewCount semantics are owned by countDefinitionNotes
+// Per-section ReviewCount semantics are owned by definitionNoteKeys
 // (notes without a history don't "need review" yet) and tested
 // elsewhere; this test stays focused on ordering.
 func TestDefinitionsSectionSummaries_NaturalSessionOrdering(t *testing.T) {
@@ -2573,7 +2573,7 @@ func TestDefinitionsSectionSummaries_IndexOrderPrimary(t *testing.T) {
 // the vocab start-page badge count equals what the standard/reverse
 // quiz actually loads for a definitions-only book.
 //
-// The mismatch this guards against: countDefinitionNotes used to skip
+// The mismatch this guards against: definitionNoteKeys used to skip
 // the per-type SkippedAt gate that loadDefinitionCards /
 // loadDefinitionReverseCards apply, so the badge over-counted any
 // note the user had excluded from that quiz mode (and per-section

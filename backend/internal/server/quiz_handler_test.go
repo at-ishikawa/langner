@@ -248,6 +248,45 @@ func TestQuizHandler_StartQuiz_WithStoryNotebook(t *testing.T) {
 	assert.NotEmpty(t, flashcards[0].GetExamples())
 }
 
+// A combined Standard + Reverse session starts the Reverse half with
+// exclude_standard_due: a word the Standard half serves is not served again in
+// Reverse, while the plain Reverse quiz still serves it.
+func TestQuizHandler_StartReverseQuiz_ExcludeStandardDue(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	handler, _ := newTestHandlerWithFixtures(t, mock_inference.NewMockClient(ctrl))
+	ctx := context.Background()
+
+	standard, err := handler.StartQuiz(ctx, connect.NewRequest(&apiv1.StartQuizRequest{
+		NotebookIds: []string{"test-vocab"}, IncludeUnstudied: true,
+	}))
+	require.NoError(t, err)
+	require.Len(t, standard.Msg.GetFlashcards(), 1)
+	assert.Equal(t, "serendipity", standard.Msg.GetFlashcards()[0].GetEntry())
+
+	plain, err := handler.StartReverseQuiz(ctx, connect.NewRequest(&apiv1.StartReverseQuizRequest{
+		NotebookIds: []string{"test-vocab"}, IncludeUnstudied: true,
+	}))
+	require.NoError(t, err)
+	assert.Len(t, plain.Msg.GetFlashcards(), 1, "the plain Reverse quiz still serves the word")
+
+	combined, err := handler.StartReverseQuiz(ctx, connect.NewRequest(&apiv1.StartReverseQuizRequest{
+		NotebookIds: []string{"test-vocab"}, IncludeUnstudied: true, ExcludeStandardDue: true,
+	}))
+	require.NoError(t, err)
+	assert.Empty(t, combined.Msg.GetFlashcards(), "a word asked in Standard must not be asked in Reverse too")
+}
+
+func TestQuizHandler_StartReverseQuiz_ExcludeStandardDueRejectsMissingContext(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	handler, _ := newTestHandlerWithFixtures(t, mock_inference.NewMockClient(ctrl))
+
+	_, err := handler.StartReverseQuiz(context.Background(), connect.NewRequest(&apiv1.StartReverseQuizRequest{
+		NotebookIds: []string{"test-vocab"}, ExcludeStandardDue: true, ListMissingContext: true,
+	}))
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+}
+
 func TestQuizHandler_StartQuiz_WithNotebookSections(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockClient := mock_inference.NewMockClient(ctrl)

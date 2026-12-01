@@ -159,6 +159,10 @@ message NotebookSummary {
   // toggle. Grammar summaries are 0. The Vocabulary tab lists a notebook iff
   // this is > 0, so grammar-only and definition-less journal rows drop out.
   int32 vocabulary_count = 11;
+  // combined_review_count is the number of distinct words a Standard + Reverse
+  // session asks for this notebook: words due in either direction, each counted
+  // once (a word due both ways is asked in ONE direction per session).
+  int32 combined_review_count = 12;
 }
 
 // NotebookSectionSummary holds the display title and per-mode review counts
@@ -170,6 +174,8 @@ message NotebookSectionSummary {
   int32 etymology_review_count = 4;
   int32 etymology_reverse_review_count = 5;
   int32 grammar_review_count = 6;
+  // combined_review_count: see NotebookSummary.combined_review_count.
+  int32 combined_review_count = 7;
 }
 
 // NotebookSection narrows a quiz request to specific sections within a single
@@ -305,6 +311,13 @@ message StartReverseQuizRequest {
   // reverse SR interval. Ignored when list_missing_context is set (that
   // mode lists by context presence, not review state).
   bool include_unstudied = 4;
+  // exclude_standard_due drops every word that the standard quiz would also
+  // serve for the same selection (notebook_sections + include_unstudied). A
+  // combined Standard + Reverse session sets it so a word due in both
+  // directions is asked only once, in Standard: a Standard card shows the word
+  // (the Reverse answer) and Reverse feedback shows the meaning (the Standard
+  // answer), so asking both would leak one answer into the other.
+  bool exclude_standard_due = 5;
 }
 
 message StartReverseQuizResponse {

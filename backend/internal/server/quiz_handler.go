@@ -91,6 +91,7 @@ func (h *QuizHandler) GetQuizOptions(ctx context.Context, req *connect.Request[a
 			sections = append(sections, &apiv1.NotebookSectionSummary{
 				Title:                       sec.Title,
 				ReviewCount:                 int32(sec.ReviewCount),
+				CombinedReviewCount:         int32(sec.CombinedReviewCount),
 				ReverseReviewCount:          int32(sec.ReverseReviewCount),
 				EtymologyReviewCount:        int32(sec.EtymologyReviewCount),
 				EtymologyReverseReviewCount: int32(sec.EtymologyReverseReviewCount),
@@ -104,6 +105,7 @@ func (h *QuizHandler) GetQuizOptions(ctx context.Context, req *connect.Request[a
 			EtymologyReverseReviewCount: int32(s.EtymologyReverseReviewCount),
 			GrammarReviewCount:          int32(s.GrammarReviewCount),
 			VocabularyCount:             int32(s.VocabularyCount),
+			CombinedReviewCount:         int32(s.CombinedReviewCount),
 			HasContent:                  s.HasContent,
 			Sections:                    sections,
 		})
@@ -271,7 +273,18 @@ func (h *QuizHandler) StartReverseQuiz(ctx context.Context, req *connect.Request
 		return nil, err
 	}
 	userID, _ := auth.UserIDFromContext(ctx)
-	cards, err := h.svc.LoadReverseCards(userID, notebookIDs, req.Msg.GetListMissingContext(), req.Msg.GetIncludeUnstudied(), sectionTitles)
+	var cards []quiz.ReverseCard
+	if req.Msg.GetExcludeStandardDue() {
+		// A combined Standard + Reverse session asks for review state; the
+		// missing-context listing is a different selection, so refuse the mix
+		// instead of silently ignoring one of the two flags.
+		if req.Msg.GetListMissingContext() {
+			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("exclude_standard_due cannot be combined with list_missing_context"))
+		}
+		cards, err = h.svc.LoadReverseCardsExcludingStandard(userID, notebookIDs, req.Msg.GetIncludeUnstudied(), sectionTitles)
+	} else {
+		cards, err = h.svc.LoadReverseCards(userID, notebookIDs, req.Msg.GetListMissingContext(), req.Msg.GetIncludeUnstudied(), sectionTitles)
+	}
 	if err != nil {
 		var notFoundErr *quiz.NotFoundError
 		if errors.As(err, &notFoundErr) {

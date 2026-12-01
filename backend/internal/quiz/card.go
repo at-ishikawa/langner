@@ -87,6 +87,11 @@ type NotebookSummary struct {
 	EtymologyReviewCount        int
 	EtymologyReverseReviewCount int
 	GrammarReviewCount          int
+	// CombinedReviewCount is how many distinct words a Standard + Reverse
+	// session asks: words due in either direction, a word due both ways
+	// counted once (it is asked in one direction only — see
+	// Service.LoadReverseCardsExcludingStandard).
+	CombinedReviewCount int
 	// VocabularyCount is the STRUCTURAL number of vocabulary entries the
 	// notebook has (definitions in a definitions book, scene definitions
 	// across a story/journal, or flashcard cards) — how many words COULD be
@@ -116,6 +121,7 @@ type NotebookSectionSummary struct {
 	EtymologyReviewCount        int
 	EtymologyReverseReviewCount int
 	GrammarReviewCount          int
+	CombinedReviewCount         int
 }
 
 // GradeResult holds the outcome of grading a user's answer.

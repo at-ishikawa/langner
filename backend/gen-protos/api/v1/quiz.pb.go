@@ -327,8 +327,12 @@ type NotebookSummary struct {
 	// toggle. Grammar summaries are 0. The Vocabulary tab lists a notebook iff
 	// this is > 0, so grammar-only and definition-less journal rows drop out.
 	VocabularyCount int32 `protobuf:"varint,11,opt,name=vocabulary_count,json=vocabularyCount,proto3" json:"vocabulary_count,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// combined_review_count is the number of distinct words a Standard + Reverse
+	// session asks for this notebook: words due in either direction, each counted
+	// once (a word due both ways is asked in ONE direction per session).
+	CombinedReviewCount int32 `protobuf:"varint,12,opt,name=combined_review_count,json=combinedReviewCount,proto3" json:"combined_review_count,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *NotebookSummary) Reset() {
@@ -438,6 +442,13 @@ func (x *NotebookSummary) GetVocabularyCount() int32 {
 	return 0
 }
 
+func (x *NotebookSummary) GetCombinedReviewCount() int32 {
+	if x != nil {
+		return x.CombinedReviewCount
+	}
+	return 0
+}
+
 // NotebookSectionSummary holds the display title and per-mode review counts
 // for a single section within a notebook.
 type NotebookSectionSummary struct {
@@ -448,8 +459,10 @@ type NotebookSectionSummary struct {
 	EtymologyReviewCount        int32                  `protobuf:"varint,4,opt,name=etymology_review_count,json=etymologyReviewCount,proto3" json:"etymology_review_count,omitempty"`
 	EtymologyReverseReviewCount int32                  `protobuf:"varint,5,opt,name=etymology_reverse_review_count,json=etymologyReverseReviewCount,proto3" json:"etymology_reverse_review_count,omitempty"`
 	GrammarReviewCount          int32                  `protobuf:"varint,6,opt,name=grammar_review_count,json=grammarReviewCount,proto3" json:"grammar_review_count,omitempty"`
-	unknownFields               protoimpl.UnknownFields
-	sizeCache                   protoimpl.SizeCache
+	// combined_review_count: see NotebookSummary.combined_review_count.
+	CombinedReviewCount int32 `protobuf:"varint,7,opt,name=combined_review_count,json=combinedReviewCount,proto3" json:"combined_review_count,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *NotebookSectionSummary) Reset() {
@@ -520,6 +533,13 @@ func (x *NotebookSectionSummary) GetEtymologyReverseReviewCount() int32 {
 func (x *NotebookSectionSummary) GetGrammarReviewCount() int32 {
 	if x != nil {
 		return x.GrammarReviewCount
+	}
+	return 0
+}
+
+func (x *NotebookSectionSummary) GetCombinedReviewCount() int32 {
+	if x != nil {
+		return x.CombinedReviewCount
 	}
 	return 0
 }
@@ -1329,8 +1349,15 @@ type StartReverseQuizRequest struct {
 	// reverse SR interval. Ignored when list_missing_context is set (that
 	// mode lists by context presence, not review state).
 	IncludeUnstudied bool `protobuf:"varint,4,opt,name=include_unstudied,json=includeUnstudied,proto3" json:"include_unstudied,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// exclude_standard_due drops every word that the standard quiz would also
+	// serve for the same selection (notebook_sections + include_unstudied). A
+	// combined Standard + Reverse session sets it so a word due in both
+	// directions is asked only once, in Standard: a Standard card shows the word
+	// (the Reverse answer) and Reverse feedback shows the meaning (the Standard
+	// answer), so asking both would leak one answer into the other.
+	ExcludeStandardDue bool `protobuf:"varint,5,opt,name=exclude_standard_due,json=excludeStandardDue,proto3" json:"exclude_standard_due,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *StartReverseQuizRequest) Reset() {
@@ -1387,6 +1414,13 @@ func (x *StartReverseQuizRequest) GetNotebookSections() []*NotebookSection {
 func (x *StartReverseQuizRequest) GetIncludeUnstudied() bool {
 	if x != nil {
 		return x.IncludeUnstudied
+	}
+	return false
+}
+
+func (x *StartReverseQuizRequest) GetExcludeStandardDue() bool {
+	if x != nil {
+		return x.ExcludeStandardDue
 	}
 	return false
 }
@@ -6552,7 +6586,7 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x15GetQuizOptionsRequest\x12+\n" +
 	"\x11include_unstudied\x18\x01 \x01(\bR\x10includeUnstudied\"O\n" +
 	"\x16GetQuizOptionsResponse\x125\n" +
-	"\tnotebooks\x18\x01 \x03(\v2\x17.api.v1.NotebookSummaryR\tnotebooks\"\xe4\x03\n" +
+	"\tnotebooks\x18\x01 \x03(\v2\x17.api.v1.NotebookSummaryR\tnotebooks\"\x98\x04\n" +
 	"\x0fNotebookSummary\x12\x1f\n" +
 	"\vnotebook_id\x18\x01 \x01(\tR\n" +
 	"notebookId\x12\x12\n" +
@@ -6567,14 +6601,16 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x1eetymology_reverse_review_count\x18\t \x01(\x05R\x1betymologyReverseReviewCount\x120\n" +
 	"\x14grammar_review_count\x18\n" +
 	" \x01(\x05R\x12grammarReviewCount\x12)\n" +
-	"\x10vocabulary_count\x18\v \x01(\x05R\x0fvocabularyCount\"\xb0\x02\n" +
+	"\x10vocabulary_count\x18\v \x01(\x05R\x0fvocabularyCount\x122\n" +
+	"\x15combined_review_count\x18\f \x01(\x05R\x13combinedReviewCount\"\xe4\x02\n" +
 	"\x16NotebookSectionSummary\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12!\n" +
 	"\freview_count\x18\x02 \x01(\x05R\vreviewCount\x120\n" +
 	"\x14reverse_review_count\x18\x03 \x01(\x05R\x12reverseReviewCount\x124\n" +
 	"\x16etymology_review_count\x18\x04 \x01(\x05R\x14etymologyReviewCount\x12C\n" +
 	"\x1eetymology_reverse_review_count\x18\x05 \x01(\x05R\x1betymologyReverseReviewCount\x120\n" +
-	"\x14grammar_review_count\x18\x06 \x01(\x05R\x12grammarReviewCount\"b\n" +
+	"\x14grammar_review_count\x18\x06 \x01(\x05R\x12grammarReviewCount\x122\n" +
+	"\x15combined_review_count\x18\a \x01(\x05R\x13combinedReviewCount\"b\n" +
 	"\x0fNotebookSection\x12(\n" +
 	"\vnotebook_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\n" +
 	"notebookId\x12%\n" +
@@ -6639,12 +6675,13 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x19BatchSubmitAnswersRequest\x12?\n" +
 	"\aanswers\x18\x01 \x03(\v2\x1b.api.v1.SubmitAnswerRequestB\b\xbaH\x05\x92\x01\x02\b\x01R\aanswers\"X\n" +
 	"\x1aBatchSubmitAnswersResponse\x12:\n" +
-	"\tresponses\x18\x01 \x03(\v2\x1c.api.v1.SubmitAnswerResponseR\tresponses\"\xe1\x01\n" +
+	"\tresponses\x18\x01 \x03(\v2\x1c.api.v1.SubmitAnswerResponseR\tresponses\"\x93\x02\n" +
 	"\x17StartReverseQuizRequest\x12!\n" +
 	"\fnotebook_ids\x18\x01 \x03(\tR\vnotebookIds\x120\n" +
 	"\x14list_missing_context\x18\x02 \x01(\bR\x12listMissingContext\x12D\n" +
 	"\x11notebook_sections\x18\x03 \x03(\v2\x17.api.v1.NotebookSectionR\x10notebookSections\x12+\n" +
-	"\x11include_unstudied\x18\x04 \x01(\bR\x10includeUnstudied\"T\n" +
+	"\x11include_unstudied\x18\x04 \x01(\bR\x10includeUnstudied\x120\n" +
+	"\x14exclude_standard_due\x18\x05 \x01(\bR\x12excludeStandardDue\"T\n" +
 	"\x18StartReverseQuizResponse\x128\n" +
 	"\n" +
 	"flashcards\x18\x01 \x03(\v2\x18.api.v1.ReverseFlashcardR\n" +

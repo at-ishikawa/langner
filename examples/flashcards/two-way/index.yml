@@ -1,0 +1,4 @@
+id: two-way
+name: "Two-Way Review"
+notebooks:
+  - ./decks.yml

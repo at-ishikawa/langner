@@ -1,0 +1,32 @@
+# Cards for a Standard + Reverse session (see the vocabulary quiz in README).
+# A word due in both directions is asked once, in Standard; a word due only in
+# Reverse is asked in Reverse. "racked up" is stored under its dictionary form
+# "rack up", so the Standard card shows "rack up" while the Reverse card
+# expects "racked up" — both name the same word.
+- title: "Plans"
+  description: "Idioms about plans and decisions"
+  date: 2025-04-01T00:00:00Z
+  cards:
+    - expression: "take a rain check"
+      meaning: "to decline an invitation now but offer to accept it another time"
+      examples:
+        - "I'm busy tonight, so can I take a rain check on dinner?"
+    - expression: "call the shots"
+      meaning: "to be the person who makes the decisions"
+      examples:
+        - text: "In this kitchen, the head chef calls the shots."
+          highlight: "calls the shots"
+
+- title: "Money"
+  description: "Idioms about money"
+  date: 2025-04-08T00:00:00Z
+  cards:
+    - expression: "make ends meet"
+      meaning: "to earn just enough money to pay for what you need"
+      examples:
+        - "Working two jobs, he could barely make ends meet."
+    - expression: "racked up"
+      definition: "rack up"
+      meaning: "to gradually collect a large amount of something"
+      examples:
+        - "She racked up a lot of debt on her credit card."
