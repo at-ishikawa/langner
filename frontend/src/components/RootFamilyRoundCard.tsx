@@ -2,8 +2,10 @@
 
 import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { Box, Button, Input, Spinner, Text, VStack } from "@chakra-ui/react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import {
   quizClient,
+  messageForActionError,
   messageForRpcError,
   type RootFamilyRound,
   type SubmitRootFamilyRoundResponse,
@@ -21,6 +23,20 @@ import RootFamilyFeedback from "@/components/RootFamilyFeedback";
 // a failed submit shows its error (with its code) and stays on step 2.
 
 const NOT_RELATED = -1;
+
+// llmKeyCodes are the statuses the server uses for a missing, invalid or
+// exhausted grader key (server.mapGradeError); their message says to fix the
+// key in Settings.
+const llmKeyCodes = new Set([Code.FailedPrecondition, Code.Unauthenticated, Code.ResourceExhausted]);
+
+// submitErrorMessage is what a failed submit shows: the grader-key message
+// for a key problem, else the server's coded message — never an uncoded
+// error's internals.
+function submitErrorMessage(err: unknown): string {
+  const fallback = "Couldn't save this round.";
+  if (err instanceof ConnectError && llmKeyCodes.has(err.code)) return messageForRpcError(err, fallback);
+  return messageForActionError(err, fallback);
+}
 
 type Step = "sort" | "name" | "feedback";
 
@@ -94,7 +110,7 @@ export default function RootFamilyRoundCard({ round, isLast, onNext }: Props) {
       setResult(res);
       setStep("feedback");
     } catch (e) {
-      setError(messageForRpcError(e, "Couldn't save this round."));
+      setError(submitErrorMessage(e));
     } finally {
       setSubmitting(false);
     }

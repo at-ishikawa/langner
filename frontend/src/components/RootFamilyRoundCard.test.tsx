@@ -193,6 +193,22 @@ describe("RootFamilyRoundCard", () => {
     expect(screen.getByLabelText("What does the shared root of Group 1 mean?")).toHaveValue("to shine");
   });
 
+  it("shows a plain message, not an uncoded failure's internals, or the key message for a key problem", async () => {
+    vi.mocked(quizClient.submitRootFamilyRound)
+      .mockRejectedValueOnce(new ConnectError("dial tcp 10.0.0.1:8080: connection refused", Code.Unavailable))
+      .mockRejectedValueOnce(new ConnectError("no LLM API key", Code.FailedPrecondition));
+    renderCard();
+    sortAll();
+    nameGroups();
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save this round.");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("dial tcp");
+
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Add one in Settings"));
+    expect(screen.queryAllByTestId("root-family-feedback")).toHaveLength(0);
+  });
+
   it("disables the buttons while the round is being checked", async () => {
     let resolve: (r: SubmitRootFamilyRoundResponse) => void = () => {};
     vi.mocked(quizClient.submitRootFamilyRound).mockReturnValue(
