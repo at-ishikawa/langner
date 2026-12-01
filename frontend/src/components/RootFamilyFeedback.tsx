@@ -1,0 +1,211 @@
+"use client";
+
+import { useState } from "react";
+import { Box, Button, Spinner, Text, VStack } from "@chakra-ui/react";
+import {
+  quizClient,
+  messageForRpcError,
+  type RootFamilyResult,
+  type SubmitRootFamilyRoundResponse,
+} from "@/lib/client";
+import { PronounceButton } from "@/components/PronounceButton";
+
+// RootFamilyFeedback shows a graded round: one card per root family — the
+// root, ✓/✗ for the sort and for the meaning, and EVERY word of the family with
+// its meaning (study only, not graded), the misplaced ones marked with where
+// they were put — then the look-alikes. Each card has its own Exclude action, a
+// deliberate "stop quizzing this root family" that is separate from answering
+// wrong; its state changes only after the server confirmed it.
+
+// placedLabel names the group a word was put in: placed_group is 1-based and 0
+// means "Not related".
+function placedLabel(placedGroup: number): string {
+  return placedGroup === 0 ? "Not related" : `Group ${placedGroup}`;
+}
+
+function Mark({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <Text as="span" fontSize="sm" fontWeight="semibold" color={ok ? "green.fg" : "red.fg"}>
+      {ok ? "✓" : "✗"} {label}
+    </Text>
+  );
+}
+
+function FamilyCard({ family }: { family: RootFamilyResult }) {
+  const [excluded, setExcluded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const toggleExclude = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (excluded) {
+        await quizClient.resumeRootFamily({ key: family.key });
+      } else {
+        await quizClient.excludeRootFamily({ key: family.key });
+      }
+      setExcluded(!excluded);
+    } catch (e) {
+      setError(
+        messageForRpcError(e, excluded ? "Couldn't resume this root family." : "Couldn't exclude this root family."),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Box
+      data-testid="root-family-feedback"
+      p={4}
+      bg="panel"
+      borderWidth="1px"
+      borderColor={family.correct ? "green.muted" : "red.muted"}
+      borderRadius="lg"
+    >
+      <Box display="flex" justifyContent="space-between" alignItems="baseline" gap={2} flexWrap="wrap">
+        <Text fontWeight="bold" fontSize="lg" css={{ overflowWrap: "anywhere" }}>
+          {family.origin}{" "}
+          <Text as="span" fontSize="sm" fontWeight="normal" color="fg.muted">
+            {family.language}
+          </Text>
+        </Text>
+        <Text fontSize="xs" color="fg.muted">
+          {family.matchedGroup > 0 ? `Your ${placedLabel(family.matchedGroup)}` : "No group matched"}
+        </Text>
+      </Box>
+      <Text>“{family.meaning}”</Text>
+      {(family.englishForms.length > 0 || family.forms.length > 0) && (
+        <Box display="flex" flexWrap="wrap" gap={1} mt={1}>
+          {[...family.englishForms, ...family.forms].map((f) => (
+            <Text
+              as="span"
+              key={f}
+              px={2}
+              borderRadius="full"
+              borderWidth="1px"
+              borderColor="border"
+              fontSize="xs"
+              fontFamily="mono"
+            >
+              {f}
+            </Text>
+          ))}
+        </Box>
+      )}
+      {family.note && (
+        <Text fontSize="sm" color="fg.muted" mt={1}>
+          {family.note}
+        </Text>
+      )}
+
+      <Box display="flex" gap={4} mt={3} flexWrap="wrap">
+        <Mark ok={family.sortedCorrectly} label="Sorted" />
+        <Mark ok={family.meaningCorrect} label="Meaning" />
+      </Box>
+      <Text fontSize="sm" mt={1} css={{ overflowWrap: "anywhere" }}>
+        You wrote: {family.meaningAnswer ? `“${family.meaningAnswer}”` : "(nothing)"} · Root meaning: “{family.meaning}”
+      </Text>
+      {!family.meaningCorrect && family.meaningReason && (
+        <Text fontSize="xs" color="fg.muted">
+          {family.meaningReason}
+        </Text>
+      )}
+
+      <Text fontSize="xs" fontWeight="semibold" color="fg.muted" mt={3} mb={1}>
+        All words from this root
+      </Text>
+      <VStack align="stretch" gap={1}>
+        {family.members.map((m) => {
+          const misplaced = m.inRound && !m.placedCorrectly;
+          return (
+            <Box
+              key={m.word}
+              data-misplaced={misplaced ? "true" : undefined}
+              px={2}
+              py={1}
+              borderRadius="md"
+              bg={misplaced ? "red.subtle" : "transparent"}
+            >
+              <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
+                <Text fontWeight="semibold" css={{ overflowWrap: "anywhere" }}>
+                  {m.word}
+                </Text>
+                <PronounceButton text={m.word} />
+                {!m.inRound && (
+                  <Text as="span" fontSize="xs" color="fg.muted">
+                    (not in this round)
+                  </Text>
+                )}
+              </Box>
+              <Text fontSize="sm" color="fg.muted" css={{ overflowWrap: "anywhere" }}>
+                {m.meaning}
+              </Text>
+              {misplaced && (
+                <Text fontSize="xs" color="red.fg">
+                  You put it in {placedLabel(m.placedGroup)}; it belongs to {family.origin}.
+                </Text>
+              )}
+            </Box>
+          );
+        })}
+      </VStack>
+
+      <Box display="flex" alignItems="center" justifyContent="space-between" gap={2} mt={3} flexWrap="wrap">
+        <Text fontSize="xs" color="fg.muted">
+          {excluded
+            ? "Excluded — this root family won't be quizzed."
+            : family.nextReviewDate
+              ? `Next review: ${family.nextReviewDate}`
+              : "Due again next session"}
+        </Text>
+        <Button size="xs" variant="outline" disabled={busy} onClick={toggleExclude}>
+          {busy ? <Spinner size="xs" /> : excluded ? "Resume" : "Exclude from quiz"}
+        </Button>
+      </Box>
+      {error && (
+        <Text role="alert" color="red.fg" fontSize="sm" mt={1}>
+          {error}
+        </Text>
+      )}
+    </Box>
+  );
+}
+
+export default function RootFamilyFeedback({ result }: { result: SubmitRootFamilyRoundResponse }) {
+  return (
+    <VStack align="stretch" gap={3}>
+      {result.families.map((f) => (
+        <FamilyCard key={`${f.key?.notebookId}|${f.key?.origin}|${f.key?.language}|${f.key?.sense}`} family={f} />
+      ))}
+      {result.lookAlikes.length > 0 && (
+        <Box p={4} bg="panel" borderWidth="1px" borderColor="border" borderRadius="lg">
+          <Text fontWeight="bold" mb={2}>
+            Look-alikes
+          </Text>
+          <VStack align="stretch" gap={2}>
+            {result.lookAlikes.map((la) => (
+              <Box key={la.word} data-misplaced={la.placedCorrectly ? undefined : "true"}>
+                <Box display="flex" alignItems="center" gap={2} flexWrap="wrap">
+                  <Text fontWeight="semibold">{la.word}</Text>
+                  <Mark ok={la.placedCorrectly} label="Not related" />
+                </Box>
+                {!la.placedCorrectly && (
+                  <Text fontSize="xs" color="red.fg">
+                    You put it in {placedLabel(la.placedGroup)}; it only looks like {la.looksLike}.
+                  </Text>
+                )}
+                {la.note && (
+                  <Text fontSize="sm" color="fg.muted">
+                    {la.note}
+                  </Text>
+                )}
+              </Box>
+            ))}
+          </VStack>
+        </Box>
+      )}
+    </VStack>
+  );
+}

@@ -132,6 +132,9 @@ Test yourself with several quiz modes, all powered by spaced repetition:
 
 Words with etymology origins are quizzed as part of these vocabulary quizzes, and each word's origin (its roots, prefixes, and suffixes with their meanings) is shown in the feedback.
 
+**Roots**
+- Sort a mix of words into groups that share a root, then type what each root means (for example "to shine"). Some words only look related — put those in "Not related". After you check a round, each root shows its spellings and meaning, every word that comes from it (with meanings, including words that weren't in the round), and the words you put in the wrong group. Roots are scheduled on their own: a root you sort and name correctly comes back later, one you miss stays due, and this never changes the review schedule of the individual words. Each root has an **Exclude from quiz** / **Resume** control. The quiz uses your etymology notebooks: a root needs at least two words whose `origin_parts` point to it. To add decoys, list words that only look like a root under the origin's optional `look_alikes` (`- { word: glorbin, note: "why it is unrelated" }`); see `examples/etymology/root-families-demo/`.
+
 **Relearn**
 - Re-drill the words you recently missed across every quiz mode. Words that share an etymology origin are grouped into one card — showing the origin, its meaning, and just the words you missed under it — so you can study a whole word family together. Relearn is practice only: it never changes your review schedule.
 

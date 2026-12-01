@@ -134,6 +134,14 @@ export type {
   ListGrammarMistakesResponse,
   ExcludeGrammarMistakeRequest,
   ResumeGrammarMistakeRequest,
+  RootFamilyKey,
+  RootFamilyNotebook,
+  RootFamilySummary,
+  RootFamilyRound,
+  RootFamilyResult,
+  RootFamilyMemberResult,
+  RootFamilyLookAlikeResult,
+  SubmitRootFamilyRoundResponse,
 } from "@/gen-protos/api/v1/quiz_pb";
 
 export { QuizType } from "@/gen-protos/api/v1/quiz_pb";

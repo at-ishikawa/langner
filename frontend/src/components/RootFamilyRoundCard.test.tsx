@@ -1,0 +1,248 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
+import { Code, ConnectError } from "@connectrpc/connect";
+import RootFamilyRoundCard from "./RootFamilyRoundCard";
+import { quizClient, type RootFamilyRound, type SubmitRootFamilyRoundResponse } from "@/lib/client";
+
+vi.mock("@/lib/client", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/client")>("@/lib/client");
+  return {
+    messageForRpcError: actual.messageForRpcError,
+    quizClient: {
+      submitRootFamilyRound: vi.fn(),
+      excludeRootFamily: vi.fn(),
+      resumeRootFamily: vi.fn(),
+    },
+  };
+});
+
+// Invented roots and words only.
+const glorb = { notebookId: "nb", origin: "glorbare", language: "Latin", sense: "" };
+const vexan = { notebookId: "nb", origin: "vexanare", language: "Latin", sense: "" };
+
+const round = {
+  families: [glorb, vexan],
+  words: ["glorbify", "vexanate", "glorpish", "vexantry", "glorbin"],
+  hasNotRelatedGroup: true,
+} as unknown as RootFamilyRound;
+
+const response = {
+  families: [
+    {
+      key: glorb,
+      origin: "glorbare",
+      language: "Latin",
+      meaning: "to shine",
+      note: "Look for glorb or glorp.",
+      englishForms: ["glorb", "glorp"],
+      forms: ["glorbatum"],
+      sortedCorrectly: false,
+      meaningCorrect: true,
+      correct: false,
+      meaningAnswer: "to shine",
+      meaningReason: "",
+      matchedGroup: 1,
+      learnedAt: "2026-06-10",
+      nextReviewDate: "",
+      members: [
+        { word: "glorbescent", meaning: "beginning to shine", inRound: false, placedCorrectly: false, placedGroup: 0 },
+        { word: "glorbify", meaning: "to make something shine", inRound: true, placedCorrectly: true, placedGroup: 1 },
+        { word: "glorpish", meaning: "slightly shiny", inRound: true, placedCorrectly: false, placedGroup: 2 },
+      ],
+    },
+    {
+      key: vexan,
+      origin: "vexanare",
+      language: "Latin",
+      meaning: "to carry",
+      note: "",
+      englishForms: ["vexan"],
+      forms: [],
+      sortedCorrectly: false,
+      meaningCorrect: false,
+      correct: false,
+      meaningAnswer: "to throw",
+      meaningReason: "Expected answer: \"to carry\".",
+      matchedGroup: 2,
+      learnedAt: "2026-06-10",
+      nextReviewDate: "",
+      members: [
+        { word: "vexanate", meaning: "to carry from place to place", inRound: true, placedCorrectly: true, placedGroup: 2 },
+        { word: "vexantry", meaning: "the work of carrying loads", inRound: true, placedCorrectly: true, placedGroup: 2 },
+      ],
+    },
+  ],
+  lookAlikes: [
+    { word: "glorbin", note: "from an unrelated word for a small cup", looksLike: "glorbare", placedCorrectly: true, placedGroup: 0 },
+  ],
+} as unknown as SubmitRootFamilyRoundResponse;
+
+function renderCard(onNext = vi.fn()) {
+  render(
+    <ChakraProvider value={defaultSystem}>
+      <RootFamilyRoundCard round={round} isLast={false} onNext={onNext} />
+    </ChakraProvider>,
+  );
+  return onNext;
+}
+
+const group = (name: string) => screen.getByRole("group", { name });
+
+function tapInto(word: string, target: string) {
+  fireEvent.click(screen.getByRole("button", { name: word }));
+  fireEvent.click(group(target));
+}
+
+function sortAll() {
+  tapInto("glorbify", "Group 1");
+  tapInto("glorpish", "Group 1");
+  tapInto("vexanate", "Group 2");
+  tapInto("vexantry", "Group 2");
+  tapInto("glorbin", "Not related");
+}
+
+function nameGroups(first = "to shine", second = "to carry") {
+  fireEvent.click(screen.getByRole("button", { name: "Next: name the groups" }));
+  fireEvent.change(screen.getByLabelText("What does the shared root of Group 1 mean?"), { target: { value: first } });
+  fireEvent.change(screen.getByLabelText("What does the shared root of Group 2 mean?"), { target: { value: second } });
+}
+
+describe("RootFamilyRoundCard", () => {
+  beforeEach(() => {
+    vi.mocked(quizClient.submitRootFamilyRound).mockReset();
+    vi.mocked(quizClient.excludeRootFamily).mockReset();
+    vi.mocked(quizClient.resumeRootFamily).mockReset();
+  });
+
+  it("sorts by tapping a word and then a group, and words can be moved again", () => {
+    renderCard();
+    expect(screen.getByText(/Sort these words into 2 groups/)).toBeInTheDocument();
+    const next = screen.getByRole("button", { name: "Next: name the groups" });
+    expect(next).toBeDisabled();
+
+    tapInto("glorbify", "Group 2");
+    expect(within(group("Group 2")).getByRole("button", { name: "glorbify" })).toBeInTheDocument();
+    tapInto("glorbify", "Group 1");
+    expect(within(group("Group 1")).getByRole("button", { name: "glorbify" })).toBeInTheDocument();
+    expect(within(group("Group 2")).queryByRole("button", { name: "glorbify" })).not.toBeInTheDocument();
+
+    tapInto("glorpish", "Group 1");
+    tapInto("vexanate", "Group 2");
+    tapInto("vexantry", "Group 2");
+    expect(next).toBeDisabled();
+    tapInto("glorbin", "Not related");
+    expect(next).toBeEnabled();
+  });
+
+  it("sorts by drag and drop", () => {
+    renderCard();
+    const word = screen.getByRole("button", { name: "vexanate" });
+    fireEvent.dragStart(word);
+    fireEvent.dragOver(group("Group 2"));
+    fireEvent.drop(group("Group 2"));
+    expect(within(group("Group 2")).getByRole("button", { name: "vexanate" })).toBeInTheDocument();
+    expect(within(group("Words to sort")).queryByRole("button", { name: "vexanate" })).not.toBeInTheDocument();
+  });
+
+  it("hides meanings until the feedback, then shows every word of each family", async () => {
+    vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(response);
+    renderCard();
+    sortAll();
+    expect(screen.queryByText("to make something shine")).not.toBeInTheDocument();
+    nameGroups();
+    expect(screen.queryByText("to make something shine")).not.toBeInTheDocument();
+    expect(screen.queryByText(/“to shine”/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+    await screen.findByText("to make something shine");
+
+    expect(quizClient.submitRootFamilyRound).toHaveBeenCalledWith({
+      families: [glorb, vexan],
+      groups: [
+        { words: ["glorbify", "glorpish"], meaning: "to shine" },
+        { words: ["vexanate", "vexantry"], meaning: "to carry" },
+      ],
+      notRelated: ["glorbin"],
+    });
+    const cards = screen.getAllByTestId("root-family-feedback");
+    expect(cards).toHaveLength(2);
+    // The full family, including a word that was not in this round.
+    expect(within(cards[0]).getByText("glorbescent")).toBeInTheDocument();
+    expect(within(cards[0]).getByText("(not in this round)")).toBeInTheDocument();
+    expect(within(cards[0]).getByText("beginning to shine")).toBeInTheDocument();
+    // A misplaced word says where it was put and where it belongs.
+    expect(within(cards[0]).getByText("You put it in Group 2; it belongs to glorbare.")).toBeInTheDocument();
+    expect(within(cards[1]).getByText(/You wrote: “to throw”/)).toBeInTheDocument();
+    expect(screen.getByText("from an unrelated word for a small cup")).toBeInTheDocument();
+  });
+
+  it("shows the error code of a failed submit and stays on the round", async () => {
+    vi.mocked(quizClient.submitRootFamilyRound).mockRejectedValue(
+      new ConnectError("Couldn't save this round. (Error RFQ-101)", Code.Internal),
+    );
+    renderCard();
+    sortAll();
+    nameGroups();
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save this round. (Error RFQ-101)");
+    expect(screen.queryAllByTestId("root-family-feedback")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Check answers" })).toBeEnabled();
+    expect(screen.getByLabelText("What does the shared root of Group 1 mean?")).toHaveValue("to shine");
+  });
+
+  it("disables the buttons while the round is being checked", async () => {
+    let resolve: (r: SubmitRootFamilyRoundResponse) => void = () => {};
+    vi.mocked(quizClient.submitRootFamilyRound).mockReturnValue(
+      new Promise<SubmitRootFamilyRoundResponse>((r) => {
+        resolve = r;
+      }),
+    );
+    renderCard();
+    sortAll();
+    nameGroups();
+    const check = screen.getByRole("button", { name: "Check answers" });
+    fireEvent.click(check);
+    fireEvent.click(check);
+
+    expect(check).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Back to sorting" })).toBeDisabled();
+    expect(screen.getByLabelText("What does the shared root of Group 1 mean?")).toBeDisabled();
+    expect(quizClient.submitRootFamilyRound).toHaveBeenCalledTimes(1);
+
+    resolve(response);
+    await screen.findByText("to make something shine");
+  });
+
+  it("excludes a family only after the server confirms, and shows a failure's code", async () => {
+    vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(response);
+    vi.mocked(quizClient.excludeRootFamily)
+      .mockRejectedValueOnce(new ConnectError("Couldn't exclude this root family. (Error RFQ-111)", Code.Internal))
+      .mockResolvedValueOnce({} as never);
+    renderCard();
+    sortAll();
+    nameGroups();
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+    const card = within((await screen.findAllByTestId("root-family-feedback"))[0]);
+
+    fireEvent.click(card.getByRole("button", { name: "Exclude from quiz" }));
+    expect(await card.findByRole("alert")).toHaveTextContent("(Error RFQ-111)");
+    expect(card.getByRole("button", { name: "Exclude from quiz" })).toBeInTheDocument();
+
+    fireEvent.click(card.getByRole("button", { name: "Exclude from quiz" }));
+    await card.findByRole("button", { name: "Resume" });
+    expect(quizClient.excludeRootFamily).toHaveBeenLastCalledWith({ key: glorb });
+    expect(card.getByText(/Excluded/)).toBeInTheDocument();
+  });
+
+  it("moves on only from the feedback", async () => {
+    vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(response);
+    const onNext = renderCard();
+    sortAll();
+    nameGroups();
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Next round" }));
+    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+  });
+});
