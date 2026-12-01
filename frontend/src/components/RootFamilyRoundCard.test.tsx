@@ -9,6 +9,7 @@ vi.mock("@/lib/client", async () => {
   const actual = await vi.importActual<typeof import("@/lib/client")>("@/lib/client");
   return {
     messageForRpcError: actual.messageForRpcError,
+    messageForActionError: actual.messageForActionError,
     quizClient: {
       submitRootFamilyRound: vi.fn(),
       excludeRootFamily: vi.fn(),
@@ -234,6 +235,23 @@ describe("RootFamilyRoundCard", () => {
     await card.findByRole("button", { name: "Resume" });
     expect(quizClient.excludeRootFamily).toHaveBeenLastCalledWith({ key: glorb });
     expect(card.getByText(/Excluded/)).toBeInTheDocument();
+  });
+
+  it("never shows an uncoded failure's internals on Exclude", async () => {
+    vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(response);
+    vi.mocked(quizClient.excludeRootFamily).mockRejectedValue(
+      new ConnectError("dial tcp 10.0.0.1:5432: connection refused", Code.Unavailable),
+    );
+    renderCard();
+    sortAll();
+    nameGroups();
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+    const card = within((await screen.findAllByTestId("root-family-feedback"))[0]);
+
+    fireEvent.click(card.getByRole("button", { name: "Exclude from quiz" }));
+    expect(await card.findByRole("alert")).toHaveTextContent("Couldn't exclude this root family.");
+    expect(card.getByRole("alert")).not.toHaveTextContent("dial tcp");
+    expect(card.getByRole("button", { name: "Exclude from quiz" })).toBeInTheDocument();
   });
 
   it("moves on only from the feedback", async () => {

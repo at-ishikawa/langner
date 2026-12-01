@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/at-ishikawa/langner/internal/apperr"
+	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/inference"
 )
 
@@ -57,13 +58,14 @@ func TestRootFamilyError(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			logs := captureLogs(t)
-			err := rootFamilyError(context.Background(), msgRootFamilyRoundFailed, tt.err, "families", []string{"nb_secret|glorbare|latin|"})
+			err := rootFamilyError(auth.WithUserID(context.Background(), 42), msgRootFamilyRoundFailed, tt.err, "families", []string{"nb_secret|glorbare|latin|"})
 
 			assert.Equal(t, tt.wantStatus, err.Code())
 			assert.Equal(t, tt.wantMsg, err.Message())
 			assert.NotContains(t, err.Message(), "nb_secret", "no internal detail on screen")
 			assert.Equal(t, 1, bytes.Count(logs.Bytes(), []byte("\n")), "logged exactly once")
 			assert.Contains(t, logs.String(), "code="+tt.wantCode)
+			assert.Contains(t, logs.String(), "user_id=42")
 			assert.Contains(t, logs.String(), "nb_secret|glorbare|latin|")
 			assert.Contains(t, logs.String(), fmt.Sprintf("error=%q", tt.err.Error()), "the log carries the full detail")
 		})

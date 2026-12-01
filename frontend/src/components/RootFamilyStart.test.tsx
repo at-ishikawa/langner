@@ -14,6 +14,7 @@ vi.mock("@/lib/client", async () => {
   const actual = await vi.importActual<typeof import("@/lib/client")>("@/lib/client");
   return {
     messageForRpcError: actual.messageForRpcError,
+    messageForActionError: actual.messageForActionError,
     quizClient: {
       getRootFamilyOptions: vi.fn(),
       startRootFamilyQuiz: vi.fn(),

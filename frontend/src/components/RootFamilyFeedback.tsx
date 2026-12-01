@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Box, Button, Spinner, Text, VStack } from "@chakra-ui/react";
 import {
   quizClient,
-  messageForRpcError,
+  messageForActionError,
   type RootFamilyResult,
   type SubmitRootFamilyRoundResponse,
 } from "@/lib/client";
@@ -48,7 +48,7 @@ function FamilyCard({ family }: { family: RootFamilyResult }) {
       setExcluded(!excluded);
     } catch (e) {
       setError(
-        messageForRpcError(e, excluded ? "Couldn't resume this root family." : "Couldn't exclude this root family."),
+        messageForActionError(e, excluded ? "Couldn't resume this root family." : "Couldn't exclude this root family."),
       );
     } finally {
       setBusy(false);

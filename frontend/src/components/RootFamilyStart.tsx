@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Box, Button, Checkbox, Spinner, Text, VStack } from "@chakra-ui/react";
 import {
   quizClient,
-  messageForRpcError,
+  messageForActionError,
   type RootFamilyNotebook,
   type RootFamilySummary,
 } from "@/lib/client";
@@ -33,7 +33,7 @@ export default function RootFamilyStart() {
         setNotebooks(res.notebooks ?? []);
         setExcluded(res.excludedFamilies ?? []);
       })
-      .catch((e) => setError(messageForRpcError(e, "Couldn't load the root families.")))
+      .catch((e) => setError(messageForActionError(e, "Couldn't load the root families.")))
       .finally(() => setLoading(false));
   }, []);
 
@@ -64,7 +64,7 @@ export default function RootFamilyStart() {
       setRounds(rounds);
       router.push("/quiz/root-family");
     } catch (e) {
-      setError(messageForRpcError(e, "Couldn't start the root family quiz."));
+      setError(messageForActionError(e, "Couldn't start the root family quiz."));
     } finally {
       setStarting(false);
     }
@@ -82,7 +82,7 @@ export default function RootFamilyStart() {
       await quizClient.resumeRootFamily({ key: f.key });
       setExcluded((prev) => prev.filter((x) => familyKeyString(x) !== id));
     } catch (e) {
-      setError(messageForRpcError(e, "Couldn't resume this root family."));
+      setError(messageForActionError(e, "Couldn't resume this root family."));
     } finally {
       setResuming(null);
     }
