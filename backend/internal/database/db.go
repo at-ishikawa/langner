@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"net"
 	"net/url"
+	"path"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -167,10 +169,71 @@ func MigrateUpAllowAhead(db *sqlx.DB, migrationsFS fs.FS, dir string) error {
 	if cur, dirty, verr := m.Version(); verr == nil && !dirty && maxSrc > 0 && cur >= maxSrc {
 		return nil
 	}
+	// A clean DB whose version this branch's set doesn't contain (another
+	// branch's migration ran on the shared preview DB, e.g. this branch has 043
+	// but not the 041/042 that took the DB to 42): golang-migrate can't step
+	// from an unknown version, so apply this branch's newer migrations in order.
+	if cur, dirty, verr := m.Version(); verr == nil && !dirty {
+		versions, err := upMigrationFiles(migrationsFS, dir)
+		if err != nil {
+			return fmt.Errorf("scan migration files: %w", err)
+		}
+		if _, known := versions[cur]; !known {
+			return applyNewerMigrations(db, m, migrationsFS, dir, versions, cur)
+		}
+	}
 	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
 	return nil
+}
+
+// applyNewerMigrations runs, in version order, every up file newer than cur
+// and records each version after it succeeds. The first failure stops it.
+func applyNewerMigrations(db *sqlx.DB, m *migrate.Migrate, migrationsFS fs.FS, dir string, versions map[uint]string, cur uint) error {
+	var pending []uint
+	for v := range versions {
+		if v > cur {
+			pending = append(pending, v)
+		}
+	}
+	sort.Slice(pending, func(i, j int) bool { return pending[i] < pending[j] })
+	for _, v := range pending {
+		sqlText, err := fs.ReadFile(migrationsFS, path.Join(dir, versions[v]))
+		if err != nil {
+			return fmt.Errorf("read migration %d: %w", v, err)
+		}
+		if _, err := db.Exec(string(sqlText)); err != nil {
+			return fmt.Errorf("apply migration %d over version %d: %w", v, cur, err)
+		}
+		if err := m.Force(int(v)); err != nil {
+			return fmt.Errorf("record migration %d: %w", v, err)
+		}
+	}
+	return nil
+}
+
+// upMigrationFiles maps each version to its *.up.sql file name in dir.
+func upMigrationFiles(migrationsFS fs.FS, dir string) (map[uint]string, error) {
+	entries, err := fs.ReadDir(migrationsFS, dir)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uint]string)
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasSuffix(name, ".up.sql") {
+			continue
+		}
+		prefix := name
+		if i := strings.IndexFunc(name, func(r rune) bool { return r < '0' || r > '9' }); i >= 0 {
+			prefix = name[:i]
+		}
+		if n, perr := strconv.ParseUint(prefix, 10, 64); perr == nil {
+			out[uint(n)] = name
+		}
+	}
+	return out, nil
 }
 
 // maxMigrationVersion returns the highest NNN numeric prefix among the
