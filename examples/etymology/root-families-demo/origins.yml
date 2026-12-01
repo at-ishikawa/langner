@@ -1,0 +1,86 @@
+# Demo notebook for the Root Family quiz (sort words by root, name the root).
+# Every root and word here is INVENTED (glorb, vexan, plimt, skarv, zundr) so
+# nothing is copied from a real book or notebook. Joined to
+# examples/definitions/root-families-demo by the same `id`.
+#
+# It deliberately covers the data shapes the quiz has to handle:
+#   * `look_alikes` — words that look like they contain a root but don't
+#     (decoys for the "Not related" group): glorbin, vexanthe.
+#   * prefixes and a suffix, which never form a family (re, trans, -ant).
+#   * the same root declared in two units (glorbare in UNIT ONE and UNIT TWO)
+#     — one family, not two.
+#   * two different roots with the same meaning in one unit (plimtor and
+#     skarvus, both "to fear") — synonym roots the quiz pairs up.
+#   * a root with only one word (zundrare) — too small to quiz, skipped.
+#   * a word built from two roots (glorbivexant: glorbare + vexanare).
+- event: "UNIT ONE"
+  scenes:
+    - scene: "glorb (to shine)"
+      origins:
+        - origin: glorbare
+          type: root
+          language: Latin
+          meaning: "to shine"
+          english_forms: [glorb, glorp]
+          forms:
+            - { form: glorbare, role: present_active_infinitive }
+            - { form: glorbatum, role: supine }
+          note: "Look for glorb or glorp inside a word."
+          look_alikes:
+            - { word: glorbin, note: "from an unrelated Old English word for a small cup" }
+    - scene: "vexan (to carry)"
+      origins:
+        - origin: vexanare
+          type: root
+          language: Latin
+          meaning: "to carry"
+          english_forms: [vexan, vexant]
+          look_alikes:
+            - { word: vexanthe, note: "an invented flower name, not related to carrying" }
+    - scene: "prefixes"
+      origins:
+        - origin: re
+          type: prefix
+          language: Latin
+          meaning: "again, back"
+          english_forms: [re]
+        - origin: trans
+          type: prefix
+          language: Latin
+          meaning: "across"
+          english_forms: [trans]
+- event: "UNIT TWO"
+  scenes:
+    - scene: "fear roots"
+      origins:
+        - origin: plimtor
+          type: root
+          language: Greek
+          meaning: "to fear"
+          english_forms: [plimt]
+        - origin: skarvus
+          type: root
+          language: Latin
+          meaning: "to fear"
+          english_forms: [skarv]
+    - scene: "glorb review"
+      origins:
+        - origin: glorbare
+          type: root
+          language: Latin
+          meaning: "to shine"
+          english_forms: [glorb]
+    - scene: "zundr (to bind)"
+      origins:
+        - origin: zundrare
+          type: root
+          language: Latin
+          meaning: "to bind"
+          english_forms: [zundr]
+    - scene: "suffixes"
+      origins:
+        - origin: ant
+          type: suffix
+          language: Latin
+          meaning: "one who, that which"
+          english_forms: [ant]

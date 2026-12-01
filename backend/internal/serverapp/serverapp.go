@@ -235,6 +235,7 @@ func BuildHandler(cfg *config.Config) (http.Handler, *AuthComponents, func(), er
 	svc := quiz.NewService(cfg.Notebooks, clientResolver, dictionaryMap, learningRepo, cfg.Quiz)
 	svc.SetHistoryStore(historyStore)
 	svc.SetSkipStores(repos.SkipFlags, repos.Note, repos.Origin)
+	svc.SetRootFamilyRepository(repos.RootFamily)
 
 	if content != nil {
 		svc.SetContent(content, dictionaryEntries)

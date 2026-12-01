@@ -83,6 +83,21 @@ service QuizService {
   rpc ListGrammarMistakes(ListGrammarMistakesRequest) returns (ListGrammarMistakesResponse);
   rpc ExcludeGrammarMistake(ExcludeGrammarMistakeRequest) returns (ExcludeGrammarMistakeResponse);
   rpc ResumeGrammarMistake(ResumeGrammarMistakeRequest) returns (ResumeGrammarMistakeResponse);
+
+  // Root Family Quiz — sort a mixed set of words into root families (unlabeled
+  // groups plus a "Not related" group for look-alike decoys), then name each
+  // family's root meaning. Graded and scheduled PER ROOT FAMILY, keyed by
+  // (notebook, origin, language, sense); it never reads or writes a word's
+  // Standard/Reverse history and is not part of Relearn. Every failure is a
+  // coded error ("... (Error RFQ-1xx)"). Rounds are re-resolved from the
+  // notebooks on submit (no server session).
+  rpc GetRootFamilyOptions(GetRootFamilyOptionsRequest) returns (GetRootFamilyOptionsResponse);
+  rpc StartRootFamilyQuiz(StartRootFamilyQuizRequest) returns (StartRootFamilyQuizResponse);
+  rpc SubmitRootFamilyRound(SubmitRootFamilyRoundRequest) returns (SubmitRootFamilyRoundResponse);
+  // ExcludeRootFamily / ResumeRootFamily stop / restart quizzing one family —
+  // a deliberate action, separate from answering a round wrong.
+  rpc ExcludeRootFamily(ExcludeRootFamilyRequest) returns (ExcludeRootFamilyResponse);
+  rpc ResumeRootFamily(ResumeRootFamilyRequest) returns (ResumeRootFamilyResponse);
 }
 
 message GetQuizOptionsRequest {
@@ -898,3 +913,142 @@ message ResumeEtymologyWordRequest {
 
 message ResumeEtymologyWordResponse {}
 
+
+// Root Family Quiz messages.
+
+// RootFamilyKey identifies one root family: a root origin of an etymology
+// notebook.
+message RootFamilyKey {
+  string notebook_id = 1 [
+    (buf.validate.field).string.min_len = 1
+  ];
+  string origin = 2 [
+    (buf.validate.field).string.min_len = 1
+  ];
+  string language = 3;
+  string sense = 4;
+}
+
+message GetRootFamilyOptionsRequest {}
+
+message GetRootFamilyOptionsResponse {
+  repeated RootFamilyNotebook notebooks = 1;
+  // excluded_families are the families the learner excluded, to resume.
+  repeated RootFamilySummary excluded_families = 2;
+}
+
+message RootFamilyNotebook {
+  string notebook_id = 1;
+  string name = 2;
+  // family_count is how many families (2+ words, not excluded) it has.
+  int32 family_count = 3;
+  int32 due_family_count = 4;
+}
+
+message RootFamilySummary {
+  RootFamilyKey key = 1;
+  string notebook_name = 2;
+  string meaning = 3;
+  repeated string english_forms = 4;
+}
+
+message StartRootFamilyQuizRequest {
+  repeated string notebook_ids = 1 [
+    (buf.validate.field).repeated.min_items = 1
+  ];
+}
+
+message StartRootFamilyQuizResponse {
+  repeated RootFamilyRound rounds = 1;
+}
+
+// RootFamilyRound is one sorting task. families is sent back unchanged on
+// submit; the UI shows one unlabeled group per family and never shows the
+// families themselves. Word meanings are not sent.
+message RootFamilyRound {
+  repeated RootFamilyKey families = 1;
+  repeated string words = 2;
+  // has_not_related_group is true when the round has look-alike words.
+  bool has_not_related_group = 3;
+}
+
+message SubmitRootFamilyRoundRequest {
+  repeated RootFamilyKey families = 1 [
+    (buf.validate.field).repeated.min_items = 1
+  ];
+  // groups are the learner's groups, in display order (Group 1, Group 2, ...).
+  repeated RootFamilyGroup groups = 2;
+  // not_related are the words put in the "Not related" group.
+  repeated string not_related = 3;
+}
+
+message RootFamilyGroup {
+  repeated string words = 1;
+  // meaning is the root meaning the learner typed for this group.
+  string meaning = 2;
+}
+
+message SubmitRootFamilyRoundResponse {
+  repeated RootFamilyResult families = 1;
+  repeated RootFamilyLookAlikeResult look_alikes = 2;
+}
+
+message RootFamilyResult {
+  RootFamilyKey key = 1;
+  string origin = 2;
+  string language = 3;
+  string meaning = 4;
+  string note = 5;
+  repeated string english_forms = 6;
+  repeated string forms = 7;
+  bool sorted_correctly = 8;
+  bool meaning_correct = 9;
+  // correct is the family's overall result: sorted and named correctly.
+  bool correct = 10;
+  string meaning_answer = 11;
+  string meaning_reason = 12;
+  // matched_group is the 1-based group matched to this family; 0 when none.
+  int32 matched_group = 13;
+  // members are ALL the family's words (also those not in the round), for
+  // study only.
+  repeated RootFamilyMemberResult members = 14;
+  string learned_at = 15;
+  string next_review_date = 16;
+}
+
+message RootFamilyMemberResult {
+  string word = 1;
+  string meaning = 2;
+  bool in_round = 3;
+  bool placed_correctly = 4;
+  // placed_group is the 1-based group the word was put in, 0 for "Not
+  // related" (only meaningful when in_round).
+  int32 placed_group = 5;
+}
+
+message RootFamilyLookAlikeResult {
+  string word = 1;
+  string note = 2;
+  // looks_like is the origin the word resembles.
+  string looks_like = 3;
+  bool placed_correctly = 4;
+  // placed_group is the 1-based group the word was put in, 0 for "Not
+  // related".
+  int32 placed_group = 5;
+}
+
+message ExcludeRootFamilyRequest {
+  RootFamilyKey key = 1 [
+    (buf.validate.field).required = true
+  ];
+}
+
+message ExcludeRootFamilyResponse {}
+
+message ResumeRootFamilyRequest {
+  RootFamilyKey key = 1 [
+    (buf.validate.field).required = true
+  ];
+}
+
+message ResumeRootFamilyResponse {}

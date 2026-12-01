@@ -1,0 +1,181 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"math/rand"
+	"time"
+
+	"connectrpc.com/connect"
+
+	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
+	"github.com/at-ishikawa/langner/internal/apperr"
+	"github.com/at-ishikawa/langner/internal/auth"
+	"github.com/at-ishikawa/langner/internal/inference"
+	"github.com/at-ishikawa/langner/internal/learning"
+	"github.com/at-ishikawa/langner/internal/quiz"
+)
+
+// What the learner sees for a failed Root Family quiz action, before the
+// error code.
+const (
+	msgRootFamilyOptionsFailed = "Couldn't load the root families."
+	msgRootFamilyStartFailed   = "Couldn't start the root family quiz."
+	msgRootFamilyRoundFailed   = "Couldn't save this round."
+	msgRootFamilyExcludeFailed = "Couldn't exclude this root family."
+	msgRootFamilyResumeFailed  = "Couldn't resume this root family."
+)
+
+// rootFamilyError is the RPC error for a failed Root Family quiz call: the
+// learner's message with the error code, the detail logged once (see
+// failureMessage). A grader credential problem keeps the actionable message
+// every quiz shows for it (mapGradeError).
+func rootFamilyError(ctx context.Context, summary string, err error, attrs ...any) *connect.Error {
+	var pe *inference.ProviderError
+	if errors.Is(err, inference.ErrNoCredential) || (errors.As(err, &pe) && (pe.IsQuota() || pe.IsInvalidKey())) {
+		failureMessage(ctx, summary, apperr.RootFamilyGradeFailed, err, attrs...)
+		return mapGradeError(err)
+	}
+	status := connect.CodeInternal
+	switch apperr.CodeOf(err) {
+	case apperr.RootFamilyNotFound, apperr.RootFamilyNotebookNotFound, apperr.RootFamilyNotExcluded:
+		status = connect.CodeNotFound
+	case apperr.RootFamilyWordNotInRound, apperr.RootFamilyInvalidSubmission:
+		status = connect.CodeInvalidArgument
+	}
+	return connect.NewError(status, errors.New(failureMessage(ctx, summary, apperr.RootFamilyFailed, err, attrs...)))
+}
+
+func rootFamilyKeyFromProto(k *apiv1.RootFamilyKey) learning.RootFamilyKey {
+	return learning.RootFamilyKey{NotebookID: k.GetNotebookId(), Origin: k.GetOrigin(), Language: k.GetLanguage(), Sense: k.GetSense()}
+}
+
+func rootFamilyKeyToProto(k learning.RootFamilyKey) *apiv1.RootFamilyKey {
+	return &apiv1.RootFamilyKey{NotebookId: k.NotebookID, Origin: k.Origin, Language: k.Language, Sense: k.Sense}
+}
+
+// GetRootFamilyOptions lists the etymology notebooks with root families to
+// sort, and the excluded families.
+func (h *QuizHandler) GetRootFamilyOptions(ctx context.Context, _ *connect.Request[apiv1.GetRootFamilyOptionsRequest]) (*connect.Response[apiv1.GetRootFamilyOptionsResponse], error) {
+	userID, _ := auth.UserIDFromContext(ctx)
+	opts, err := h.svc.RootFamilyOptions(ctx, userID)
+	if err != nil {
+		return nil, rootFamilyError(ctx, msgRootFamilyOptionsFailed, err)
+	}
+	res := &apiv1.GetRootFamilyOptionsResponse{}
+	for _, n := range opts.Notebooks {
+		res.Notebooks = append(res.Notebooks, &apiv1.RootFamilyNotebook{
+			NotebookId: n.NotebookID, Name: n.Name, FamilyCount: int32(n.FamilyCount), DueFamilyCount: int32(n.DueFamilyCount),
+		})
+	}
+	for _, f := range opts.Excluded {
+		res.ExcludedFamilies = append(res.ExcludedFamilies, &apiv1.RootFamilySummary{
+			Key: rootFamilyKeyToProto(f.Key), NotebookName: opts.NotebookNames[f.Key.NotebookID], Meaning: f.Meaning, EnglishForms: f.EnglishForms,
+		})
+	}
+	return connect.NewResponse(res), nil
+}
+
+// StartRootFamilyQuiz composes the session's rounds. Nothing is kept on the
+// server: each round carries its families, and Submit re-resolves them.
+func (h *QuizHandler) StartRootFamilyQuiz(ctx context.Context, req *connect.Request[apiv1.StartRootFamilyQuizRequest]) (*connect.Response[apiv1.StartRootFamilyQuizResponse], error) {
+	if err := validateRequest(req.Msg); err != nil {
+		return nil, err
+	}
+	userID, _ := auth.UserIDFromContext(ctx)
+	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+	rounds, err := h.svc.StartRootFamilyQuiz(ctx, userID, req.Msg.GetNotebookIds(), rng)
+	if err != nil {
+		return nil, rootFamilyError(ctx, msgRootFamilyStartFailed, err, "notebook_ids", req.Msg.GetNotebookIds())
+	}
+	res := &apiv1.StartRootFamilyQuizResponse{}
+	for _, r := range rounds {
+		pr := &apiv1.RootFamilyRound{Words: r.Words, HasNotRelatedGroup: r.HasLookAlikes}
+		for _, k := range r.Families {
+			pr.Families = append(pr.Families, rootFamilyKeyToProto(k))
+		}
+		res.Rounds = append(res.Rounds, pr)
+	}
+	return connect.NewResponse(res), nil
+}
+
+// SubmitRootFamilyRound grades one round and saves one result per family.
+func (h *QuizHandler) SubmitRootFamilyRound(ctx context.Context, req *connect.Request[apiv1.SubmitRootFamilyRoundRequest]) (*connect.Response[apiv1.SubmitRootFamilyRoundResponse], error) {
+	if err := validateRequest(req.Msg); err != nil {
+		return nil, err
+	}
+	userID, _ := auth.UserIDFromContext(ctx)
+	sub := quiz.RootFamilySubmission{NotRelated: req.Msg.GetNotRelated()}
+	for _, k := range req.Msg.GetFamilies() {
+		sub.Families = append(sub.Families, rootFamilyKeyFromProto(k))
+	}
+	for _, g := range req.Msg.GetGroups() {
+		sub.Groups = append(sub.Groups, quiz.RootFamilyGroup{Words: g.GetWords(), Meaning: g.GetMeaning()})
+	}
+	result, err := h.svc.SubmitRootFamilyRound(ctx, userID, sub)
+	if err != nil {
+		var keys []string
+		for _, k := range sub.Families {
+			keys = append(keys, k.Canonical())
+		}
+		return nil, rootFamilyError(ctx, msgRootFamilyRoundFailed, err, "families", keys)
+	}
+	res := &apiv1.SubmitRootFamilyRoundResponse{}
+	for _, r := range result.Families {
+		pr := &apiv1.RootFamilyResult{
+			Key:             rootFamilyKeyToProto(r.Family.Key),
+			Origin:          r.Family.Origin,
+			Language:        r.Family.Language,
+			Meaning:         r.Family.Meaning,
+			Note:            r.Family.Note,
+			EnglishForms:    r.Family.EnglishForms,
+			Forms:           r.Family.Forms,
+			SortedCorrectly: r.SortedCorrectly,
+			MeaningCorrect:  r.MeaningCorrect,
+			Correct:         r.Correct,
+			MeaningAnswer:   r.MeaningAnswer,
+			MeaningReason:   r.MeaningReason,
+			MatchedGroup:    int32(r.MatchedGroup + 1),
+			LearnedAt:       r.LearnedAt,
+			NextReviewDate:  r.NextReviewDate,
+		}
+		for _, m := range r.Members {
+			pr.Members = append(pr.Members, &apiv1.RootFamilyMemberResult{
+				Word: m.Word, Meaning: m.Meaning, InRound: m.InRound, PlacedCorrectly: m.PlacedCorrectly, PlacedGroup: int32(m.PlacedGroup + 1),
+			})
+		}
+		res.Families = append(res.Families, pr)
+	}
+	for _, la := range result.LookAlikes {
+		res.LookAlikes = append(res.LookAlikes, &apiv1.RootFamilyLookAlikeResult{
+			Word: la.Word, Note: la.Note, LooksLike: la.LooksLike, PlacedCorrectly: la.PlacedCorrectly, PlacedGroup: int32(la.PlacedGroup + 1),
+		})
+	}
+	return connect.NewResponse(res), nil
+}
+
+// ExcludeRootFamily stops quizzing one family.
+func (h *QuizHandler) ExcludeRootFamily(ctx context.Context, req *connect.Request[apiv1.ExcludeRootFamilyRequest]) (*connect.Response[apiv1.ExcludeRootFamilyResponse], error) {
+	if err := validateRequest(req.Msg); err != nil {
+		return nil, err
+	}
+	userID, _ := auth.UserIDFromContext(ctx)
+	key := rootFamilyKeyFromProto(req.Msg.GetKey())
+	if err := h.svc.ExcludeRootFamily(ctx, userID, key); err != nil {
+		return nil, rootFamilyError(ctx, msgRootFamilyExcludeFailed, err, "family", key.Canonical())
+	}
+	return connect.NewResponse(&apiv1.ExcludeRootFamilyResponse{}), nil
+}
+
+// ResumeRootFamily makes an excluded family quizzable again.
+func (h *QuizHandler) ResumeRootFamily(ctx context.Context, req *connect.Request[apiv1.ResumeRootFamilyRequest]) (*connect.Response[apiv1.ResumeRootFamilyResponse], error) {
+	if err := validateRequest(req.Msg); err != nil {
+		return nil, err
+	}
+	userID, _ := auth.UserIDFromContext(ctx)
+	key := rootFamilyKeyFromProto(req.Msg.GetKey())
+	if err := h.svc.ResumeRootFamily(ctx, userID, key); err != nil {
+		return nil, rootFamilyError(ctx, msgRootFamilyResumeFailed, err, "family", key.Canonical())
+	}
+	return connect.NewResponse(&apiv1.ResumeRootFamilyResponse{}), nil
+}

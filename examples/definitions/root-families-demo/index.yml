@@ -1,0 +1,4 @@
+id: root-families-demo
+name: "Root Families (demo)"
+notebooks:
+  - ./definitions.yml

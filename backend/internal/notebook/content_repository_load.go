@@ -507,6 +507,15 @@ func (l contentLoad) loadOrigins() ([]loadedOrigin, error) {
 		"notebook_id, family, file_no, entry_no, scene_no, origin_no, form, role, note", sceneOrder+", origin_no, item_no"); err != nil {
 		return nil, err
 	}
+	var lookAlikes []struct {
+		originCols
+		Word string `db:"word"`
+		Note string `db:"note"`
+	}
+	if err := l.selectRows(&lookAlikes, "content_origin_look_alikes",
+		"notebook_id, family, file_no, entry_no, scene_no, origin_no, word, note", sceneOrder+", origin_no, item_no"); err != nil {
+		return nil, err
+	}
 	out := make([]loadedOrigin, len(rows))
 	byKey := make(map[itemKey]*EtymologyOrigin, len(rows))
 	for i, r := range rows {
@@ -519,6 +528,11 @@ func (l contentLoad) loadOrigins() ([]loadedOrigin, error) {
 	for _, f := range forms {
 		if o := byKey[itemKey{f.scene(), f.OriginNo}]; o != nil {
 			o.Forms = append(o.Forms, EtymologyOriginForm{Form: f.Form, Role: f.Role, Note: f.Note})
+		}
+	}
+	for _, la := range lookAlikes {
+		if o := byKey[itemKey{la.scene(), la.OriginNo}]; o != nil {
+			o.LookAlikes = append(o.LookAlikes, LookAlike{Word: la.Word, Note: la.Note})
 		}
 	}
 	return out, nil

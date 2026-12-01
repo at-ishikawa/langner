@@ -205,6 +205,17 @@ func TestTableDumpRoundTrip_LivePostgres_Integration(t *testing.T) {
 		`INSERT INTO user_notebook_definitions (user_id, notebook_id, note_id, event, scene_index, meaning, part_of_speech, examples)
 		 SELECT (SELECT id FROM users WHERE google_sub='roundtrip-seed-sub'), 'roundtrip-seed', MIN(id), 'CHAPTER I', 0, 'a seeded meaning', 'noun', '[]'
 		 FROM notes`)
+	// Root Family quiz state (migration 041): one graded family series row and
+	// one excluded family, attributed to the seeded user. The look-alike content
+	// rows come from the example etymology notebook's `look_alikes`.
+	seedIfEmpty(ctx, t, db, "root_family_logs",
+		`INSERT INTO root_family_logs (user_id, family_key, notebook_id, origin, language, sense, status, sorted_correctly, meaning_correct, meaning_answer, quality, interval_days, learned_at)
+		 SELECT id, 'roundtrip-seed|glorbare|latin|', 'roundtrip-seed', 'glorbare', 'Latin', '', 'understood', true, true, 'to shine', 4, 1, CURRENT_TIMESTAMP
+		 FROM users WHERE google_sub='roundtrip-seed-sub'`)
+	seedIfEmpty(ctx, t, db, "root_family_skips",
+		`INSERT INTO root_family_skips (user_id, family_key, notebook_id, origin, language, sense, skipped_at)
+		 SELECT id, 'roundtrip-seed|vexare|latin|', 'roundtrip-seed', 'vexare', 'Latin', '', CURRENT_TIMESTAMP
+		 FROM users WHERE google_sub='roundtrip-seed-sub'`)
 
 	// Every table must actually carry rows so the round trip is meaningful —
 	// especially the tables the notebook-shaped ExportAll never exported.

@@ -75,6 +75,9 @@ type Service struct {
 	// becomes THAT user's Standard/Reverse card — privately, never leaking to
 	// other readers of a shared book. Nil in YAML-only / no-DB dev.
 	userDefsRepo *notebook.UserDefinitionsRepository
+	// rootFamilyRepo, when set (DB mode), stores the Root Family quiz's
+	// per-family series and exclusions. Nil without a database.
+	rootFamilyRepo learning.RootFamilyRepository
 }
 
 // NewService creates a new Service.

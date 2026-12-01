@@ -99,6 +99,21 @@ const (
 	// QuizServiceResumeGrammarMistakeProcedure is the fully-qualified name of the QuizService's
 	// ResumeGrammarMistake RPC.
 	QuizServiceResumeGrammarMistakeProcedure = "/api.v1.QuizService/ResumeGrammarMistake"
+	// QuizServiceGetRootFamilyOptionsProcedure is the fully-qualified name of the QuizService's
+	// GetRootFamilyOptions RPC.
+	QuizServiceGetRootFamilyOptionsProcedure = "/api.v1.QuizService/GetRootFamilyOptions"
+	// QuizServiceStartRootFamilyQuizProcedure is the fully-qualified name of the QuizService's
+	// StartRootFamilyQuiz RPC.
+	QuizServiceStartRootFamilyQuizProcedure = "/api.v1.QuizService/StartRootFamilyQuiz"
+	// QuizServiceSubmitRootFamilyRoundProcedure is the fully-qualified name of the QuizService's
+	// SubmitRootFamilyRound RPC.
+	QuizServiceSubmitRootFamilyRoundProcedure = "/api.v1.QuizService/SubmitRootFamilyRound"
+	// QuizServiceExcludeRootFamilyProcedure is the fully-qualified name of the QuizService's
+	// ExcludeRootFamily RPC.
+	QuizServiceExcludeRootFamilyProcedure = "/api.v1.QuizService/ExcludeRootFamily"
+	// QuizServiceResumeRootFamilyProcedure is the fully-qualified name of the QuizService's
+	// ResumeRootFamily RPC.
+	QuizServiceResumeRootFamilyProcedure = "/api.v1.QuizService/ResumeRootFamily"
 )
 
 // QuizServiceClient is a client for the api.v1.QuizService service.
@@ -152,6 +167,20 @@ type QuizServiceClient interface {
 	ListGrammarMistakes(context.Context, *connect.Request[v1.ListGrammarMistakesRequest]) (*connect.Response[v1.ListGrammarMistakesResponse], error)
 	ExcludeGrammarMistake(context.Context, *connect.Request[v1.ExcludeGrammarMistakeRequest]) (*connect.Response[v1.ExcludeGrammarMistakeResponse], error)
 	ResumeGrammarMistake(context.Context, *connect.Request[v1.ResumeGrammarMistakeRequest]) (*connect.Response[v1.ResumeGrammarMistakeResponse], error)
+	// Root Family Quiz — sort a mixed set of words into root families (unlabeled
+	// groups plus a "Not related" group for look-alike decoys), then name each
+	// family's root meaning. Graded and scheduled PER ROOT FAMILY, keyed by
+	// (notebook, origin, language, sense); it never reads or writes a word's
+	// Standard/Reverse history and is not part of Relearn. Every failure is a
+	// coded error ("... (Error RFQ-1xx)"). Rounds are re-resolved from the
+	// notebooks on submit (no server session).
+	GetRootFamilyOptions(context.Context, *connect.Request[v1.GetRootFamilyOptionsRequest]) (*connect.Response[v1.GetRootFamilyOptionsResponse], error)
+	StartRootFamilyQuiz(context.Context, *connect.Request[v1.StartRootFamilyQuizRequest]) (*connect.Response[v1.StartRootFamilyQuizResponse], error)
+	SubmitRootFamilyRound(context.Context, *connect.Request[v1.SubmitRootFamilyRoundRequest]) (*connect.Response[v1.SubmitRootFamilyRoundResponse], error)
+	// ExcludeRootFamily / ResumeRootFamily stop / restart quizzing one family —
+	// a deliberate action, separate from answering a round wrong.
+	ExcludeRootFamily(context.Context, *connect.Request[v1.ExcludeRootFamilyRequest]) (*connect.Response[v1.ExcludeRootFamilyResponse], error)
+	ResumeRootFamily(context.Context, *connect.Request[v1.ResumeRootFamilyRequest]) (*connect.Response[v1.ResumeRootFamilyResponse], error)
 }
 
 // NewQuizServiceClient constructs a client for the api.v1.QuizService service. By default, it uses
@@ -303,6 +332,36 @@ func NewQuizServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(quizServiceMethods.ByName("ResumeGrammarMistake")),
 			connect.WithClientOptions(opts...),
 		),
+		getRootFamilyOptions: connect.NewClient[v1.GetRootFamilyOptionsRequest, v1.GetRootFamilyOptionsResponse](
+			httpClient,
+			baseURL+QuizServiceGetRootFamilyOptionsProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("GetRootFamilyOptions")),
+			connect.WithClientOptions(opts...),
+		),
+		startRootFamilyQuiz: connect.NewClient[v1.StartRootFamilyQuizRequest, v1.StartRootFamilyQuizResponse](
+			httpClient,
+			baseURL+QuizServiceStartRootFamilyQuizProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("StartRootFamilyQuiz")),
+			connect.WithClientOptions(opts...),
+		),
+		submitRootFamilyRound: connect.NewClient[v1.SubmitRootFamilyRoundRequest, v1.SubmitRootFamilyRoundResponse](
+			httpClient,
+			baseURL+QuizServiceSubmitRootFamilyRoundProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("SubmitRootFamilyRound")),
+			connect.WithClientOptions(opts...),
+		),
+		excludeRootFamily: connect.NewClient[v1.ExcludeRootFamilyRequest, v1.ExcludeRootFamilyResponse](
+			httpClient,
+			baseURL+QuizServiceExcludeRootFamilyProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("ExcludeRootFamily")),
+			connect.WithClientOptions(opts...),
+		),
+		resumeRootFamily: connect.NewClient[v1.ResumeRootFamilyRequest, v1.ResumeRootFamilyResponse](
+			httpClient,
+			baseURL+QuizServiceResumeRootFamilyProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("ResumeRootFamily")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -331,6 +390,11 @@ type quizServiceClient struct {
 	listGrammarMistakes       *connect.Client[v1.ListGrammarMistakesRequest, v1.ListGrammarMistakesResponse]
 	excludeGrammarMistake     *connect.Client[v1.ExcludeGrammarMistakeRequest, v1.ExcludeGrammarMistakeResponse]
 	resumeGrammarMistake      *connect.Client[v1.ResumeGrammarMistakeRequest, v1.ResumeGrammarMistakeResponse]
+	getRootFamilyOptions      *connect.Client[v1.GetRootFamilyOptionsRequest, v1.GetRootFamilyOptionsResponse]
+	startRootFamilyQuiz       *connect.Client[v1.StartRootFamilyQuizRequest, v1.StartRootFamilyQuizResponse]
+	submitRootFamilyRound     *connect.Client[v1.SubmitRootFamilyRoundRequest, v1.SubmitRootFamilyRoundResponse]
+	excludeRootFamily         *connect.Client[v1.ExcludeRootFamilyRequest, v1.ExcludeRootFamilyResponse]
+	resumeRootFamily          *connect.Client[v1.ResumeRootFamilyRequest, v1.ResumeRootFamilyResponse]
 }
 
 // GetQuizOptions calls api.v1.QuizService.GetQuizOptions.
@@ -448,6 +512,31 @@ func (c *quizServiceClient) ResumeGrammarMistake(ctx context.Context, req *conne
 	return c.resumeGrammarMistake.CallUnary(ctx, req)
 }
 
+// GetRootFamilyOptions calls api.v1.QuizService.GetRootFamilyOptions.
+func (c *quizServiceClient) GetRootFamilyOptions(ctx context.Context, req *connect.Request[v1.GetRootFamilyOptionsRequest]) (*connect.Response[v1.GetRootFamilyOptionsResponse], error) {
+	return c.getRootFamilyOptions.CallUnary(ctx, req)
+}
+
+// StartRootFamilyQuiz calls api.v1.QuizService.StartRootFamilyQuiz.
+func (c *quizServiceClient) StartRootFamilyQuiz(ctx context.Context, req *connect.Request[v1.StartRootFamilyQuizRequest]) (*connect.Response[v1.StartRootFamilyQuizResponse], error) {
+	return c.startRootFamilyQuiz.CallUnary(ctx, req)
+}
+
+// SubmitRootFamilyRound calls api.v1.QuizService.SubmitRootFamilyRound.
+func (c *quizServiceClient) SubmitRootFamilyRound(ctx context.Context, req *connect.Request[v1.SubmitRootFamilyRoundRequest]) (*connect.Response[v1.SubmitRootFamilyRoundResponse], error) {
+	return c.submitRootFamilyRound.CallUnary(ctx, req)
+}
+
+// ExcludeRootFamily calls api.v1.QuizService.ExcludeRootFamily.
+func (c *quizServiceClient) ExcludeRootFamily(ctx context.Context, req *connect.Request[v1.ExcludeRootFamilyRequest]) (*connect.Response[v1.ExcludeRootFamilyResponse], error) {
+	return c.excludeRootFamily.CallUnary(ctx, req)
+}
+
+// ResumeRootFamily calls api.v1.QuizService.ResumeRootFamily.
+func (c *quizServiceClient) ResumeRootFamily(ctx context.Context, req *connect.Request[v1.ResumeRootFamilyRequest]) (*connect.Response[v1.ResumeRootFamilyResponse], error) {
+	return c.resumeRootFamily.CallUnary(ctx, req)
+}
+
 // QuizServiceHandler is an implementation of the api.v1.QuizService service.
 type QuizServiceHandler interface {
 	GetQuizOptions(context.Context, *connect.Request[v1.GetQuizOptionsRequest]) (*connect.Response[v1.GetQuizOptionsResponse], error)
@@ -499,6 +588,20 @@ type QuizServiceHandler interface {
 	ListGrammarMistakes(context.Context, *connect.Request[v1.ListGrammarMistakesRequest]) (*connect.Response[v1.ListGrammarMistakesResponse], error)
 	ExcludeGrammarMistake(context.Context, *connect.Request[v1.ExcludeGrammarMistakeRequest]) (*connect.Response[v1.ExcludeGrammarMistakeResponse], error)
 	ResumeGrammarMistake(context.Context, *connect.Request[v1.ResumeGrammarMistakeRequest]) (*connect.Response[v1.ResumeGrammarMistakeResponse], error)
+	// Root Family Quiz — sort a mixed set of words into root families (unlabeled
+	// groups plus a "Not related" group for look-alike decoys), then name each
+	// family's root meaning. Graded and scheduled PER ROOT FAMILY, keyed by
+	// (notebook, origin, language, sense); it never reads or writes a word's
+	// Standard/Reverse history and is not part of Relearn. Every failure is a
+	// coded error ("... (Error RFQ-1xx)"). Rounds are re-resolved from the
+	// notebooks on submit (no server session).
+	GetRootFamilyOptions(context.Context, *connect.Request[v1.GetRootFamilyOptionsRequest]) (*connect.Response[v1.GetRootFamilyOptionsResponse], error)
+	StartRootFamilyQuiz(context.Context, *connect.Request[v1.StartRootFamilyQuizRequest]) (*connect.Response[v1.StartRootFamilyQuizResponse], error)
+	SubmitRootFamilyRound(context.Context, *connect.Request[v1.SubmitRootFamilyRoundRequest]) (*connect.Response[v1.SubmitRootFamilyRoundResponse], error)
+	// ExcludeRootFamily / ResumeRootFamily stop / restart quizzing one family —
+	// a deliberate action, separate from answering a round wrong.
+	ExcludeRootFamily(context.Context, *connect.Request[v1.ExcludeRootFamilyRequest]) (*connect.Response[v1.ExcludeRootFamilyResponse], error)
+	ResumeRootFamily(context.Context, *connect.Request[v1.ResumeRootFamilyRequest]) (*connect.Response[v1.ResumeRootFamilyResponse], error)
 }
 
 // NewQuizServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -646,6 +749,36 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(quizServiceMethods.ByName("ResumeGrammarMistake")),
 		connect.WithHandlerOptions(opts...),
 	)
+	quizServiceGetRootFamilyOptionsHandler := connect.NewUnaryHandler(
+		QuizServiceGetRootFamilyOptionsProcedure,
+		svc.GetRootFamilyOptions,
+		connect.WithSchema(quizServiceMethods.ByName("GetRootFamilyOptions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	quizServiceStartRootFamilyQuizHandler := connect.NewUnaryHandler(
+		QuizServiceStartRootFamilyQuizProcedure,
+		svc.StartRootFamilyQuiz,
+		connect.WithSchema(quizServiceMethods.ByName("StartRootFamilyQuiz")),
+		connect.WithHandlerOptions(opts...),
+	)
+	quizServiceSubmitRootFamilyRoundHandler := connect.NewUnaryHandler(
+		QuizServiceSubmitRootFamilyRoundProcedure,
+		svc.SubmitRootFamilyRound,
+		connect.WithSchema(quizServiceMethods.ByName("SubmitRootFamilyRound")),
+		connect.WithHandlerOptions(opts...),
+	)
+	quizServiceExcludeRootFamilyHandler := connect.NewUnaryHandler(
+		QuizServiceExcludeRootFamilyProcedure,
+		svc.ExcludeRootFamily,
+		connect.WithSchema(quizServiceMethods.ByName("ExcludeRootFamily")),
+		connect.WithHandlerOptions(opts...),
+	)
+	quizServiceResumeRootFamilyHandler := connect.NewUnaryHandler(
+		QuizServiceResumeRootFamilyProcedure,
+		svc.ResumeRootFamily,
+		connect.WithSchema(quizServiceMethods.ByName("ResumeRootFamily")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/api.v1.QuizService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case QuizServiceGetQuizOptionsProcedure:
@@ -694,6 +827,16 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 			quizServiceExcludeGrammarMistakeHandler.ServeHTTP(w, r)
 		case QuizServiceResumeGrammarMistakeProcedure:
 			quizServiceResumeGrammarMistakeHandler.ServeHTTP(w, r)
+		case QuizServiceGetRootFamilyOptionsProcedure:
+			quizServiceGetRootFamilyOptionsHandler.ServeHTTP(w, r)
+		case QuizServiceStartRootFamilyQuizProcedure:
+			quizServiceStartRootFamilyQuizHandler.ServeHTTP(w, r)
+		case QuizServiceSubmitRootFamilyRoundProcedure:
+			quizServiceSubmitRootFamilyRoundHandler.ServeHTTP(w, r)
+		case QuizServiceExcludeRootFamilyProcedure:
+			quizServiceExcludeRootFamilyHandler.ServeHTTP(w, r)
+		case QuizServiceResumeRootFamilyProcedure:
+			quizServiceResumeRootFamilyHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -793,4 +936,24 @@ func (UnimplementedQuizServiceHandler) ExcludeGrammarMistake(context.Context, *c
 
 func (UnimplementedQuizServiceHandler) ResumeGrammarMistake(context.Context, *connect.Request[v1.ResumeGrammarMistakeRequest]) (*connect.Response[v1.ResumeGrammarMistakeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.ResumeGrammarMistake is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) GetRootFamilyOptions(context.Context, *connect.Request[v1.GetRootFamilyOptionsRequest]) (*connect.Response[v1.GetRootFamilyOptionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.GetRootFamilyOptions is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) StartRootFamilyQuiz(context.Context, *connect.Request[v1.StartRootFamilyQuizRequest]) (*connect.Response[v1.StartRootFamilyQuizResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.StartRootFamilyQuiz is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) SubmitRootFamilyRound(context.Context, *connect.Request[v1.SubmitRootFamilyRoundRequest]) (*connect.Response[v1.SubmitRootFamilyRoundResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.SubmitRootFamilyRound is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) ExcludeRootFamily(context.Context, *connect.Request[v1.ExcludeRootFamilyRequest]) (*connect.Response[v1.ExcludeRootFamilyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.ExcludeRootFamily is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) ResumeRootFamily(context.Context, *connect.Request[v1.ResumeRootFamilyRequest]) (*connect.Response[v1.ResumeRootFamilyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.ResumeRootFamily is not implemented"))
 }
