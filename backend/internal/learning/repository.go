@@ -178,8 +178,9 @@ func (r *DBLearningRepository) FindByTargets(ctx context.Context, noteIDs, origi
 // otherwise download a learner's entire history. For each target, quiz type and
 // source notebook it keeps the newest log and the newest correct log (enough
 // for "is it due" and "ever answered correctly"); when any of the target's logs
-// for that quiz type has no stored interval, every log is kept, because the
-// legacy fallback counts correct answers.
+// in that review series has no stored interval, every log of the series is
+// kept, because the legacy fallback counts correct answers. Standard
+// ("notebook") and freeform answers are one series (both are LearnedLogs).
 //
 // To keep the rows small it leaves out id and user_id, and the source notebook
 // of a note that belongs to one notebook only: such a log is attributed to that
@@ -199,7 +200,8 @@ func (r *DBLearningRepository) FindSummaryByTargets(ctx context.Context, noteIDs
 		                       ORDER BY learned_at DESC, id DESC) AS newest,
 		    row_number() OVER (PARTITION BY note_id, origin_id, correction_id, quiz_type, source_notebook_id, status IN ('understood', 'usable', 'intuitive')
 		                       ORDER BY learned_at DESC, id DESC) AS newest_of_kind,
-		    bool_or(interval_days = 0) OVER (PARTITION BY note_id, origin_id, correction_id, quiz_type) AS has_legacy_interval
+		    bool_or(interval_days = 0) OVER (PARTITION BY note_id, origin_id, correction_id,
+		                                     CASE WHEN quiz_type = 'freeform' THEN 'notebook' ELSE quiz_type END) AS has_legacy_interval
 		  FROM (`+selectScopedLearningLogColumns+" WHERE "+where+`) l
 		) ranked
 		WHERE newest = 1

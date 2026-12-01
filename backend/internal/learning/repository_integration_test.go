@@ -111,3 +111,49 @@ func TestDBLearningRepository_Create_LivePostgres_Integration(t *testing.T) {
 	require.NoError(t, db.Get(&noteCount, `SELECT COUNT(*) FROM notes WHERE "usage" = 'cardiologist' AND entry = 'cardiologists'`))
 	assert.Equal(t, 1, noteCount, "definitions-book card creates its own note row keyed by (Expression, OriginalExpression)")
 }
+
+// TestFindSummaryByTargets_ForwardLegacyInterval_Integration pins that the
+// quiz-options summary keeps a word's whole forward series when any of its
+// forward logs has no stored interval. Standard ("notebook") and freeform
+// answers share one forward series (LearnedLogs), and the legacy fallback for
+// an interval-less log counts the correct answers across that whole series.
+// Deciding "has a legacy interval" per quiz type instead dropped the older
+// Standard answers when only a freeform log lacked an interval, so the start
+// screen counted the word as due while the quiz itself did not.
+func TestFindSummaryByTargets_ForwardLegacyInterval_Integration(t *testing.T) {
+	dsn := os.Getenv("LANGNER_INTEGRATION_DB_URL")
+	if dsn == "" {
+		t.Skip("LANGNER_INTEGRATION_DB_URL not set")
+	}
+	db, err := sqlx.Open("pgx", dsn)
+	require.NoError(t, err)
+	defer db.Close()
+	_, err = db.Exec(`DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public`)
+	require.NoError(t, err)
+	require.NoError(t, database.Migrate(db, schemas.Migrations, "migrations"))
+	ctx := context.Background()
+
+	var userID, noteID int64
+	require.NoError(t, db.Get(&userID, `INSERT INTO users (google_sub, username) VALUES ('summary-sub', 'summary') RETURNING id`))
+	require.NoError(t, db.Get(&noteID, `INSERT INTO notes ("usage", entry, meaning) VALUES ('concise', 'concise', 'brief') RETURNING id`))
+	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	logs := []*LearningLog{
+		{UserID: userID, NoteID: noteID, Status: "understood", LearnedAt: base, Quality: 4, QuizType: "notebook", IntervalDays: 7},
+		{UserID: userID, NoteID: noteID, Status: "understood", LearnedAt: base.AddDate(0, 0, 10), Quality: 4, QuizType: "notebook", IntervalDays: 30},
+		{UserID: userID, NoteID: noteID, Status: "usable", LearnedAt: base.AddDate(0, 0, 40), Quality: 5, QuizType: "notebook", IntervalDays: 90},
+		{UserID: userID, NoteID: noteID, Status: "", LearnedAt: base.AddDate(0, 0, 50), Quality: 1, QuizType: "freeform", IntervalDays: 0},
+		{UserID: userID, NoteID: noteID, Status: "misunderstood", LearnedAt: base.AddDate(0, 0, 5), Quality: 1, QuizType: "reverse", IntervalDays: 1},
+		{UserID: userID, NoteID: noteID, Status: "understood", LearnedAt: base.AddDate(0, 0, 8), Quality: 4, QuizType: "reverse", IntervalDays: 3},
+	}
+	repo := NewDBLearningRepository(db)
+	require.NoError(t, repo.BatchCreate(ctx, logs))
+
+	got, err := repo.FindSummaryByTargets(ctx, []int64{noteID}, nil, nil, userID)
+	require.NoError(t, err)
+	count := map[string]int{}
+	for _, l := range got {
+		count[l.QuizType]++
+	}
+	assert.Equal(t, map[string]int{"notebook": 3, "freeform": 1, "reverse": 1}, count,
+		"every forward log is kept because a freeform log has no interval; the reverse series keeps only its newest (correct) log")
+}
