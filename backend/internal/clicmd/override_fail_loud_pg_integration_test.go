@@ -65,6 +65,8 @@ func TestOverrideAnswer_FailsLoudly_LivePostgres_Integration(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 		assert.Contains(t, err.Error(), "couldn't find this answer in your history, so it wasn't marked correct")
+		assert.Contains(t, err.Error(), "has no reverse attempt dated "+wrongDate, "the message says which attempt was missing")
+		assert.Contains(t, err.Error(), "newest reverse attempts are dated: "+a.learnedAt, "…and which attempts exist")
 		assert.Equal(t, before, env.rows(word, qt), "the wrong-date override must not touch any row")
 
 		// The attempt deleted between the answer and the click.

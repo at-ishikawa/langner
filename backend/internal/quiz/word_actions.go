@@ -462,12 +462,14 @@ func (s *Service) overrideValues(userID int64, info CardInfo, quizType notebook.
 	}
 	expr := notebook.FindExpressionInHistories(histories[info.NotebookName], info.ID, info.Expression, info.OriginalExpression)
 	if expr == nil {
-		return learning.UpdateLogValues{}, fmt.Errorf("find history of %q: %w", info.Expression, learning.ErrLogNotFound)
+		return learning.UpdateLogValues{}, learning.NotFound("%q (id %q) is not in your learning history for notebook %s",
+			info.Expression, info.ID, info.NotebookName)
 	}
 	logs := expr.GetLogsForQuizType(quizType) // newest first
 	idx := latestLogOn(logs, quizType, info.LearnedAt)
 	if idx < 0 {
-		return learning.UpdateLogValues{}, fmt.Errorf("find %s attempt of %q on %q: %w", quizType, info.Expression, info.LearnedAt, learning.ErrLogNotFound)
+		return learning.UpdateLogValues{}, learning.NotFound("%q has no %s attempt dated %s in notebook %s (its newest %s attempts are dated: %s)",
+			info.Expression, quizType, info.LearnedAt, info.NotebookName, quizType, attemptDates(logs, quizType, 3))
 	}
 	if idx > 0 {
 		return learning.UpdateLogValues{}, ErrOverrideNotLatest
@@ -482,6 +484,25 @@ func (s *Service) overrideValues(userID int64, info CardInfo, quizType notebook.
 		Quality:      overridden.Quality,
 		IntervalDays: interval,
 	}, nil
+}
+
+// attemptDates lists the dates of the newest n logs of quizType, for an error
+// that has to say which attempts exist.
+func attemptDates(logs []notebook.LearningRecord, quizType notebook.QuizType, n int) string {
+	var dates []string
+	for _, l := range logs {
+		if l.QuizType != "" && l.QuizType != string(quizType) {
+			continue
+		}
+		dates = append(dates, l.LearnedAt.Format("2006-01-02"))
+		if len(dates) == n {
+			break
+		}
+	}
+	if len(dates) == 0 {
+		return "none"
+	}
+	return strings.Join(dates, ", ")
 }
 
 // latestLogOn returns the index of the newest log of quizType whose

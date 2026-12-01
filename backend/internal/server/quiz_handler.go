@@ -776,6 +776,11 @@ func overrideError(err error, action string) *connect.Error {
 	case errors.Is(err, quiz.ErrOverrideNotLatest):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	case errors.Is(err, learning.ErrLogNotFound):
+		var nf *learning.NotFoundError
+		if errors.As(err, &nf) {
+			return connect.NewError(connect.CodeNotFound,
+				fmt.Errorf("couldn't find this answer in your history, so it wasn't %s: %s", action, nf.Reason))
+		}
 		return connect.NewError(connect.CodeNotFound,
 			fmt.Errorf("couldn't find this answer in your history, so it wasn't %s", action))
 	}

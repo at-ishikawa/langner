@@ -62,6 +62,18 @@ type UpdateLogValues struct {
 // written. Callers must surface it; it is never a silent success.
 var ErrLogNotFound = errors.New("learning log not found")
 
+// NotFoundError is ErrLogNotFound with a plain-language reason naming what was
+// missing, so the learner sees why an override found nothing.
+type NotFoundError struct{ Reason string }
+
+func (e *NotFoundError) Error() string        { return e.Reason }
+func (e *NotFoundError) Is(target error) bool { return target == ErrLogNotFound }
+
+// NotFound returns a NotFoundError with a formatted reason.
+func NotFound(format string, args ...any) error {
+	return &NotFoundError{Reason: fmt.Sprintf(format, args...)}
+}
+
 // errUpdateLogInput is returned by UpdateLog when the input is missing the
 // values or the keys that identify the log.
 var errUpdateLogInput = errors.New("update learning log: values, quiz type and learned_at are required")
@@ -624,7 +636,14 @@ func (r *DBLearningRepository) UpdateLog(ctx context.Context, in UpdateLogInput)
 		return UpdateLogResult{}, errUpdateLogInput
 	}
 	if errors.Is(err, sql.ErrNoRows) {
-		return UpdateLogResult{}, fmt.Errorf("find %s target: %w", in.QuizType, ErrLogNotFound)
+		switch {
+		case targetColumn == "correction_id":
+			return UpdateLogResult{}, NotFound("there is no grammar correction %q in notebook %s", in.ID, in.NotebookName)
+		case in.ID != "":
+			return UpdateLogResult{}, NotFound("there is no word with id %q in the database", in.ID)
+		default:
+			return UpdateLogResult{}, NotFound("there is no word %q in the database", in.Expression)
+		}
 	}
 	if err != nil {
 		return UpdateLogResult{}, fmt.Errorf("find %s target: %w", in.QuizType, err)
@@ -652,7 +671,8 @@ func (r *DBLearningRepository) UpdateLog(ctx context.Context, in UpdateLogInput)
 		ORDER BY learned_at DESC LIMIT 1`,
 		targetID, in.QuizType, in.LearnedAt.Format("2006-01-02"), in.UserID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return UpdateLogResult{}, fmt.Errorf("find learning log: %w", ErrLogNotFound)
+		return UpdateLogResult{}, NotFound("the database has no %s attempt of %q dated %s for your account",
+			in.QuizType, firstNonEmpty(in.Expression, in.ID), in.LearnedAt.Format("2006-01-02"))
 	}
 	if err != nil {
 		return UpdateLogResult{}, fmt.Errorf("find learning log: %w", err)
@@ -704,4 +724,13 @@ func (r *DBLearningRepository) BatchDelete(ctx context.Context, ids []int64) err
 		}
 		return nil
 	})
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
