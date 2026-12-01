@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 
 	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/notebook"
 	"github.com/at-ishikawa/langner/internal/quiz"
@@ -156,8 +157,8 @@ func (h *QuizHandler) StartRelearnQuiz(ctx context.Context, req *connect.Request
 // content hash, so rebuilding the pool on any instance and re-hashing finds the
 // same card — the serverless fix (start and submit can hit different instances).
 // The pool is rebuilt over the MAX window so it is a superset of whatever window
-// StartRelearnQuiz used (the submit request carries no window). The error
-// says, in plain language, why no card was found.
+// StartRelearnQuiz used (the submit request carries no window). The error is
+// coded (apperr) and its detail says why no card was found.
 func (h *QuizHandler) resolveRelearnCard(ctx context.Context, userID, noteID int64) (quiz.RelearnCard, error) {
 	h.mu.Lock()
 	card, ok := h.relearnStore[noteID]
@@ -167,14 +168,14 @@ func (h *QuizHandler) resolveRelearnCard(ctx context.Context, userID, noteID int
 	}
 	cards, err := h.svc.LoadRelearnPool(userID, time.Now().Add(-relearnMaxWindowHours*time.Hour))
 	if err != nil {
-		return quiz.RelearnCard{}, fmt.Errorf("could not load your recently missed words: %w", err)
+		return quiz.RelearnCard{}, apperr.Errorf(apperr.RelearnPoolLoadFailed, "load relearn pool to find card %d: %w", noteID, err)
 	}
 	for _, c := range cards {
 		if relearnCardID(c) == noteID {
 			return c, nil
 		}
 	}
-	return quiz.RelearnCard{}, errors.New("this word is no longer among your recently missed words (it may have been answered correctly in a quiz since, or the session expired); start Relearn again")
+	return quiz.RelearnCard{}, apperr.Errorf(apperr.RelearnCardGone, "relearn card %d is in no relearn store and not in the relearn pool", noteID)
 }
 
 // SubmitRelearnAnswer grades one relearn answer. It records NOTHING: it calls
@@ -190,7 +191,7 @@ func (h *QuizHandler) SubmitRelearnAnswer(ctx context.Context, req *connect.Requ
 	userID, _ := auth.UserIDFromContext(ctx)
 	card, err := h.resolveRelearnCard(ctx, userID, req.Msg.GetNoteId())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeNotFound, err)
+		return nil, connect.NewError(connect.CodeNotFound, errors.New(failureMessage(ctx, msgAnswerNotChecked, apperr.Unknown, err, "note_id", req.Msg.GetNoteId())))
 	}
 
 	grade, err := h.gradeRelearn(ctx, userID, card, req.Msg.GetAnswer(), req.Msg.GetResponseTimeMs(), req.Msg.GetIsSkipped())
@@ -231,7 +232,7 @@ func (h *QuizHandler) BatchSubmitRelearnAnswers(ctx context.Context, req *connec
 	responses := make([]*apiv1.SubmitRelearnAnswerResponse, len(answers))
 	for i := range answers {
 		if resolveErrs[i] != nil {
-			responses[i] = &apiv1.SubmitRelearnAnswerResponse{Error: resolveErrs[i].Error()}
+			responses[i] = &apiv1.SubmitRelearnAnswerResponse{Error: failureMessage(ctx, msgAnswerNotChecked, apperr.Unknown, resolveErrs[i], "note_id", answers[i].GetNoteId())}
 			continue
 		}
 		responses[i] = h.buildRelearnResponse(ctx, cards[i], grades[i])

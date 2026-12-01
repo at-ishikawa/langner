@@ -1113,9 +1113,11 @@ type SubmitAnswerResponse struct {
 	// override targets the exact sense the card came from (not the expression).
 	SenseId string `protobuf:"bytes,8,opt,name=sense_id,json=senseId,proto3" json:"sense_id,omitempty"`
 	// error is set, in a batch response, on an answer whose card could not be
-	// resolved: it was NOT graded and NOT saved, and the text says why in plain
-	// language (naming the word when known). correct is false and learned_at /
-	// next_review_date are empty. Empty for every answer that was saved.
+	// resolved: it was NOT graded and NOT saved. It is the message to show as
+	// is — plain words and an error code (e.g. "This answer wasn't saved.
+	// (Error SAV-208)"); the server logs the detail under the same code.
+	// correct is false and learned_at / next_review_date are empty. Empty for
+	// every answer that was saved.
 	Error         string `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3382,8 +3384,9 @@ type SubmitRelearnAnswerResponse struct {
 	// vocab/reverse/grammar cards.
 	Literal string `protobuf:"bytes,12,opt,name=literal,proto3" json:"literal,omitempty"`
 	// error is set, in a batch response, on an answer whose relearn card could
-	// not be found: it was NOT graded, and the text says why in plain language.
-	// Empty for every graded answer.
+	// not be found: it was NOT graded. It is the message to show as is — plain
+	// words and an error code (see SubmitAnswerResponse.error). Empty for every
+	// graded answer.
 	Error         string `protobuf:"bytes,13,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4152,8 +4155,8 @@ type GrammarBlankResult struct {
 	// wrong and how to fix it. Empty when the answer was correct or skipped.
 	Assessment string `protobuf:"bytes,10,opt,name=assessment,proto3" json:"assessment,omitempty"`
 	// error is set on a blank that could not be resolved: it was NOT graded and
-	// NOT saved, and the text says why in plain language. Empty for every blank
-	// that was saved.
+	// NOT saved. It is the message to show as is — plain words and an error code
+	// (see SubmitAnswerResponse.error). Empty for every blank that was saved.
 	Error         string `protobuf:"bytes,11,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

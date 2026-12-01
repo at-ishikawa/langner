@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/learning"
 	"github.com/at-ishikawa/langner/internal/notebook"
 )
@@ -391,7 +392,7 @@ type OverrideResult struct {
 // attempt's interval was computed from this one, so rewriting it alone would
 // leave them stale; the quiz only offers the override on the attempt it just
 // wrote, which is always the newest.
-var ErrOverrideNotLatest = errors.New("only the latest attempt of a word can be overridden")
+var ErrOverrideNotLatest = apperr.Errorf(apperr.OverrideNotLatest, "only the latest attempt of a word can be overridden")
 
 // OverrideAnswer marks the log identified by (info, quizType,
 // info.LearnedAt) correct or incorrect according to info.MarkCorrect and
@@ -462,13 +463,13 @@ func (s *Service) overrideValues(userID int64, info CardInfo, quizType notebook.
 	}
 	expr := notebook.FindExpressionInHistories(histories[info.NotebookName], info.ID, info.Expression, info.OriginalExpression)
 	if expr == nil {
-		return learning.UpdateLogValues{}, learning.NotFound("%q (id %q) is not in your learning history for notebook %s",
+		return learning.UpdateLogValues{}, learning.NotFound(apperr.OverrideNotInHistory, "%q (id %q) is not in your learning history for notebook %s",
 			info.Expression, info.ID, info.NotebookName)
 	}
 	logs := expr.GetLogsForQuizType(quizType) // newest first
 	idx := latestLogOn(logs, quizType, info.LearnedAt)
 	if idx < 0 {
-		return learning.UpdateLogValues{}, learning.NotFound("%q has no %s attempt dated %s in notebook %s (its newest %s attempts are dated: %s)",
+		return learning.UpdateLogValues{}, learning.NotFound(apperr.OverrideNoAttemptOnDate, "%q has no %s attempt dated %s in notebook %s (its newest %s attempts are dated: %s)",
 			info.Expression, quizType, info.LearnedAt, info.NotebookName, quizType, attemptDates(logs, quizType, 3))
 	}
 	if idx > 0 {

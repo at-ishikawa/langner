@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/config"
 	"github.com/at-ishikawa/langner/internal/dictionary/rapidapi"
 	"github.com/at-ishikawa/langner/internal/inference"
@@ -2717,7 +2718,7 @@ func TestService_GradeNotebookAnswer_ExpectedAnswerIsStoredMeaningVerbatim(t *te
 }
 
 // TestResolveByNotes pins that every note that gets no card carries an error
-// naming the word and why, while the other notes in the same call still
+// code for its cause and a (logged) detail naming the word and why, while the other notes in the same call still
 // resolve (one bad answer must never hide the others).
 func TestResolveByNotes(t *testing.T) {
 	type card struct{ id string }
@@ -2749,13 +2750,18 @@ func TestResolveByNotes(t *testing.T) {
 	require.Len(t, errs, len(notes))
 	assert.NoError(t, errs[0])
 	assert.Equal(t, "s-ice", cards[0].id)
+	assert.Equal(t, apperr.SaveNoNotebook, apperr.CodeOf(errs[1]))
 	assert.EqualError(t, errs[1], `"orphan" is not in any notebook, so there is nowhere to save the answer`)
+	assert.Equal(t, apperr.SaveNoSenseID, apperr.CodeOf(errs[2]))
 	assert.EqualError(t, errs[2], `"no id" has no sense id, so its learning history cannot be found`)
+	assert.Equal(t, apperr.SaveNotebookLoadFailed, apperr.CodeOf(errs[3]))
 	assert.EqualError(t, errs[3], `could not load notebook broken to save "lose one's temper": disk on fire`)
+	assert.Equal(t, apperr.SaveNotAQuizCard, apperr.CodeOf(errs[4]))
 	assert.EqualError(t, errs[4], `"folded member" is not one of the quiz cards in notebook book (it may be grouped under another word, or no longer in the notebook)`)
 	assert.NoError(t, errs[5])
 	assert.Equal(t, "s-temper", cards[5].id)
 	// The failed load is cached per notebook set, and so is its error: a second
 	// note in that notebook reports the load failure, not a missing card.
+	assert.Equal(t, apperr.SaveNotebookLoadFailed, apperr.CodeOf(errs[6]))
 	assert.EqualError(t, errs[6], `could not load notebook broken to save "break the ice": disk on fire`)
 }

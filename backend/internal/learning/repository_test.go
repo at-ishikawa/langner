@@ -12,6 +12,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/at-ishikawa/langner/internal/apperr"
 )
 
 func TestDBLearningRepository_FindAll(t *testing.T) {
@@ -290,10 +292,10 @@ func TestDBLearningRepository_UpdateLog_NotFound(t *testing.T) {
 	learnedAt := time.Date(2026, 6, 29, 0, 0, 0, 0, time.UTC)
 	values := &UpdateLogValues{Status: "understood", Quality: 4, IntervalDays: 7}
 	tests := []struct {
-		name         string
-		in           UpdateLogInput
-		setupMock    func(mock sqlmock.Sqlmock)
-		wantNotFound bool
+		name      string
+		in        UpdateLogInput
+		setupMock func(mock sqlmock.Sqlmock)
+		wantCode  apperr.Code // set when the lookup missed: ErrLogNotFound with this code
 	}{
 		{
 			name: "no attempt on that date",
@@ -303,7 +305,7 @@ func TestDBLearningRepository_UpdateLog_NotFound(t *testing.T) {
 					WithArgs(int64(42), "notebook", "2026-06-29", int64(0)).
 					WillReturnError(sql.ErrNoRows)
 			},
-			wantNotFound: true,
+			wantCode: apperr.OverrideDBNoAttemptOnDate,
 		},
 		{
 			name: "no note with the sense id",
@@ -313,7 +315,7 @@ func TestDBLearningRepository_UpdateLog_NotFound(t *testing.T) {
 					WithArgs("sense-1").
 					WillReturnError(sql.ErrNoRows)
 			},
-			wantNotFound: true,
+			wantCode: apperr.OverrideDBNoNoteForSenseID,
 		},
 		{
 			name: "no note with the expression",
@@ -323,7 +325,7 @@ func TestDBLearningRepository_UpdateLog_NotFound(t *testing.T) {
 					WithArgs("break the ice", "break the ice").
 					WillReturnError(sql.ErrNoRows)
 			},
-			wantNotFound: true,
+			wantCode: apperr.OverrideDBNoNoteForExpression,
 		},
 		{
 			name: "query failure is returned, not reported as not found",
@@ -359,7 +361,10 @@ func TestDBLearningRepository_UpdateLog_NotFound(t *testing.T) {
 
 			_, err = repo.UpdateLog(context.Background(), tt.in)
 			require.Error(t, err, "nothing was written, so UpdateLog must not report success")
-			assert.Equal(t, tt.wantNotFound, errors.Is(err, ErrLogNotFound))
+			assert.Equal(t, tt.wantCode != "", errors.Is(err, ErrLogNotFound))
+			if tt.wantCode != "" {
+				assert.Equal(t, tt.wantCode, apperr.CodeOf(err))
+			}
 			assert.NoError(t, mock.ExpectationsWereMet())
 		})
 	}

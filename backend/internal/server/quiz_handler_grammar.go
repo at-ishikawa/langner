@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -11,6 +10,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/notebook"
 	"github.com/at-ishikawa/langner/internal/quiz"
@@ -36,7 +36,7 @@ func grammarBlankID(notebookID, entryID string, blank quiz.GrammarBlank) int64 {
 // resolveGrammarBlank returns the context for a submitted blank. Store-first
 // (warm instance), else re-resolve statelessly: rebuild every grammar post for
 // the user and re-hash to find the blank whose grammarBlankID matches. The
-// error says, in plain language, why no blank was found.
+// error is coded (apperr) and its detail says why no blank was found.
 func (h *QuizHandler) resolveGrammarBlank(userID, noteID int64) (grammarBlankCtx, error) {
 	h.mu.Lock()
 	bc, ok := h.grammarStore[noteID]
@@ -46,7 +46,7 @@ func (h *QuizHandler) resolveGrammarBlank(userID, noteID int64) (grammarBlankCtx
 	}
 	posts, err := h.svc.LoadAllGrammarPosts(userID)
 	if err != nil {
-		return grammarBlankCtx{}, fmt.Errorf("could not load your journals to find this mistake: %w", err)
+		return grammarBlankCtx{}, apperr.Errorf(apperr.SaveJournalsLoadFailed, "load grammar posts to find blank %d: %w", noteID, err)
 	}
 	for _, p := range posts {
 		for _, b := range p.Blanks {
@@ -61,7 +61,7 @@ func (h *QuizHandler) resolveGrammarBlank(userID, noteID int64) (grammarBlankCtx
 			}
 		}
 	}
-	return grammarBlankCtx{}, errors.New("this mistake is no longer among your journals' grammar mistakes (the journal entry may have changed, or the quiz session expired); start the quiz again")
+	return grammarBlankCtx{}, apperr.Errorf(apperr.SaveGrammarMistakeGone, "blank %d is in no grammar store and matches no due grammar mistake", noteID)
 }
 
 // grammarBlankCtx is everything the handler needs to grade, save, and override
@@ -191,7 +191,8 @@ func (h *QuizHandler) SubmitGrammarPost(
 	results := make([]*apiv1.GrammarBlankResult, len(answers))
 	for i, a := range answers {
 		if resolveErrs[i] != nil {
-			results[i] = &apiv1.GrammarBlankResult{NoteId: a.GetNoteId(), Error: resolveErrs[i].Error()}
+			results[i] = &apiv1.GrammarBlankResult{NoteId: a.GetNoteId(), Error: failureMessage(ctx, msgAnswerNotSaved, apperr.Unknown, resolveErrs[i],
+				"note_id", a.GetNoteId(), "quiz_type", notebook.QuizTypeGrammar)}
 			continue
 		}
 		bc := ctxs[i]

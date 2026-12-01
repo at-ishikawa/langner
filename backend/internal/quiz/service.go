@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/config"
 	"github.com/at-ishikawa/langner/internal/dictionary/rapidapi"
 	"github.com/at-ishikawa/langner/internal/inference"
@@ -732,8 +733,8 @@ func buildWordDetail(note *notebook.Note, originMap map[string]notebook.Etymolog
 // originNotebookIDs are needed to disambiguate a word shared across notebooks
 // under one sense_id.
 //
-// errs[i] is nil when cards[i] was found, otherwise it says, in plain
-// language, why note i has no card (see resolveByNotes). It also returns the
+// errs[i] is nil when cards[i] was found, otherwise it is a coded error
+// (apperr) whose detail says why note i has no card (see resolveByNotes). It also returns the
 // learning histories its card loads read, keyed by notebook id; a batch submit
 // passes them to WithPreloadedHistories so scheduling the answers does not read
 // them again.
@@ -754,9 +755,10 @@ func (s *Service) ResolveCardsForBatch(userID int64, notes []*notebook.NoteRecor
 // resolveByNotes finds each note's card (by sense id) among the cards of the
 // notebooks the note resolves to (see resolveNoteNotebooks), loading each
 // distinct notebook set once. errs[i] is nil when note i's card was found;
-// otherwise it names the word and says why it has no card: the note belongs to
-// no notebook, has no sense id, its notebooks failed to load, or none of their
-// quiz cards carries its sense id. One note failing never stops the others.
+// otherwise it is a coded error (apperr.Save*) whose detail names the word, its
+// notebooks and why it has no card: the note belongs to no notebook, has no
+// sense id, its notebooks failed to load, or none of their quiz cards carries
+// its sense id. One note failing never stops the others.
 func resolveByNotes[C any](notes []*notebook.NoteRecord, originNotebookIDs []string, load func(nbIDs []string) ([]C, error), cardID func(C) string) ([]C, []error) {
 	type loadResult struct {
 		cards []C
@@ -774,11 +776,11 @@ func resolveByNotes[C any](notes []*notebook.NoteRecord, originNotebookIDs []str
 		}
 		nbIDs := resolveNoteNotebooks(note, originNotebookIDs[i])
 		if len(nbIDs) == 0 {
-			errs[i] = fmt.Errorf("%q is not in any notebook, so there is nowhere to save the answer", word)
+			errs[i] = apperr.Errorf(apperr.SaveNoNotebook, "%q is not in any notebook, so there is nowhere to save the answer", word)
 			continue
 		}
 		if note.SenseID == "" {
-			errs[i] = fmt.Errorf("%q has no sense id, so its learning history cannot be found", word)
+			errs[i] = apperr.Errorf(apperr.SaveNoSenseID, "%q has no sense id, so its learning history cannot be found", word)
 			continue
 		}
 		notebooks := strings.Join(nbIDs, ", ")
@@ -789,10 +791,10 @@ func resolveByNotes[C any](notes []*notebook.NoteRecord, originNotebookIDs []str
 			loaded[key] = result
 		}
 		if result.err != nil {
-			errs[i] = fmt.Errorf("could not load notebook %s to save %q: %w", notebooks, word, result.err)
+			errs[i] = apperr.Errorf(apperr.SaveNotebookLoadFailed, "could not load notebook %s to save %q: %w", notebooks, word, result.err)
 			continue
 		}
-		errs[i] = fmt.Errorf("%q is not one of the quiz cards in notebook %s (it may be grouped under another word, or no longer in the notebook)", word, notebooks)
+		errs[i] = apperr.Errorf(apperr.SaveNotAQuizCard, "%q is not one of the quiz cards in notebook %s (it may be grouped under another word, or no longer in the notebook)", word, notebooks)
 		for _, c := range result.cards {
 			if cardID(c) == note.SenseID {
 				cards[i] = c

@@ -39,7 +39,7 @@ const response = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-const notSavedReason = "this quiz session is no longer on the server";
+const notSavedMessage = "This answer wasn't saved. This quiz session has expired — start the quiz again. (Error SAV-201)";
 
 describe("reverse quiz: an answer the server could not save", () => {
   beforeEach(() => {
@@ -56,7 +56,7 @@ describe("reverse quiz: an answer the server could not save", () => {
     batchSubmitReverseAnswers.mockResolvedValue({
       responses: [
         response({ expression: "lose one's temper", meaning: "to become angry", learnedAt: "2026-01-02" }),
-        response({ error: notSavedReason }),
+        response({ error: notSavedMessage }),
       ],
     });
     render(<ChakraProvider value={defaultSystem}><ReverseQuizPage /></ChakraProvider>);
@@ -65,7 +65,7 @@ describe("reverse quiz: an answer the server could not save", () => {
 
     const section = await notSavedSection();
     expect(within(section).getByText("to start a conversation")).toBeInTheDocument();
-    expect(within(section).getByRole("alert")).toHaveTextContent(notSavedReason);
+    expect(within(section).getByRole("alert")).toHaveTextContent(notSavedMessage);
     expect(within(section).queryByRole("button", { name: /Mark as|Exclude/ })).toBeNull();
     expect(screen.getByText("Answered: 2")).toBeInTheDocument();
     expect(screen.getByText("Incorrect: 1")).toBeInTheDocument();
@@ -79,7 +79,7 @@ describe("reverse quiz: an answer the server could not save", () => {
           response({ expression: "break the ice", meaning: "to start a conversation", learnedAt: "2026-01-02" }),
         ],
       })
-      .mockResolvedValueOnce({ responses: [response({ error: notSavedReason })] });
+      .mockResolvedValueOnce({ responses: [response({ error: notSavedMessage })] });
     render(<ChakraProvider value={defaultSystem}><ReverseQuizPage /></ChakraProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Don't Know" }));
     fireEvent.click(screen.getByRole("button", { name: "Don't Know" }));
@@ -87,7 +87,7 @@ describe("reverse quiz: an answer the server could not save", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Don't Know" }));
 
     const section = await notSavedSection();
-    expect(within(section).getByRole("alert")).toHaveTextContent(notSavedReason);
+    expect(within(section).getByRole("alert")).toHaveTextContent(notSavedMessage);
     expect(screen.getByText("Not saved: 1")).toBeInTheDocument();
   });
 });

@@ -15,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/config"
 	"github.com/at-ishikawa/langner/internal/dictionary/rapidapi"
 	"github.com/at-ishikawa/langner/internal/inference"
@@ -1664,7 +1665,7 @@ func TestQuizHandler_SkipWord_FromNotebookDetailPage(t *testing.T) {
 	connectErr, ok := err.(*connect.Error)
 	require.True(t, ok)
 	assert.Equal(t, connect.CodeNotFound, connectErr.Code())
-	assert.Contains(t, err.Error(), "couldn't find this word on the server")
+	assert.Equal(t, "Couldn't exclude this word. (Error ACT-102)", connectErr.Message())
 
 	// Now wire the repository (what main.go must do) and retry.
 	mockRepo := mock_notebook.NewMockNoteRepository(ctrl)
@@ -1810,12 +1811,14 @@ func TestQuizHandler_OverrideAnswer_FromSession(t *testing.T) {
 		req      *apiv1.OverrideAnswerRequest
 		wantCode connect.Code
 		wantMsg  string
+		wantLog  []string // the server log line carries the code and the detail
 	}{
 		{
 			name:     "no attempt on that date",
 			req:      &apiv1.OverrideAnswerRequest{NoteId: noteID, LearnedAt: "2020-01-01", MarkCorrect: &markIncorrect},
 			wantCode: connect.CodeNotFound,
-			wantMsg:  "couldn't find this answer in your history, so it wasn't marked incorrect",
+			wantMsg:  "Couldn't mark this answer incorrect. (Error OVR-102)",
+			wantLog:  []string{"code=OVR-102", "learned_at=2020-01-01", "notebook=test-vocab", "has no notebook attempt dated 2020-01-01"},
 		},
 		{
 			name:     "no mark_correct",
@@ -1826,10 +1829,16 @@ func TestQuizHandler_OverrideAnswer_FromSession(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			logs := captureLogs(t)
 			_, err := handler.OverrideAnswer(context.Background(), connect.NewRequest(tt.req))
 			require.Error(t, err)
 			assert.Equal(t, tt.wantCode, connect.CodeOf(err))
-			assert.Contains(t, err.Error(), tt.wantMsg)
+			assert.Contains(t, rpcMessage(t, err), tt.wantMsg)
+			for _, want := range tt.wantLog {
+				assert.Contains(t, logs.String(), want)
+			}
+			assert.NotContains(t, rpcMessage(t, err), "2020-01-01", "the learner never sees attempt dates")
+			assert.NotContains(t, rpcMessage(t, err), "test-vocab", "…or notebook ids")
 		})
 	}
 }
@@ -1903,7 +1912,7 @@ func TestQuizHandler_UndoOverrideAnswer_FromSession(t *testing.T) {
 	_, err = handler.UndoOverrideAnswer(context.Background(), connect.NewRequest(undo))
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	assert.Contains(t, err.Error(), "couldn't find this answer in your history, so it wasn't undone")
+	assert.Equal(t, "Couldn't undo this change. (Error OVR-108)", rpcMessage(t, err))
 }
 
 func TestQuizHandler_OverrideAnswer_WithDBFallback(t *testing.T) {
@@ -1953,7 +1962,7 @@ func TestQuizHandler_OverrideAnswer_WithDBFallback(t *testing.T) {
 	handler.mu.Unlock()
 
 	// Without a noteRepository, the override should fail with NOT_FOUND and
-	// say in plain words that nothing was changed.
+	// say in plain words, with an error code, that nothing was changed.
 	_, err = handler.OverrideAnswer(
 		context.Background(),
 		connect.NewRequest(&apiv1.OverrideAnswerRequest{
@@ -1962,7 +1971,7 @@ func TestQuizHandler_OverrideAnswer_WithDBFallback(t *testing.T) {
 	)
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	assert.Contains(t, err.Error(), "couldn't find this word on the server (its quiz session may have ended), so it wasn't marked incorrect")
+	assert.Equal(t, "Couldn't mark this answer incorrect. (Error ACT-102)", rpcMessage(t, err))
 
 	// Set up a mock note repository
 	mockRepo := mock_notebook.NewMockNoteRepository(ctrl)
@@ -2051,7 +2060,7 @@ func TestQuizHandler_SkipWord_WithCustomDate(t *testing.T) {
 }
 
 // TestResolveBatch pins that every answer whose card can't be found carries an
-// error saying why, in request order, while the resolvable answers still
+// error with the code of why, in request order, while the resolvable answers still
 // resolve — no answer is silently dropped.
 func TestResolveBatch(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -2078,9 +2087,10 @@ func TestResolveBatch(t *testing.T) {
 	require.Len(t, errs, len(noteIDs))
 	assert.NoError(t, errs[0])
 	assert.Equal(t, "from the session", cards[0].Entry)
-	assert.ErrorContains(t, errs[1], "quiz session is no longer on the server")
-	assert.ErrorContains(t, errs[2], "could not look up word 10")
-	assert.EqualError(t, errs[3], "word 11 no longer exists")
+	assert.Equal(t, apperr.SaveSessionGone, apperr.CodeOf(errs[1]))
+	assert.Equal(t, apperr.SaveNoteLookupFailed, apperr.CodeOf(errs[2]))
+	assert.ErrorIs(t, errs[2], assert.AnError, "the detail keeps the lookup failure for the log")
+	assert.Equal(t, apperr.SaveNoteMissing, apperr.CodeOf(errs[3]))
 	assert.NoError(t, errs[4])
 	assert.Equal(t, "break the ice", cards[4].Entry)
 	assert.EqualError(t, errs[5], "not a quiz card")
@@ -2092,6 +2102,6 @@ func TestResolveBatch(t *testing.T) {
 				t.Fatal("must not resolve without a note database")
 				return nil, nil
 			})
-		assert.EqualError(t, errs[0], "the server has no note database to look up word 7")
+		assert.Equal(t, apperr.SaveNoDatabase, apperr.CodeOf(errs[0]))
 	})
 }

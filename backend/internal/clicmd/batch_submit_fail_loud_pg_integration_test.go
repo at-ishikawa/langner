@@ -87,7 +87,7 @@ func TestBatchSubmit_UnresolvedAnswerIsReported_LivePostgres_Integration(t *test
 		got := resp.Msg.GetResponses()
 		require.Len(t, got, 2)
 
-		assert.Contains(t, got[0].GetError(), "quiz session is no longer on the server")
+		assert.Equal(t, "This answer wasn't saved. This quiz session has expired — start the quiz again. (Error SAV-201)", got[0].GetError())
 		assert.Empty(t, got[0].GetLearnedAt())
 		assert.Empty(t, env.rows("hepatic", std), "nothing is written for the unresolved answer")
 
@@ -125,8 +125,8 @@ func TestBatchSubmit_UnresolvedAnswerIsReported_LivePostgres_Integration(t *test
 				require.Len(t, resp.Msg.GetResponses(), 1)
 				errMsg, learnedAt = resp.Msg.GetResponses()[0].GetError(), resp.Msg.GetResponses()[0].GetLearnedAt()
 			}
-			assert.Equal(t, `"pulmonary" is not one of the quiz cards in notebook `+overrideIntervalBook+
-				` (it may be grouped under another word, or no longer in the notebook)`, errMsg)
+			assert.Equal(t, "This answer wasn't saved. (Error SAV-208)", errMsg)
+			assert.NotContains(t, errMsg, overrideIntervalBook, "the learner never sees notebook ids")
 			assert.Empty(t, learnedAt)
 			assert.Empty(t, env.rows("pulmonary", std))
 			assert.Empty(t, env.rows("pulmonary", rev))

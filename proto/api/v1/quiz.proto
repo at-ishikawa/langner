@@ -240,9 +240,11 @@ message SubmitAnswerResponse {
   // override targets the exact sense the card came from (not the expression).
   string sense_id = 8;
   // error is set, in a batch response, on an answer whose card could not be
-  // resolved: it was NOT graded and NOT saved, and the text says why in plain
-  // language (naming the word when known). correct is false and learned_at /
-  // next_review_date are empty. Empty for every answer that was saved.
+  // resolved: it was NOT graded and NOT saved. It is the message to show as
+  // is — plain words and an error code (e.g. "This answer wasn't saved.
+  // (Error SAV-208)"); the server logs the detail under the same code.
+  // correct is false and learned_at / next_review_date are empty. Empty for
+  // every answer that was saved.
   string error = 9;
 }
 
@@ -673,8 +675,9 @@ message SubmitRelearnAnswerResponse {
   string literal = 12;
 
   // error is set, in a batch response, on an answer whose relearn card could
-  // not be found: it was NOT graded, and the text says why in plain language.
-  // Empty for every graded answer.
+  // not be found: it was NOT graded. It is the message to show as is — plain
+  // words and an error code (see SubmitAnswerResponse.error). Empty for every
+  // graded answer.
   string error = 13;
 
   // NOTE: intentionally NO next_review_date and NO learned_at. The Relearn
@@ -777,8 +780,8 @@ message GrammarBlankResult {
   // wrong and how to fix it. Empty when the answer was correct or skipped.
   string assessment = 10;
   // error is set on a blank that could not be resolved: it was NOT graded and
-  // NOT saved, and the text says why in plain language. Empty for every blank
-  // that was saved.
+  // NOT saved. It is the message to show as is — plain words and an error code
+  // (see SubmitAnswerResponse.error). Empty for every blank that was saved.
   string error = 11;
 }
 

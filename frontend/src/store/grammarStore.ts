@@ -27,8 +27,9 @@ export interface GrammarResultState {
   isOverridden?: boolean;
   isSkipped?: boolean;
   originalValues?: OriginalValues;
-  // saveError is the server's reason this blank was NOT saved. Such a blank
-  // was not graded, so it is neither correct nor incorrect.
+  // saveError is the server's message that this blank was NOT saved (plain
+  // words and an error code). Such a blank was not graded, so it is neither
+  // correct nor incorrect.
   saveError?: string;
 }
 

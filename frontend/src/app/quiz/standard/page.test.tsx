@@ -37,7 +37,7 @@ const response = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-const notSavedReason = '"hit the road" is not one of the quiz cards in notebook idioms';
+const notSavedMessage = "This answer wasn't saved. (Error SAV-208)";
 
 function renderWithChakra(ui: React.ReactElement) {
   return render(<ChakraProvider value={defaultSystem}>{ui}</ChakraProvider>);
@@ -53,7 +53,7 @@ describe("standard quiz: an answer the server could not save", () => {
     batchSubmitAnswers.mockResolvedValue({
       responses: [
         response({ meaning: "to become angry", learnedAt: "2026-01-02", senseId: "s1" }),
-        response({ error: notSavedReason }),
+        response({ error: notSavedMessage }),
       ],
     });
   });
@@ -72,9 +72,8 @@ describe("standard quiz: an answer the server could not save", () => {
     // own card, and has nothing to override or exclude.
     const notSavedSection = heading.parentElement as HTMLElement;
     expect(within(notSavedSection).getByText("hit the road")).toBeInTheDocument();
-    expect(within(notSavedSection).getByRole("alert")).toHaveTextContent(
-      `This answer was not saved: ${notSavedReason}`,
-    );
+    // The server's message is shown as is — plain words and the error code.
+    expect(within(notSavedSection).getByRole("alert").textContent).toBe(notSavedMessage);
     expect(within(notSavedSection).queryByRole("button", { name: /Mark as/ })).toBeNull();
     expect(within(notSavedSection).queryByRole("button", { name: "Exclude" })).toBeNull();
 
@@ -90,6 +89,6 @@ describe("standard quiz: an answer the server could not save", () => {
     await waitFor(() => expect(screen.getByText("Answered: 2 words")).toBeInTheDocument());
     expect(screen.getByText("Incorrect: 1")).toBeInTheDocument();
     expect(screen.getByText("Not saved: 1")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(notSavedReason);
+    expect(screen.getByRole("alert")).toHaveTextContent(notSavedMessage);
   });
 });

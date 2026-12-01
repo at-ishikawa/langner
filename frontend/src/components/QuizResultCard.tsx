@@ -38,9 +38,10 @@ export interface ResultItem {
    * are rendered via originBreakdown — the wordDetail passed to
    * WordDetailView has its originParts stripped to avoid duplication. */
   wordDetail?: WordDetail;
-  /** saveError is the server's reason this answer was NOT saved. Such an
-   * answer was not graded: it is shown as "Not saved" with the reason, never
-   * as correct/incorrect, and has nothing to override or exclude. */
+  /** saveError is the server's message that this answer was NOT saved —
+   * plain words and an error code, shown as is. Such an answer was not
+   * graded: it is shown as "Not saved" with the message, never as
+   * correct/incorrect, and has nothing to override or exclude. */
   saveError?: string;
 }
 
@@ -233,7 +234,7 @@ export function QuizResultCard({
           An unsaved answer has nothing to act on, so it shows why instead. */}
       {item.saveError ? (
         <Text role="alert" color="red.fg" fontSize="sm">
-          This answer was not saved: {item.saveError}
+          {item.saveError}
         </Text>
       ) : (
         <ResultCardActions item={item} onOverride={onOverride} onUndo={onUndo} onSkip={onSkip} onResume={onResume} />

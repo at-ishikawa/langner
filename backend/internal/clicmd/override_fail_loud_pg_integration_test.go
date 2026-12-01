@@ -1,6 +1,8 @@
 package clicmd
 
 import (
+	"bytes"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -12,6 +14,14 @@ import (
 	"github.com/at-ishikawa/langner/internal/notebook"
 	"github.com/at-ishikawa/langner/internal/server"
 )
+
+// rpcMessage is the message of a Connect error — what the frontend shows.
+func rpcMessage(t *testing.T, err error) string {
+	t.Helper()
+	var ce *connect.Error
+	require.ErrorAs(t, err, &ce)
+	return ce.Message()
+}
 
 // inRelearnPool reports whether the word is offered by Relearn as a reverse
 // card, read the way StartRelearnQuiz reads it.
@@ -58,15 +68,26 @@ func TestOverrideAnswer_FailsLoudly_LivePostgres_Integration(t *testing.T) {
 		a := env.answer(word, meaning, notebook.QuizTypeReverse, gradeWrong, false)
 		before := env.rows(word, qt)
 
+		var logs bytes.Buffer
+		prevLogger := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		defer slog.SetDefault(prevLogger)
+
 		wrongDate := plusDays(t, a.learnedAt, -3)
 		_, err := a.handler.OverrideAnswer(env.ctx, connect.NewRequest(&apiv1.OverrideAnswerRequest{
 			NoteId: a.noteID, SenseId: a.senseID, QuizType: a.quizType, LearnedAt: wrongDate, MarkCorrect: &markCorrect,
 		}))
 		require.Error(t, err)
 		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-		assert.Contains(t, err.Error(), "couldn't find this answer in your history, so it wasn't marked correct")
-		assert.Contains(t, err.Error(), "has no reverse attempt dated "+wrongDate, "the message says which attempt was missing")
-		assert.Contains(t, err.Error(), "newest reverse attempts are dated: "+a.learnedAt, "…and which attempts exist")
+		msg := rpcMessage(t, err)
+		assert.Equal(t, "Couldn't mark this answer correct. (Error OVR-102)", msg, "the learner sees a plain message and the code")
+		assert.NotContains(t, msg, wrongDate, "…never attempt dates")
+		assert.NotContains(t, msg, overrideIntervalBook, "…or notebook ids")
+		// The server log carries the same code with the detail that finds the cause.
+		assert.Contains(t, logs.String(), "code=OVR-102")
+		assert.Contains(t, logs.String(), "has no reverse attempt dated "+wrongDate, "the log says which attempt was missing")
+		assert.Contains(t, logs.String(), "newest reverse attempts are dated: "+a.learnedAt, "…and which attempts exist")
+		assert.Contains(t, logs.String(), "sense_id="+a.senseID)
 		assert.Equal(t, before, env.rows(word, qt), "the wrong-date override must not touch any row")
 
 		// The attempt deleted between the answer and the click.
@@ -94,7 +115,7 @@ func TestOverrideAnswer_FailsLoudly_LivePostgres_Integration(t *testing.T) {
 		}))
 		require.Error(t, err)
 		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-		assert.Contains(t, err.Error(), "so it wasn't marked correct")
+		assert.Equal(t, "Couldn't mark this answer correct. This quiz session has expired — start the quiz again. (Error ACT-103)", rpcMessage(t, err))
 		assert.Equal(t, before, env.rows(idless, qt), "nothing is written")
 		assert.Equal(t, "misunderstood", env.latest(idless, qt).Status)
 	})
@@ -112,7 +133,7 @@ func TestOverrideAnswer_FailsLoudly_LivePostgres_Integration(t *testing.T) {
 		}))
 		require.Error(t, err)
 		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-		assert.Contains(t, err.Error(), "couldn't find this answer in your history, so it wasn't undone")
+		assert.Contains(t, rpcMessage(t, err), "Couldn't undo this change. (Error OVR-")
 	})
 }
 

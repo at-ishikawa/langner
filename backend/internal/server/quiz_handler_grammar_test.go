@@ -143,7 +143,8 @@ func TestQuizHandler_OverrideGrammar_CrossInstance(t *testing.T) {
 }
 
 // An unresolvable blank id is non-fatal for the rest of the post, but never
-// silent: its result carries an error saying why, and nothing is saved for it.
+// silent: its result carries a plain error with its code, and nothing is saved
+// for it.
 func TestQuizHandler_SubmitGrammarPost_UnresolvableBlankReportsError(t *testing.T) {
 	handler, _ := newGrammarHandler(t)
 	resp, err := handler.SubmitGrammarPost(context.Background(), connect.NewRequest(&apiv1.SubmitGrammarPostRequest{
@@ -154,6 +155,6 @@ func TestQuizHandler_SubmitGrammarPost_UnresolvableBlankReportsError(t *testing.
 	got := resp.Msg.GetResults()[0]
 	assert.Equal(t, int64(999999), got.GetNoteId())
 	assert.False(t, got.GetCorrect())
-	assert.Contains(t, got.GetError(), "no longer among your journals' grammar mistakes")
+	assert.Equal(t, "This answer wasn't saved. This quiz session has expired — start the quiz again. (Error SAV-210)", got.GetError())
 	assert.Empty(t, got.GetLearnedAt())
 }

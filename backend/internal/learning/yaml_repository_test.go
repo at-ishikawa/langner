@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/notebook"
 )
 
@@ -730,6 +731,9 @@ func TestYAMLLearningRepository_UpdateLog(t *testing.T) {
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Equal(t, tt.wantNotFound, errors.Is(err, ErrLogNotFound))
+				if tt.wantNotFound {
+					assert.Equal(t, apperr.OverrideYAMLNoAttempt, apperr.CodeOf(err))
+				}
 				assert.Equal(t, history, string(raw), "a failed override must not touch the file")
 				return
 			}

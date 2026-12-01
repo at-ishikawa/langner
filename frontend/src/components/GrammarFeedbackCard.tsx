@@ -101,7 +101,7 @@ export function GrammarFeedbackCard({
             </Text>
           )}
           <Text role="alert" color="red.fg" fontSize="sm">
-            This answer was not saved: {result.saveError}
+            {result.saveError}
           </Text>
         </>
       ) : (

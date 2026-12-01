@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -601,12 +602,16 @@ func TestQuizHandler_BatchSubmitAnswers_FallsBackOnUnknownExpression(t *testing.
 
 // TestQuizHandler_BatchSubmit_UnresolvedAnswerIsReportedNotDropped pins that an
 // answer whose card can't be found (here: a session id this instance no longer
-// holds) is neither graded nor saved, and comes back IN PLACE with an error
-// saying why — while the other answers in the batch are still saved.
+// holds) is neither graded nor saved, and comes back IN PLACE with a plain
+// error and its code — while the other answers in the batch are still saved.
+// The learner sees no internals; the server log carries the code and detail.
 func TestQuizHandler_BatchSubmit_UnresolvedAnswerIsReportedNotDropped(t *testing.T) {
 	const staleID = sessionIDBase + 999
 
+	const wantMsg = "This answer wasn't saved. This quiz session has expired — start the quiz again. (Error SAV-201)"
+
 	t.Run("standard", func(t *testing.T) {
+		logs := captureLogs(t)
 		handler := newTestHandler(t, mock_inference.NewMockClient(gomock.NewController(t)))
 		handler.noteStore[1] = quiz.Card{NotebookName: "n", Entry: "break the ice", Meaning: "start a conversation"}
 		handler.noteStore[2] = quiz.Card{NotebookName: "n", Entry: "lose one's temper", Meaning: "become angry"}
@@ -625,8 +630,12 @@ func TestQuizHandler_BatchSubmit_UnresolvedAnswerIsReportedNotDropped(t *testing
 			assert.Empty(t, got[i].GetError())
 			assert.NotEmpty(t, got[i].GetLearnedAt(), "a resolvable answer is saved")
 		}
-		assert.Contains(t, got[1].GetError(), "quiz session is no longer on the server")
+		assert.Equal(t, wantMsg, got[1].GetError())
+		assert.NotContains(t, got[1].GetError(), strconv.FormatInt(staleID, 10), "the learner never sees internal ids")
 		assert.False(t, got[1].GetCorrect())
+		assert.Contains(t, logs.String(), "code=SAV-201", "the log carries the code shown to the learner")
+		assert.Contains(t, logs.String(), "session card id "+strconv.FormatInt(staleID, 10), "…and the detail")
+		assert.Contains(t, logs.String(), "note_id="+strconv.FormatInt(staleID, 10))
 		assert.Empty(t, got[1].GetLearnedAt(), "nothing is saved for an unresolved answer")
 	})
 
@@ -643,7 +652,7 @@ func TestQuizHandler_BatchSubmit_UnresolvedAnswerIsReportedNotDropped(t *testing
 		require.NoError(t, err)
 		got := resp.Msg.GetResponses()
 		require.Len(t, got, 2)
-		assert.Contains(t, got[0].GetError(), "quiz session is no longer on the server")
+		assert.Equal(t, wantMsg, got[0].GetError())
 		assert.Empty(t, got[0].GetLearnedAt())
 		assert.Empty(t, got[1].GetError())
 		assert.NotEmpty(t, got[1].GetLearnedAt())

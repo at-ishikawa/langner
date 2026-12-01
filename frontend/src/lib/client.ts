@@ -52,20 +52,21 @@ export function messageForRpcError(err: unknown, fallback: string): string {
   return fallback;
 }
 
+// errorCodePattern matches the error code the server ends a user-facing failure
+// message with, e.g. "Couldn't mark this answer correct. (Error OVR-102)".
+const errorCodePattern = /\(Error [A-Z]+-\d+\)$/;
+
 // messageForActionError turns a failed result-card action (Mark as correct /
 // incorrect, Undo, Exclude, Resume) into the message shown on that card. These
 // RPCs call no LLM, so messageForRpcError's API-key mapping doesn't apply (its
-// FailedPrecondition text would misreport "only the latest attempt can be
-// overridden" as a missing key). NotFound / FailedPrecondition /
-// InvalidArgument carry a plain message saying what wasn't saved; any other
-// failure gets the caller's generic fallback.
+// FailedPrecondition text would misreport "only the latest answer can be
+// changed" as a missing key). A message that ends with an error code is
+// written for the learner — plain words, no internals; the server logs the
+// detail under the same code — so it is shown as is. Any other failure gets
+// the caller's generic fallback.
 export function messageForActionError(err: unknown, fallback: string): string {
-  if (
-    err instanceof ConnectError &&
-    err.rawMessage &&
-    (err.code === Code.NotFound || err.code === Code.FailedPrecondition || err.code === Code.InvalidArgument)
-  ) {
-    return `${err.rawMessage.charAt(0).toUpperCase()}${err.rawMessage.slice(1)}.`;
+  if (err instanceof ConnectError && errorCodePattern.test(err.rawMessage)) {
+    return err.rawMessage;
   }
   return fallback;
 }

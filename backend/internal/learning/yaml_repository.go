@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/notebook"
 )
 
@@ -479,7 +480,8 @@ func (r *YAMLLearningRepository) UpdateLog(_ context.Context, in UpdateLogInput)
 		IntervalDays:       in.Values.IntervalDays,
 	})
 	if !res.Found {
-		return UpdateLogResult{}, fmt.Errorf("find learning log in %q: %w", in.NotebookName, ErrLogNotFound)
+		return UpdateLogResult{}, NotFound(apperr.OverrideYAMLNoAttempt, "no %s log of %q (id %q) dated %s in the learning history of notebook %s",
+			in.QuizType, in.Expression, in.ID, in.LearnedAt.Format("2006-01-02"), in.NotebookName)
 	}
 
 	notePath := filepath.Join(dir, in.NotebookName+".yml")

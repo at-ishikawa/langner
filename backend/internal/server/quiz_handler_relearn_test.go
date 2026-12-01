@@ -450,7 +450,8 @@ func TestRelearn_BatchSubmit(t *testing.T) {
 }
 
 // An unknown card in a relearn batch is reported on its own response, in
-// place, instead of being returned as a plain wrong answer.
+// place with a plain error and its code, instead of being returned as a plain
+// wrong answer.
 func TestRelearn_BatchSubmitUnknownCardReportsError(t *testing.T) {
 	h, _ := newRelearnTestHandler(t)
 	byEntry := relearnEntries(startRelearn(t, h, 24))
@@ -464,7 +465,7 @@ func TestRelearn_BatchSubmitUnknownCardReportsError(t *testing.T) {
 		}))
 	require.NoError(t, err)
 	require.Len(t, resp.Msg.GetResponses(), 2)
-	assert.Contains(t, resp.Msg.GetResponses()[0].GetError(), "no longer among your recently missed words")
+	assert.Equal(t, "Couldn't check this answer. This Relearn session has expired — start Relearn again. (Error RLN-102)", resp.Msg.GetResponses()[0].GetError())
 	assert.Empty(t, resp.Msg.GetResponses()[1].GetError())
 	assert.True(t, resp.Msg.GetResponses()[1].GetCorrect())
 }

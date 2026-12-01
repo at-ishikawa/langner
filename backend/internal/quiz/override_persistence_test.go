@@ -11,6 +11,7 @@ import (
 	"go.uber.org/mock/gomock"
 	"gopkg.in/yaml.v3"
 
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/config"
 	"github.com/at-ishikawa/langner/internal/dictionary/rapidapi"
 	"github.com/at-ishikawa/langner/internal/inference"
@@ -405,17 +406,17 @@ func TestService_OverrideAnswer_NothingToChange(t *testing.T) {
 	markCorrect := true
 	base := CardInfo{NotebookName: "test-story", StoryTitle: "Chapter One", SceneTitle: "Opening", Expression: "preposterous", LearnedAt: "2026-06-29", MarkCorrect: &markCorrect}
 	tests := []struct {
-		name         string
-		edit         func(info *CardInfo)
-		quizType     notebook.QuizType
-		undo         bool
-		wantNotFound bool
+		name     string
+		edit     func(info *CardInfo)
+		quizType notebook.QuizType
+		undo     bool
+		wantCode apperr.Code // set when the attempt is missing: ErrLogNotFound with this code
 	}{
-		{name: "unknown word", edit: func(info *CardInfo) { info.Expression = "lose one's temper" }, quizType: notebook.QuizTypeNotebook, wantNotFound: true},
-		{name: "no attempt on that date", edit: func(info *CardInfo) { info.LearnedAt = "2026-06-30" }, quizType: notebook.QuizTypeNotebook, wantNotFound: true},
-		{name: "no attempt of that quiz type", edit: func(*CardInfo) {}, quizType: notebook.QuizTypeReverse, wantNotFound: true},
+		{name: "unknown word", edit: func(info *CardInfo) { info.Expression = "lose one's temper" }, quizType: notebook.QuizTypeNotebook, wantCode: apperr.OverrideNotInHistory},
+		{name: "no attempt on that date", edit: func(info *CardInfo) { info.LearnedAt = "2026-06-30" }, quizType: notebook.QuizTypeNotebook, wantCode: apperr.OverrideNoAttemptOnDate},
+		{name: "no attempt of that quiz type", edit: func(*CardInfo) {}, quizType: notebook.QuizTypeReverse, wantCode: apperr.OverrideNoAttemptOnDate},
 		{name: "no mark_correct", edit: func(info *CardInfo) { info.MarkCorrect = nil }, quizType: notebook.QuizTypeNotebook},
-		{name: "undo of an attempt that isn't there", edit: func(info *CardInfo) { info.LearnedAt = "2026-06-30" }, quizType: notebook.QuizTypeNotebook, undo: true, wantNotFound: true},
+		{name: "undo of an attempt that isn't there", edit: func(info *CardInfo) { info.LearnedAt = "2026-06-30" }, quizType: notebook.QuizTypeNotebook, undo: true, wantCode: apperr.OverrideYAMLNoAttempt},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -437,7 +438,10 @@ func TestService_OverrideAnswer_NothingToChange(t *testing.T) {
 				_, err = svc.OverrideAnswer(0, info, tt.quizType)
 			}
 			require.Error(t, err)
-			assert.Equal(t, tt.wantNotFound, errors.Is(err, learning.ErrLogNotFound))
+			assert.Equal(t, tt.wantCode != "", errors.Is(err, learning.ErrLogNotFound))
+			if tt.wantCode != "" {
+				assert.Equal(t, tt.wantCode, apperr.CodeOf(err))
+			}
 			raw, err := os.ReadFile(path)
 			require.NoError(t, err)
 			assert.Equal(t, history, string(raw), "nothing is written")

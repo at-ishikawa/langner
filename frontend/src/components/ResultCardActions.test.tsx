@@ -34,10 +34,8 @@ const wrongAnswer: QuizResult = {
   learnedAt: "2026-03-16",
 };
 
-const notFound = new ConnectError(
-  "couldn't find this answer in your history, so it wasn't marked correct",
-  Code.NotFound,
-);
+const notFoundMessage = "Couldn't mark this answer correct. (Error OVR-102)";
+const notFound = new ConnectError(notFoundMessage, Code.NotFound);
 
 // StandardCard wires the card exactly like the quiz pages do: the store's
 // result, the real useQuizResultActions handlers.
@@ -104,9 +102,8 @@ describe("result card actions", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Mark as correct" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn't find this answer in your history, so it wasn't marked correct.",
-    );
+    // The server's message is shown exactly as sent: plain words and the code.
+    expect((await screen.findByRole("alert")).textContent).toBe(notFoundMessage);
     expect(screen.getByText("Incorrect")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mark as correct" })).toBeEnabled();
     expect(useQuizStore.getState().results[0].correct).toBe(false);
@@ -137,13 +134,13 @@ describe("result card actions", () => {
       originalIntervalDays: 1,
     });
     quizClient.undoOverrideAnswer.mockRejectedValue(
-      new ConnectError("couldn't find this answer in your history, so it wasn't undone", Code.NotFound),
+      new ConnectError("Couldn't undo this change. (Error OVR-108)", Code.NotFound),
     );
     renderStandard();
     fireEvent.click(screen.getByRole("button", { name: "Mark as correct" }));
     fireEvent.click(await screen.findByRole("button", { name: "Undo override" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("so it wasn't undone.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't undo this change. (Error OVR-108)");
     expect(screen.getByText("Correct")).toBeInTheDocument();
     expect(useQuizStore.getState().results[0].isOverridden).toBe(true);
   });
@@ -157,6 +154,17 @@ describe("result card actions", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save this change. Please try again.");
     expect(screen.queryByText("Excluded")).not.toBeInTheDocument();
     expect(useQuizStore.getState().results[0].isSkipped).toBeFalsy();
+  });
+
+  it("shows an unexpected failure's error code too", async () => {
+    quizClient.overrideAnswer.mockRejectedValue(
+      new ConnectError("Couldn't mark this answer correct. (Error OVR-100)", Code.Internal),
+    );
+    renderStandard();
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark as correct" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't mark this answer correct. (Error OVR-100)");
   });
 });
 
@@ -206,7 +214,7 @@ describe("grammar result card actions", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Mark as correct" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("so it wasn't marked correct.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(notFoundMessage);
     expect(screen.getByText("Incorrect")).toBeInTheDocument();
     expect(useGrammarStore.getState().results[0].correct).toBe(false);
   });

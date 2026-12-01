@@ -25,7 +25,7 @@ const post = {
   blanks: [{ noteId: BigInt(7), senseId: "s-goed", incorrect: "goed", category: "verb", status: "" }],
 } as unknown as GrammarPostCard;
 
-const notSavedReason = "this mistake is no longer among your journals' grammar mistakes";
+const notSavedMessage = "This answer wasn't saved. This quiz session has expired — start the quiz again. (Error SAV-210)";
 
 describe("grammar quiz: a blank the server could not save", () => {
   beforeEach(() => {
@@ -35,7 +35,7 @@ describe("grammar quiz: a blank the server could not save", () => {
     submitGrammarPost.mockResolvedValue({
       results: [{
         noteId: BigInt(7), senseId: "", correct: false, correctAnswer: "", incorrect: "", reason: "",
-        assessment: "", category: "", nextReviewDate: "", learnedAt: "", error: notSavedReason,
+        assessment: "", category: "", nextReviewDate: "", learnedAt: "", error: notSavedMessage,
       }],
     });
   });
@@ -50,7 +50,7 @@ describe("grammar quiz: a blank the server could not save", () => {
     expect(screen.getByText(/1 correction was not saved/)).toBeInTheDocument();
     fireEvent.click(pill);
     await waitFor(() =>
-      expect(screen.getByText(`This answer was not saved: ${notSavedReason}`)).toBeInTheDocument(),
+      expect(screen.getByText(notSavedMessage)).toBeInTheDocument(),
     );
     expect(screen.queryByRole("button", { name: /Mark as|Exclude/ })).toBeNull();
 

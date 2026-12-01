@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/inference"
 	"github.com/at-ishikawa/langner/internal/notebook"
@@ -130,7 +131,8 @@ func (h *QuizHandler) BatchSubmitAnswers(
 	responses := make([]*apiv1.SubmitAnswerResponse, len(answers))
 	for i := range answers {
 		if resolveErrs[i] != nil {
-			responses[i] = &apiv1.SubmitAnswerResponse{Error: resolveErrs[i].Error()}
+			responses[i] = &apiv1.SubmitAnswerResponse{Error: failureMessage(ctx, msgAnswerNotSaved, apperr.Unknown, resolveErrs[i],
+				"note_id", noteIDs[i], "notebook", origins[i], "quiz_type", notebook.QuizTypeNotebook)}
 			continue
 		}
 		// SaveResultInfo returns the learnedAt/nextReviewDate it just wrote, so
@@ -214,7 +216,8 @@ func (h *QuizHandler) BatchSubmitReverseAnswers(
 	responses := make([]*apiv1.SubmitReverseAnswerResponse, len(answers))
 	for i := range answers {
 		if resolveErrs[i] != nil {
-			responses[i] = &apiv1.SubmitReverseAnswerResponse{Error: resolveErrs[i].Error()}
+			responses[i] = &apiv1.SubmitReverseAnswerResponse{Error: failureMessage(ctx, msgAnswerNotSaved, apperr.Unknown, resolveErrs[i],
+				"note_id", noteIDs[i], "notebook", origins[i], "quiz_type", notebook.QuizTypeReverse)}
 			continue
 		}
 		isSynonym := grades[i].Classification == string(inference.ClassificationSynonym)

@@ -80,7 +80,8 @@ export interface QuizResult {
   isSkipped?: boolean;
   originalValues?: OriginalValues;
   images?: string[];
-  // saveError is set when the server could not save this answer; it says why.
+  // saveError is set when the server could not save this answer: its message
+  // (plain words and an error code).
   // Such a result was not graded, so it is neither correct nor incorrect.
   saveError?: string;
 }

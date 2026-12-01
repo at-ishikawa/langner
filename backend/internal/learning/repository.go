@@ -11,6 +11,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/database"
 )
 
@@ -62,16 +63,11 @@ type UpdateLogValues struct {
 // written. Callers must surface it; it is never a silent success.
 var ErrLogNotFound = errors.New("learning log not found")
 
-// NotFoundError is ErrLogNotFound with a plain-language reason naming what was
-// missing, so the learner sees why an override found nothing.
-type NotFoundError struct{ Reason string }
-
-func (e *NotFoundError) Error() string        { return e.Reason }
-func (e *NotFoundError) Is(target error) bool { return target == ErrLogNotFound }
-
-// NotFound returns a NotFoundError with a formatted reason.
-func NotFound(format string, args ...any) error {
-	return &NotFoundError{Reason: fmt.Sprintf(format, args...)}
+// NotFound returns ErrLogNotFound with the error code of the lookup that
+// missed and a detail naming what was missing. The detail is for the server
+// log; the learner sees only the code (see apperr).
+func NotFound(code apperr.Code, format string, args ...any) error {
+	return apperr.Errorf(code, format+": %w", append(args, ErrLogNotFound)...)
 }
 
 // errUpdateLogInput is returned by UpdateLog when the input is missing the
@@ -638,11 +634,11 @@ func (r *DBLearningRepository) UpdateLog(ctx context.Context, in UpdateLogInput)
 	if errors.Is(err, sql.ErrNoRows) {
 		switch {
 		case targetColumn == "correction_id":
-			return UpdateLogResult{}, NotFound("there is no grammar correction %q in notebook %s", in.ID, in.NotebookName)
+			return UpdateLogResult{}, NotFound(apperr.OverrideDBNoGrammarCorrection, "there is no grammar correction %q in notebook %s", in.ID, in.NotebookName)
 		case in.ID != "":
-			return UpdateLogResult{}, NotFound("there is no word with id %q in the database", in.ID)
+			return UpdateLogResult{}, NotFound(apperr.OverrideDBNoNoteForSenseID, "there is no word with id %q in the database", in.ID)
 		default:
-			return UpdateLogResult{}, NotFound("there is no word %q in the database", in.Expression)
+			return UpdateLogResult{}, NotFound(apperr.OverrideDBNoNoteForExpression, "there is no word %q in the database", in.Expression)
 		}
 	}
 	if err != nil {
@@ -671,7 +667,7 @@ func (r *DBLearningRepository) UpdateLog(ctx context.Context, in UpdateLogInput)
 		ORDER BY learned_at DESC LIMIT 1`,
 		targetID, in.QuizType, in.LearnedAt.Format("2006-01-02"), in.UserID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return UpdateLogResult{}, NotFound("the database has no %s attempt of %q dated %s for your account",
+		return UpdateLogResult{}, NotFound(apperr.OverrideDBNoAttemptOnDate, "the database has no %s attempt of %q dated %s for your account",
 			in.QuizType, firstNonEmpty(in.Expression, in.ID), in.LearnedAt.Format("2006-01-02"))
 	}
 	if err != nil {

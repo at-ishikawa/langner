@@ -532,9 +532,11 @@ export type SubmitAnswerResponse = Message<"api.v1.SubmitAnswerResponse"> & {
 
   /**
    * error is set, in a batch response, on an answer whose card could not be
-   * resolved: it was NOT graded and NOT saved, and the text says why in plain
-   * language (naming the word when known). correct is false and learned_at /
-   * next_review_date are empty. Empty for every answer that was saved.
+   * resolved: it was NOT graded and NOT saved. It is the message to show as
+   * is — plain words and an error code (e.g. "This answer wasn't saved.
+   * (Error SAV-208)"); the server logs the detail under the same code.
+   * correct is false and learned_at / next_review_date are empty. Empty for
+   * every answer that was saved.
    *
    * @generated from field: string error = 9;
    */
@@ -1819,8 +1821,9 @@ export type SubmitRelearnAnswerResponse = Message<"api.v1.SubmitRelearnAnswerRes
 
   /**
    * error is set, in a batch response, on an answer whose relearn card could
-   * not be found: it was NOT graded, and the text says why in plain language.
-   * Empty for every graded answer.
+   * not be found: it was NOT graded. It is the message to show as is — plain
+   * words and an error code (see SubmitAnswerResponse.error). Empty for every
+   * graded answer.
    *
    * @generated from field: string error = 13;
    */
@@ -2200,8 +2203,8 @@ export type GrammarBlankResult = Message<"api.v1.GrammarBlankResult"> & {
 
   /**
    * error is set on a blank that could not be resolved: it was NOT graded and
-   * NOT saved, and the text says why in plain language. Empty for every blank
-   * that was saved.
+   * NOT saved. It is the message to show as is — plain words and an error code
+   * (see SubmitAnswerResponse.error). Empty for every blank that was saved.
    *
    * @generated from field: string error = 11;
    */
