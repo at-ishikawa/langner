@@ -11,7 +11,7 @@ Feature: Home navigation
     Given I am on the home page
     When I follow the "Quiz" link
     Then I should be on the Quiz page
-    And I see the quiz mode "Standard"
+    And I see the quiz mode "Notebook words"
 
   # covers route: /history — the day-by-day History list linked from the home
   # page. The Analytics scenarios open Day Detail (/history/[date]) directly, so
