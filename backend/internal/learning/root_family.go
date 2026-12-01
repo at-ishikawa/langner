@@ -53,7 +53,7 @@ type RootFamilySkip struct {
 }
 
 // RootFamilyRepository stores the Root Family quiz's per-family series and
-// exclusions (root_family_logs / root_family_skips, migration 041).
+// exclusions (root_family_logs / root_family_skips, migration 043).
 type RootFamilyRepository interface {
 	// FindLogs returns the user's logs of every family of notebookIDs.
 	FindLogs(ctx context.Context, userID int64, notebookIDs []string) ([]RootFamilyLog, error)
@@ -86,7 +86,7 @@ type rootFamilyKeyRow struct {
 }
 
 func (r rootFamilyKeyRow) key() RootFamilyKey {
-	return RootFamilyKey{NotebookID: r.NotebookID, Origin: r.Origin, Language: r.Language, Sense: r.Sense}
+	return RootFamilyKey(r)
 }
 
 // FindLogs implements RootFamilyRepository.

@@ -205,7 +205,7 @@ func TestTableDumpRoundTrip_LivePostgres_Integration(t *testing.T) {
 		`INSERT INTO user_notebook_definitions (user_id, notebook_id, note_id, event, scene_index, meaning, part_of_speech, examples)
 		 SELECT (SELECT id FROM users WHERE google_sub='roundtrip-seed-sub'), 'roundtrip-seed', MIN(id), 'CHAPTER I', 0, 'a seeded meaning', 'noun', '[]'
 		 FROM notes`)
-	// Root Family quiz state (migration 041): one graded family series row and
+	// Root Family quiz state (migration 043): one graded family series row and
 	// one excluded family, attributed to the seeded user. The look-alike content
 	// rows come from the example etymology notebook's `look_alikes`.
 	seedIfEmpty(ctx, t, db, "root_family_logs",
