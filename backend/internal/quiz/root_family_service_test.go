@@ -3,7 +3,10 @@ package quiz
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -75,7 +78,13 @@ func (r *fakeRootFamilyRepo) Resume(_ context.Context, _ int64, key learning.Roo
 // directories config.example.yml wires) with grader as the meaning grader.
 func newRootFamilyService(t *testing.T, grader inference.Client, repo learning.RootFamilyRepository) *Service {
 	t.Helper()
-	learningDir := t.TempDir()
+	return newRootFamilyServiceIn(t, t.TempDir(), grader, repo)
+}
+
+// newRootFamilyServiceIn is newRootFamilyService with the word-level learning
+// history kept in learningDir.
+func newRootFamilyServiceIn(t *testing.T, learningDir string, grader inference.Client, repo learning.RootFamilyRepository) *Service {
+	t.Helper()
 	svc := NewService(exampleNotebooksConfig(t, learningDir), inference.StaticResolver(grader), make(map[string]rapidapi.Response),
 		learning.NewYAMLLearningRepository(learningDir, nil), config.QuizConfig{Algorithm: "modified_sm2"})
 	svc.SetRootFamilyRepository(repo)
@@ -176,6 +185,34 @@ func TestSubmitRootFamilyRound(t *testing.T) {
 			assert.Positive(t, repo.logs[i].IntervalDays)
 			assert.GreaterOrEqual(t, len(r.Members), 2)
 		}
+	})
+
+	t.Run("a correct round grows the family's interval; a wrong one makes it due again", func(t *testing.T) {
+		repo := &fakeRootFamilyRepo{}
+		svc := newRootFamilyService(t, mock.NewClient(), repo)
+		round := startDemo(t, svc, 1)[0]
+		earlier := time.Now().AddDate(0, 0, -3)
+		for _, k := range round.Families {
+			repo.logs = append(repo.logs, learning.RootFamilyLog{Key: k, Status: "understood", Quality: 4, IntervalDays: 3, LearnedAt: earlier})
+		}
+		seeded := len(repo.logs)
+
+		_, err := svc.SubmitRootFamilyRound(ctx, 0, sortRound(t, svc, round, correctMeaning))
+		require.NoError(t, err)
+		for _, l := range repo.logs[seeded:] {
+			assert.Equal(t, "understood", l.Status)
+			assert.Greater(t, l.IntervalDays, 3, "family %s", l.Key.Canonical())
+		}
+
+		seeded = len(repo.logs)
+		_, err = svc.SubmitRootFamilyRound(ctx, 0, sortRound(t, svc, round, func(RootFamily) string { return "" }))
+		require.NoError(t, err)
+		for _, l := range repo.logs[seeded:] {
+			assert.Equal(t, "misunderstood", l.Status)
+		}
+		opts, err := svc.RootFamilyOptions(ctx, 0)
+		require.NoError(t, err)
+		assert.Equal(t, 4, demoSummary(t, opts).DueFamilyCount, "the missed families are due again, the others were never studied")
 	})
 
 	t.Run("feedback lists every member, also those not in the round", func(t *testing.T) {
@@ -317,4 +354,49 @@ func TestExcludeResumeRootFamily(t *testing.T) {
 
 	unknown := learning.RootFamilyKey{NotebookID: rootFamilyDemoID, Origin: "re", Language: "Latin"}
 	assert.Equal(t, apperr.RootFamilyNotFound, apperr.CodeOf(svc.ExcludeRootFamily(ctx, 0, unknown)), "a prefix is not a family")
+}
+
+// wordHistorySnapshot is every file of the word-level learning history
+// directory with its content.
+func wordHistorySnapshot(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	out := make(map[string]string)
+	require.NoError(t, filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		out[path] = string(b)
+		return err
+	}))
+	return out
+}
+
+// TestRootFamily_NeverTouchesWordHistory: starting, submitting (right and
+// wrong), excluding and resuming root families never creates or changes a
+// word's learning history, which already holds a Standard answer.
+func TestRootFamily_NeverTouchesWordHistory(t *testing.T) {
+	ctx := context.Background()
+	learningDir := t.TempDir()
+	svc := newRootFamilyServiceIn(t, learningDir, mock.NewClient(), &fakeRootFamilyRepo{})
+	cards, err := svc.LoadCards(0, []string{rootFamilyDemoID}, true, nil)
+	require.NoError(t, err)
+	require.NotEmpty(t, cards)
+	require.NoError(t, svc.SaveResult(ctx, 0, cards[0], GradeResult{Correct: true, Quality: 4}, 1000))
+	before := wordHistorySnapshot(t, learningDir)
+	require.NotEmpty(t, before, "the Standard answer is in the word history")
+
+	for i, round := range startDemo(t, svc, 1) {
+		sub := sortRound(t, svc, round, func(f RootFamily) string { return f.Meaning })
+		if i == 0 {
+			sub.Groups[0].Meaning = ""
+		}
+		_, err := svc.SubmitRootFamilyRound(ctx, 0, sub)
+		require.NoError(t, err)
+	}
+	key := learning.RootFamilyKey{NotebookID: rootFamilyDemoID, Origin: "plimtor", Language: "Greek"}
+	require.NoError(t, svc.ExcludeRootFamily(ctx, 0, key))
+	require.NoError(t, svc.ResumeRootFamily(ctx, 0, key))
+
+	assert.Equal(t, before, wordHistorySnapshot(t, learningDir))
 }
