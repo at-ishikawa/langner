@@ -1,10 +1,11 @@
 "use client";
 
-import { Box, Button, Text } from "@chakra-ui/react";
+import { Box, Text } from "@chakra-ui/react";
 import type { WordDetail } from "@/store/quizStore";
 import { WordDetailView } from "./WordDetailView";
 import { OriginBreakdown, type OriginPartDisplay } from "./OriginBreakdown";
 import { PronounceButton } from "./PronounceButton";
+import { ResultCardActions, type ResultAction } from "./ResultCardActions";
 
 export type { OriginPartDisplay };
 
@@ -74,10 +75,10 @@ function StatusChip({ kind }: StatusChipProps) {
 
 interface QuizResultCardProps {
   item: ResultItem;
-  onOverride: (item: ResultItem) => void;
-  onUndo: (item: ResultItem) => void;
-  onSkip: (item: ResultItem) => void;
-  onResume: (item: ResultItem) => void;
+  onOverride: ResultAction;
+  onUndo: ResultAction;
+  onSkip: ResultAction;
+  onResume: ResultAction;
 }
 
 export function QuizResultCard({
@@ -218,51 +219,7 @@ export function QuizResultCard({
       )}
 
       {/* Footer: Mark as correct/Incorrect, Undo when overridden, Exclude/Resume. */}
-      <Box display="flex" flexWrap="wrap" gap={2} alignItems="center">
-        {!item.isOverridden && !item.isSkipped && item.noteId && item.learnedAt && (
-          <Button
-            size="sm"
-            variant="outline"
-            colorPalette={item.correct ? "red" : "brand"}
-            onClick={() => onOverride(item)}
-          >
-            {item.correct ? "Mark as incorrect" : "Mark as correct"}
-          </Button>
-        )}
-
-        {item.isOverridden && item.noteId && item.learnedAt && (
-          <Button
-            size="sm"
-            variant="ghost"
-            colorPalette="brand"
-            onClick={() => onUndo(item)}
-          >
-            Undo override
-          </Button>
-        )}
-
-        {item.isSkipped
-          ? item.noteId && (
-              <Button
-                size="sm"
-                variant="outline"
-                colorPalette="brand"
-                onClick={() => onResume(item)}
-              >
-                Resume
-              </Button>
-            )
-          : !item.isOverridden && item.noteId && (
-              <Button
-                size="sm"
-                variant="outline"
-                colorPalette="gray"
-                onClick={() => onSkip(item)}
-              >
-                Exclude
-              </Button>
-            )}
-      </Box>
+      <ResultCardActions item={item} onOverride={onOverride} onUndo={onUndo} onSkip={onSkip} onResume={onResume} />
     </Box>
   );
 }

@@ -2,6 +2,8 @@ package learning
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -270,7 +272,6 @@ func TestDBLearningRepository_UpdateLog_Values(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	assert.True(t, res.Found)
 	assert.Equal(t, "misunderstood", res.OriginalStatus, "OriginalStatus surfaces the pre-override value for Undo")
 	assert.Equal(t, 1, res.OriginalQuality)
 	assert.Equal(t, 1, res.OriginalIntervalDays)
@@ -281,28 +282,85 @@ func TestDBLearningRepository_UpdateLog_Values(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-// TestDBLearningRepository_UpdateLog_NoMatch confirms the soft-no-op
-// when no row matches: Found=false, no error. This is what
-// MultiLearningRepository relies on so a YAML-only entry doesn't
-// fail the whole override when the DB side hasn't seen it yet.
-func TestDBLearningRepository_UpdateLog_NoMatch(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer db.Close()
-	sqlxDB := sqlx.NewDb(db, "pgx")
-	repo := NewDBLearningRepository(sqlxDB)
+// TestDBLearningRepository_UpdateLog_NotFound pins that UpdateLog never
+// reports success when it wrote nothing: a missing note or a missing attempt
+// is ErrLogNotFound, incomplete input is an error, and a real DB failure is
+// returned as-is (not disguised as not-found). Each case runs no UPDATE.
+func TestDBLearningRepository_UpdateLog_NotFound(t *testing.T) {
+	learnedAt := time.Date(2026, 6, 29, 0, 0, 0, 0, time.UTC)
+	values := &UpdateLogValues{Status: "understood", Quality: 4, IntervalDays: 7}
+	tests := []struct {
+		name         string
+		in           UpdateLogInput
+		setupMock    func(mock sqlmock.Sqlmock)
+		wantNotFound bool
+	}{
+		{
+			name: "no attempt on that date",
+			in:   UpdateLogInput{NoteID: 42, QuizType: "notebook", LearnedAt: learnedAt, Values: values},
+			setupMock: func(mock sqlmock.Sqlmock) {
+				mock.ExpectQuery(`SELECT id, status, quality, interval_days, learned_at FROM learning_logs`).
+					WithArgs(int64(42), "notebook", "2026-06-29", int64(0)).
+					WillReturnError(sql.ErrNoRows)
+			},
+			wantNotFound: true,
+		},
+		{
+			name: "no note with the sense id",
+			in:   UpdateLogInput{ID: "sense-1", QuizType: "notebook", LearnedAt: learnedAt, Values: values},
+			setupMock: func(mock sqlmock.Sqlmock) {
+				mock.ExpectQuery(`SELECT id FROM notes WHERE sense_id = \$1`).
+					WithArgs("sense-1").
+					WillReturnError(sql.ErrNoRows)
+			},
+			wantNotFound: true,
+		},
+		{
+			name: "no note with the expression",
+			in:   UpdateLogInput{Expression: "break the ice", QuizType: "notebook", LearnedAt: learnedAt, Values: values},
+			setupMock: func(mock sqlmock.Sqlmock) {
+				mock.ExpectQuery(`SELECT id FROM notes WHERE "usage" = \$1 AND entry = \$2`).
+					WithArgs("break the ice", "break the ice").
+					WillReturnError(sql.ErrNoRows)
+			},
+			wantNotFound: true,
+		},
+		{
+			name: "query failure is returned, not reported as not found",
+			in:   UpdateLogInput{NoteID: 42, QuizType: "notebook", LearnedAt: learnedAt, Values: values},
+			setupMock: func(mock sqlmock.Sqlmock) {
+				mock.ExpectQuery(`SELECT id, status, quality, interval_days, learned_at FROM learning_logs`).
+					WillReturnError(fmt.Errorf("connection reset"))
+			},
+		},
+		{
+			name:      "no values",
+			in:        UpdateLogInput{NoteID: 42, QuizType: "notebook", LearnedAt: learnedAt},
+			setupMock: func(sqlmock.Sqlmock) {},
+		},
+		{
+			name:      "no learned_at",
+			in:        UpdateLogInput{NoteID: 42, QuizType: "notebook", Values: values},
+			setupMock: func(sqlmock.Sqlmock) {},
+		},
+		{
+			name:      "no key to find the note by",
+			in:        UpdateLogInput{QuizType: "notebook", LearnedAt: learnedAt, Values: values},
+			setupMock: func(sqlmock.Sqlmock) {},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer db.Close()
+			repo := NewDBLearningRepository(sqlx.NewDb(db, "pgx"))
+			tt.setupMock(mock)
 
-	mock.ExpectQuery(`SELECT id, status, quality, interval_days, learned_at FROM learning_logs`).
-		WithArgs(int64(42), "notebook", "2026-06-29", int64(0)).
-		WillReturnError(fmt.Errorf("sql: no rows in result set"))
-
-	res, err := repo.UpdateLog(context.Background(), UpdateLogInput{
-		NoteID:    42,
-		QuizType:  "notebook",
-		LearnedAt: time.Date(2026, 6, 29, 0, 0, 0, 0, time.UTC),
-		Values:    &UpdateLogValues{Status: "understood", Quality: 4, IntervalDays: 7},
-	})
-	require.NoError(t, err, "missing row must be a soft no-op, not an error")
-	assert.False(t, res.Found)
-	assert.NoError(t, mock.ExpectationsWereMet())
+			_, err = repo.UpdateLog(context.Background(), tt.in)
+			require.Error(t, err, "nothing was written, so UpdateLog must not report success")
+			assert.Equal(t, tt.wantNotFound, errors.Is(err, ErrLogNotFound))
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }

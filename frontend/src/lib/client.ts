@@ -52,6 +52,24 @@ export function messageForRpcError(err: unknown, fallback: string): string {
   return fallback;
 }
 
+// messageForActionError turns a failed result-card action (Mark as correct /
+// incorrect, Undo, Exclude, Resume) into the message shown on that card. These
+// RPCs call no LLM, so messageForRpcError's API-key mapping doesn't apply (its
+// FailedPrecondition text would misreport "only the latest attempt can be
+// overridden" as a missing key). NotFound / FailedPrecondition /
+// InvalidArgument carry a plain message saying what wasn't saved; any other
+// failure gets the caller's generic fallback.
+export function messageForActionError(err: unknown, fallback: string): string {
+  if (
+    err instanceof ConnectError &&
+    err.rawMessage &&
+    (err.code === Code.NotFound || err.code === Code.FailedPrecondition || err.code === Code.InvalidArgument)
+  ) {
+    return `${err.rawMessage.charAt(0).toUpperCase()}${err.rawMessage.slice(1)}.`;
+  }
+  return fallback;
+}
+
 const transport = createConnectTransport({
   baseUrl: process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080",
   useBinaryFormat: process.env.NEXT_PUBLIC_CONNECT_JSON !== "true",

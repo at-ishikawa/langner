@@ -1,10 +1,10 @@
 "use client";
 
-import { Box, Button, Text } from "@chakra-ui/react";
+import { Box, Text } from "@chakra-ui/react";
 import type { GrammarResultState } from "@/store/grammarStore";
-import type { ResultItem } from "@/components/QuizResultCard";
 import { grammarResultToItem } from "@/lib/grammarResultItems";
 import { GrammarCorrectionBody } from "@/components/GrammarCorrectionBody";
+import { ResultCardActions, type ResultAction } from "@/components/ResultCardActions";
 
 // GrammarFeedbackCard replaces the shared vocabulary card for grammar results.
 // The vocabulary card shows a short word + meaning; grammar answers are full
@@ -28,10 +28,10 @@ function statusOf(r: GrammarResultState): keyof typeof STATUS {
 interface GrammarFeedbackCardProps {
   result: GrammarResultState;
   index: number;
-  onOverride: (item: ResultItem) => void;
-  onUndo: (item: ResultItem) => void;
-  onSkip: (item: ResultItem) => void;
-  onResume: (item: ResultItem) => void;
+  onOverride: ResultAction;
+  onUndo: ResultAction;
+  onSkip: ResultAction;
+  onResume: ResultAction;
 }
 
 export function GrammarFeedbackCard({
@@ -94,36 +94,9 @@ export function GrammarFeedbackCard({
         grammarNote={result.reason}
       />
 
-      {/* Footer actions — mirror QuizResultCard so override/skip reuse the same
-          RPCs. */}
-      <Box display="flex" flexWrap="wrap" gap={2} alignItems="center">
-        {!item.isOverridden && !item.isSkipped && item.noteId && item.learnedAt && (
-          <Button
-            size="sm"
-            variant="outline"
-            colorPalette={item.correct ? "red" : "brand"}
-            onClick={() => onOverride(item)}
-          >
-            {item.correct ? "Mark as incorrect" : "Mark as correct"}
-          </Button>
-        )}
-        {item.isOverridden && item.noteId && item.learnedAt && (
-          <Button size="sm" variant="ghost" colorPalette="brand" onClick={() => onUndo(item)}>
-            Undo override
-          </Button>
-        )}
-        {item.isSkipped
-          ? item.noteId && (
-              <Button size="sm" variant="outline" colorPalette="brand" onClick={() => onResume(item)}>
-                Resume
-              </Button>
-            )
-          : !item.isOverridden && item.noteId && (
-              <Button size="sm" variant="outline" colorPalette="gray" onClick={() => onSkip(item)}>
-                Exclude
-              </Button>
-            )}
-      </Box>
+      {/* Footer actions — shared with QuizResultCard so override/skip reuse the
+          same RPCs and fail visibly on the card. */}
+      <ResultCardActions item={item} onOverride={onOverride} onUndo={onUndo} onSkip={onSkip} onResume={onResume} />
     </Box>
   );
 }

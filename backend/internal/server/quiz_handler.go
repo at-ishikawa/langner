@@ -19,6 +19,7 @@ import (
 	"github.com/at-ishikawa/langner/gen-protos/api/v1/apiv1connect"
 	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/inference"
+	"github.com/at-ishikawa/langner/internal/learning"
 	"github.com/at-ishikawa/langner/internal/notebook"
 	"github.com/at-ishikawa/langner/internal/quiz"
 )
@@ -693,7 +694,7 @@ func (h *QuizHandler) SkipWord(ctx context.Context, req *connect.Request[apiv1.S
 	}
 	info, err := h.resolveCardInfo(ctx, req.Msg.GetNoteId())
 	if err != nil {
-		return nil, err
+		return nil, wordNotFoundError(err, "excluded")
 	}
 	quizTypes := protoQuizTypesToNotebook(req.Msg.GetQuizTypes())
 	userID, _ := auth.UserIDFromContext(ctx)
@@ -709,7 +710,7 @@ func (h *QuizHandler) ResumeWord(ctx context.Context, req *connect.Request[apiv1
 	}
 	info, err := h.resolveCardInfo(ctx, req.Msg.GetNoteId())
 	if err != nil {
-		return nil, err
+		return nil, wordNotFoundError(err, "resumed")
 	}
 	quizTypes := protoQuizTypesToNotebook(req.Msg.GetQuizTypes())
 	userID, _ := auth.UserIDFromContext(ctx)
@@ -780,30 +781,58 @@ func (h *QuizHandler) ResumeEtymologyWord(
 	return connect.NewResponse(&apiv1.ResumeEtymologyWordResponse{}), nil
 }
 
+// wordNotFoundError turns resolveCardInfo's not-found (an id the server can no
+// longer map to a word, e.g. a session card id on a different instance than
+// the quiz ran on) into a plain message the learner sees on the card, naming
+// what didn't happen. Other errors pass through.
+func wordNotFoundError(err error, action string) error {
+	if connect.CodeOf(err) != connect.CodeNotFound {
+		return err
+	}
+	return connect.NewError(connect.CodeNotFound,
+		fmt.Errorf("couldn't find this word on the server (its quiz session may have ended), so it wasn't %s — start the quiz again to retry", action))
+}
+
+// overrideError maps an OverrideAnswer / UndoOverrideAnswer failure to the
+// code and message the learner sees on the card. A missing attempt is
+// CodeNotFound — never a success with an empty result.
+func overrideError(err error, action string) *connect.Error {
+	switch {
+	case errors.Is(err, quiz.ErrOverrideNotLatest):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	case errors.Is(err, learning.ErrLogNotFound):
+		return connect.NewError(connect.CodeNotFound,
+			fmt.Errorf("couldn't find this answer in your history, so it wasn't %s", action))
+	}
+	return connect.NewError(connect.CodeInternal, fmt.Errorf("%s: %w", action, err))
+}
+
 func (h *QuizHandler) OverrideAnswer(ctx context.Context, req *connect.Request[apiv1.OverrideAnswerRequest]) (*connect.Response[apiv1.OverrideAnswerResponse], error) {
 	if err := validateRequest(req.Msg); err != nil {
 		return nil, err
 	}
+	if req.Msg.MarkCorrect == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("mark_correct is required"))
+	}
+	action := "marked incorrect"
+	if req.Msg.GetMarkCorrect() {
+		action = "marked correct"
+	}
 	info, err := h.resolveCardInfo(ctx, req.Msg.GetNoteId())
 	if err != nil {
-		return nil, err
+		return nil, wordNotFoundError(err, action)
 	}
 	info.NoteID = req.Msg.GetNoteId()
 	info.ID = req.Msg.GetSenseId()
 	info.LearnedAt = req.Msg.GetLearnedAt()
-	if req.Msg.MarkCorrect != nil {
-		mc := req.Msg.GetMarkCorrect()
-		info.MarkCorrect = &mc
-	}
+	mc := req.Msg.GetMarkCorrect()
+	info.MarkCorrect = &mc
 	quizType := protoQuizTypeToNotebook(req.Msg.GetQuizType())
 	userID, _ := auth.UserIDFromContext(ctx)
 
 	res, err := h.svc.OverrideAnswer(userID, *info, quizType)
-	if errors.Is(err, quiz.ErrOverrideNotLatest) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
-	}
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("override answer: %w", err))
+		return nil, overrideError(err, action)
 	}
 	return connect.NewResponse(&apiv1.OverrideAnswerResponse{
 		NextReviewDate:       res.NextReviewDate,
@@ -817,9 +846,10 @@ func (h *QuizHandler) UndoOverrideAnswer(ctx context.Context, req *connect.Reque
 	if err := validateRequest(req.Msg); err != nil {
 		return nil, err
 	}
+	const action = "undone"
 	info, err := h.resolveCardInfo(ctx, req.Msg.GetNoteId())
 	if err != nil {
-		return nil, err
+		return nil, wordNotFoundError(err, action)
 	}
 	info.NoteID = req.Msg.GetNoteId()
 	info.ID = req.Msg.GetSenseId()
@@ -831,7 +861,7 @@ func (h *QuizHandler) UndoOverrideAnswer(ctx context.Context, req *connect.Reque
 	userID, _ := auth.UserIDFromContext(ctx)
 	correct, nextReviewDate, err := h.svc.UndoOverrideAnswer(userID, *info, quizType)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("undo override answer: %w", err))
+		return nil, overrideError(err, action)
 	}
 	return connect.NewResponse(&apiv1.UndoOverrideAnswerResponse{
 		Correct:        correct,

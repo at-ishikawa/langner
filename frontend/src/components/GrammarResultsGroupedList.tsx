@@ -2,17 +2,17 @@
 
 import { Box, Heading, Text, VStack } from "@chakra-ui/react";
 import type { GrammarResultState } from "@/store/grammarStore";
-import type { ResultItem } from "@/components/QuizResultCard";
+import type { ResultAction } from "@/components/ResultCardActions";
 import { GrammarFeedbackCard } from "@/components/GrammarFeedbackCard";
 
 // Grammar version of QuizResultsGroupedList: same Incorrect / Correct / Excluded
 // grouping and headings, but renders the labelled+diffed GrammarFeedbackCard.
 interface GrammarResultsGroupedListProps {
   results: GrammarResultState[]; // paired with their global index for actions
-  onOverride: (item: ResultItem) => void;
-  onUndo: (item: ResultItem) => void;
-  onSkip: (item: ResultItem) => void;
-  onResume: (item: ResultItem) => void;
+  onOverride: ResultAction;
+  onUndo: ResultAction;
+  onSkip: ResultAction;
+  onResume: ResultAction;
 }
 
 export function GrammarResultsGroupedList({

@@ -2,6 +2,7 @@
 
 import { Box, Button, Heading, Text } from "@chakra-ui/react";
 import { type ResultItem } from "./QuizResultCard";
+import type { ResultAction } from "./ResultCardActions";
 import { QuizResultsGroupedList } from "./QuizResultsGroupedList";
 
 interface BatchFeedbackProps {
@@ -9,10 +10,10 @@ interface BatchFeedbackProps {
   isFinal: boolean;
   onContinue: () => void;
   onSeeResults: () => void;
-  onOverride: (item: ResultItem) => void;
-  onUndo: (item: ResultItem) => void;
-  onSkip: (item: ResultItem) => void;
-  onResume: (item: ResultItem) => void;
+  onOverride: ResultAction;
+  onUndo: ResultAction;
+  onSkip: ResultAction;
+  onResume: ResultAction;
 }
 
 export function BatchFeedback({

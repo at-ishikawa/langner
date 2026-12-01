@@ -2,13 +2,14 @@
 
 import { Box, Heading, Text, VStack } from "@chakra-ui/react";
 import { QuizResultCard, type ResultItem } from "./QuizResultCard";
+import type { ResultAction } from "./ResultCardActions";
 
 interface QuizResultsGroupedListProps {
   items: ResultItem[];
-  onOverride: (item: ResultItem) => void;
-  onUndo: (item: ResultItem) => void;
-  onSkip: (item: ResultItem) => void;
-  onResume: (item: ResultItem) => void;
+  onOverride: ResultAction;
+  onUndo: ResultAction;
+  onSkip: ResultAction;
+  onResume: ResultAction;
 }
 
 export function QuizResultsGroupedList({

@@ -407,8 +407,9 @@ var ErrOverrideNotLatest = errors.New("only the latest attempt of a word can be 
 // info.LearnedAt MUST be the timestamp (or YYYY-MM-DD date) of the
 // specific log the user clicked. When it is not the newest log of the
 // series the override is refused with ErrOverrideNotLatest (see there).
-// When info.MarkCorrect is nil, or the log can't be found, the call is a
-// no-op and returns an empty result.
+// When the series or the log can't be found it returns
+// learning.ErrLogNotFound and writes nothing; a nil info.MarkCorrect is an
+// error too — nothing is ever reported as saved that wasn't.
 //
 // Returns the new next-review date as YYYY-MM-DD plus the original
 // values the frontend needs for Undo.
@@ -417,14 +418,11 @@ func (s *Service) OverrideAnswer(userID int64, info CardInfo, quizType notebook.
 		return OverrideResult{}, fmt.Errorf("no learning repository configured")
 	}
 	if info.MarkCorrect == nil {
-		return OverrideResult{}, nil
+		return OverrideResult{}, fmt.Errorf("override answer: mark_correct is required")
 	}
-	values, found, err := s.overrideValues(userID, info, quizType, *info.MarkCorrect)
+	values, err := s.overrideValues(userID, info, quizType, *info.MarkCorrect)
 	if err != nil {
 		return OverrideResult{}, err
-	}
-	if !found {
-		return OverrideResult{}, nil
 	}
 	res, err := s.learningRepository.UpdateLog(context.Background(), learning.UpdateLogInput{
 		UserID:             userID,
@@ -455,23 +453,24 @@ func (s *Service) OverrideAnswer(userID int64, info CardInfo, quizType notebook.
 // log gets. It resolves the series with the same lookup nextIntervalDays
 // uses (FindExpressionInHistories by id then names → GetLogsForQuizType),
 // so the override reads the series the writer wrote (learning-history
-// invariant L2). found is false when the series or the log is missing.
-func (s *Service) overrideValues(userID int64, info CardInfo, quizType notebook.QuizType, markCorrect bool) (values learning.UpdateLogValues, found bool, err error) {
+// invariant L2). It returns learning.ErrLogNotFound when the series or the
+// log is missing.
+func (s *Service) overrideValues(userID int64, info CardInfo, quizType notebook.QuizType, markCorrect bool) (learning.UpdateLogValues, error) {
 	histories, err := s.loadHistoriesForNotebooks(userID, info.NotebookName)
 	if err != nil {
-		return learning.UpdateLogValues{}, false, fmt.Errorf("load learning history for %q: %w", info.NotebookName, err)
+		return learning.UpdateLogValues{}, fmt.Errorf("load learning history for %q: %w", info.NotebookName, err)
 	}
 	expr := notebook.FindExpressionInHistories(histories[info.NotebookName], info.ID, info.Expression, info.OriginalExpression)
 	if expr == nil {
-		return learning.UpdateLogValues{}, false, nil
+		return learning.UpdateLogValues{}, fmt.Errorf("find history of %q: %w", info.Expression, learning.ErrLogNotFound)
 	}
 	logs := expr.GetLogsForQuizType(quizType) // newest first
 	idx := latestLogOn(logs, quizType, info.LearnedAt)
 	if idx < 0 {
-		return learning.UpdateLogValues{}, false, nil
+		return learning.UpdateLogValues{}, fmt.Errorf("find %s attempt of %q on %q: %w", quizType, info.Expression, info.LearnedAt, learning.ErrLogNotFound)
 	}
 	if idx > 0 {
-		return learning.UpdateLogValues{}, false, ErrOverrideNotLatest
+		return learning.UpdateLogValues{}, ErrOverrideNotLatest
 	}
 
 	overridden := logs[idx]
@@ -482,7 +481,7 @@ func (s *Service) overrideValues(userID int64, info CardInfo, quizType notebook.
 		Status:       string(overridden.Status),
 		Quality:      overridden.Quality,
 		IntervalDays: interval,
-	}, true, nil
+	}, nil
 }
 
 // latestLogOn returns the index of the newest log of quizType whose
@@ -509,6 +508,7 @@ func latestLogOn(logs []notebook.LearningRecord, quizType notebook.QuizType, lea
 // Implementation note: undo writes the originals back as the log's
 // values — the calculator is not consulted, so the restored row is
 // byte-identical to what it was before the user clicked Mark-as-Correct.
+// When the log can't be found it returns learning.ErrLogNotFound.
 func (s *Service) UndoOverrideAnswer(userID int64, info CardInfo, quizType notebook.QuizType) (correct bool, nextReview string, err error) {
 	if s.learningRepository == nil {
 		return false, "", fmt.Errorf("no learning repository configured")
@@ -540,8 +540,7 @@ func (s *Service) UndoOverrideAnswer(userID int64, info CardInfo, quizType noteb
 
 // parseLearnedAt accepts the YYYY-MM-DD or RFC3339 string the
 // frontend sends and returns the time.Time the repos look up by. An
-// unparseable string returns zero — UpdateLog implementations treat
-// that as a no-op.
+// unparseable string returns zero — UpdateLog implementations reject it.
 func parseLearnedAt(s string) time.Time {
 	if s == "" {
 		return time.Time{}

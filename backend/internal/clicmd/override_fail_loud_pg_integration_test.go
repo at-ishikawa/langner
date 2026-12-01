@@ -1,0 +1,115 @@
+package clicmd
+
+import (
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
+	"github.com/at-ishikawa/langner/internal/notebook"
+	"github.com/at-ishikawa/langner/internal/server"
+)
+
+// inRelearnPool reports whether the word is offered by Relearn as a reverse
+// card, read the way StartRelearnQuiz reads it.
+func (e *overrideIntervalEnv) inRelearnPool(word string) bool {
+	cards, err := e.svc.LoadRelearnPool(e.userID, time.Now().AddDate(0, 0, -7))
+	require.NoError(e.t, err)
+	for _, c := range cards {
+		rc := c.ReverseCard()
+		if c.Format == notebook.QuizTypeReverse && (rc.Expression == word || rc.AltForm == word) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestOverrideAnswer_FailsLoudly_LivePostgres_Integration pins that Mark as
+// correct / Undo either save or return an error the UI shows — never a
+// success that wrote nothing (issue #123). It runs on the example notebooks
+// imported from config.example.yml, through the same handler the server uses.
+func TestOverrideAnswer_FailsLoudly_LivePostgres_Integration(t *testing.T) {
+	env := newOverrideIntervalEnv(t)
+	const word, meaning = "pulmonary", "relating to the lungs"
+	qt := string(notebook.QuizTypeReverse)
+	markCorrect := true
+
+	t.Run("mark as correct saves and drops the word from Relearn", func(t *testing.T) {
+		env.t = t
+		env.reset(word)
+		a := env.answer(word, meaning, notebook.QuizTypeReverse, gradeWrong, false)
+		require.Equal(t, "misunderstood", env.latest(word, qt).Status)
+		require.True(t, env.inRelearnPool(word), "a wrong answer is offered by Relearn")
+
+		resp := env.override(a, true)
+		got := env.latest(word, qt)
+		assert.Equal(t, "understood", got.Status)
+		assert.Equal(t, 4, got.Quality)
+		assert.NotEmpty(t, resp.GetNextReviewDate())
+		assert.False(t, env.inRelearnPool(word), "an answer marked correct is not re-drilled")
+	})
+
+	t.Run("an attempt that isn't there is not found and nothing changes", func(t *testing.T) {
+		env.t = t
+		env.reset(word)
+		a := env.answer(word, meaning, notebook.QuizTypeReverse, gradeWrong, false)
+		before := env.rows(word, qt)
+
+		wrongDate := plusDays(t, a.learnedAt, -3)
+		_, err := a.handler.OverrideAnswer(env.ctx, connect.NewRequest(&apiv1.OverrideAnswerRequest{
+			NoteId: a.noteID, SenseId: a.senseID, QuizType: a.quizType, LearnedAt: wrongDate, MarkCorrect: &markCorrect,
+		}))
+		require.Error(t, err)
+		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+		assert.Contains(t, err.Error(), "couldn't find this answer in your history, so it wasn't marked correct")
+		assert.Equal(t, before, env.rows(word, qt), "the wrong-date override must not touch any row")
+
+		// The attempt deleted between the answer and the click.
+		env.reset(word)
+		_, err = a.handler.OverrideAnswer(env.ctx, connect.NewRequest(&apiv1.OverrideAnswerRequest{
+			NoteId: a.noteID, SenseId: a.senseID, QuizType: a.quizType, LearnedAt: a.learnedAt, MarkCorrect: &markCorrect,
+		}))
+		require.Error(t, err)
+		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+		assert.Empty(t, env.rows(word, qt))
+	})
+
+	t.Run("an id-less card on a fresh handler is an error, not a success", func(t *testing.T) {
+		env.t = t
+		const idless, idlessMeaning = "hepatic", "relating to the liver"
+		env.reset(idless)
+		a := env.answer(idless, idlessMeaning, notebook.QuizTypeReverse, gradeWrong, false)
+		require.GreaterOrEqual(t, a.noteID, int64(1)<<32, "an id-less card gets a session id")
+		before := env.rows(idless, qt)
+
+		cold := server.NewQuizHandler(env.svc)
+		cold.SetNoteRepository(env.repos.Note)
+		_, err := cold.OverrideAnswer(env.ctx, connect.NewRequest(&apiv1.OverrideAnswerRequest{
+			NoteId: a.noteID, SenseId: a.senseID, QuizType: a.quizType, LearnedAt: a.learnedAt, MarkCorrect: &markCorrect,
+		}))
+		require.Error(t, err)
+		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+		assert.Contains(t, err.Error(), "so it wasn't marked correct")
+		assert.Equal(t, before, env.rows(idless, qt), "nothing is written")
+		assert.Equal(t, "misunderstood", env.latest(idless, qt).Status)
+	})
+
+	t.Run("undo of an attempt that isn't there is not found", func(t *testing.T) {
+		env.t = t
+		env.reset(word)
+		a := env.answer(word, meaning, notebook.QuizTypeReverse, gradeWrong, false)
+		resp := env.override(a, true)
+		env.reset(word)
+
+		_, err := a.handler.UndoOverrideAnswer(env.ctx, connect.NewRequest(&apiv1.UndoOverrideAnswerRequest{
+			NoteId: a.noteID, SenseId: a.senseID, QuizType: a.quizType, LearnedAt: a.learnedAt,
+			OriginalQuality: resp.GetOriginalQuality(), OriginalStatus: resp.GetOriginalStatus(), OriginalIntervalDays: resp.GetOriginalIntervalDays(),
+		}))
+		require.Error(t, err)
+		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+		assert.Contains(t, err.Error(), "couldn't find this answer in your history, so it wasn't undone")
+	})
+}

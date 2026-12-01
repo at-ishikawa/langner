@@ -49,16 +49,16 @@ func (m *MultiLearningRepository) BatchDelete(ctx context.Context, ids []int64) 
 }
 
 // UpdateLog writes in.Values on both stores: primary first, then the
-// secondary with the same values. Secondary failure is logged, not
-// returned — the primary already committed the user's intended override
-// and a missing DB row is recoverable via re-import.
+// secondary with the same values. A primary failure — including
+// ErrLogNotFound — is returned, so nothing is reported as saved that the
+// primary didn't write. Secondary failure (including its ErrLogNotFound, e.g.
+// a DB that hasn't replayed the latest quiz yet) is logged, not returned —
+// the primary already committed the user's intended override and a missing
+// secondary row is recoverable via re-import.
 func (m *MultiLearningRepository) UpdateLog(ctx context.Context, in UpdateLogInput) (UpdateLogResult, error) {
 	res, err := m.primary.UpdateLog(ctx, in)
 	if err != nil {
 		return UpdateLogResult{}, err
-	}
-	if !res.Found {
-		return res, nil
 	}
 	if _, err := m.secondary.UpdateLog(ctx, in); err != nil {
 		slog.Warn("secondary learning override failed", "error", err)

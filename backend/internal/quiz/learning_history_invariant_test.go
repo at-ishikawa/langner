@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -164,11 +165,13 @@ origins:
 		Expression: vocabExpr,
 	}, []notebook.QuizType{notebook.QuizTypeReverse}))
 
-	// 6. override answer — Service.OverrideAnswer (vocab side)
+	// 6. override answer — Service.OverrideAnswer (vocab side), on the
+	// freeform attempt written in step 3 (the newest of its series).
+	markCorrect := false
 	_, err := svc.OverrideAnswer(0, CardInfo{
 		NotebookName: notebookID, StoryTitle: "Session 8", SceneTitle: "psyche + intro",
-		Expression: vocabExpr,
-	}, notebook.QuizTypeNotebook)
+		Expression: vocabExpr, LearnedAt: time.Now().Format("2006-01-02"), MarkCorrect: &markCorrect,
+	}, notebook.QuizTypeFreeform)
 	require.NoError(t, err)
 
 	// 7. normalisation pass — Validator.Fix

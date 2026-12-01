@@ -9,6 +9,9 @@ function toProtoQuizType(qt: QuizType): ProtoQuizType {
   return ProtoQuizType.STANDARD;
 }
 
+// The handlers reject when the server can't do what was asked; the result card
+// (ResultCardActions) shows that error on the card. The store — and so the
+// card — changes only after the server confirms.
 export interface QuizResultActions {
   handleOverride: (item: ResultItem) => Promise<void>;
   handleUndo: (item: ResultItem) => Promise<void>;
@@ -29,20 +32,18 @@ export function useQuizResultActions(quizType: QuizType): QuizResultActions {
 
   const handleOverride = useCallback(async (item: ResultItem) => {
     if (!item.noteId || !item.learnedAt) return;
-    try {
-      const res = await quizClient.overrideAnswer({
-        noteId: item.noteId,
-        senseId: item.senseId,
-        quizType: protoQt,
-        learnedAt: item.learnedAt,
-        markCorrect: !item.correct,
-      });
-      overrideResult(item.index, quizType, res.nextReviewDate || "", {
-        quality: res.originalQuality,
-        status: res.originalStatus,
-        intervalDays: res.originalIntervalDays,
-      });
-    } catch { /* silently fail */ }
+    const res = await quizClient.overrideAnswer({
+      noteId: item.noteId,
+      senseId: item.senseId,
+      quizType: protoQt,
+      learnedAt: item.learnedAt,
+      markCorrect: !item.correct,
+    });
+    overrideResult(item.index, quizType, res.nextReviewDate || "", {
+      quality: res.originalQuality,
+      status: res.originalStatus,
+      intervalDays: res.originalIntervalDays,
+    });
   }, [protoQt, quizType, overrideResult]);
 
   const handleUndo = useCallback(async (item: ResultItem) => {
@@ -52,35 +53,29 @@ export function useQuizResultActions(quizType: QuizType): QuizResultActions {
       : quizType === "reverse" ? reverseResults
       : freeformResults;
     const original = storeResults[item.index];
-    if (!original?.originalValues) return;
-    try {
-      const res = await quizClient.undoOverrideAnswer({
-        noteId: item.noteId,
-        senseId: item.senseId,
-        quizType: protoQt,
-        learnedAt: item.learnedAt,
-        originalQuality: original.originalValues.quality,
-        originalStatus: original.originalValues.status,
-        originalIntervalDays: original.originalValues.intervalDays,
-      });
-      undoOverrideResult(item.index, quizType, res.correct, res.nextReviewDate || "");
-    } catch { /* silently fail */ }
+    if (!original?.originalValues) throw new Error("no original answer to restore");
+    const res = await quizClient.undoOverrideAnswer({
+      noteId: item.noteId,
+      senseId: item.senseId,
+      quizType: protoQt,
+      learnedAt: item.learnedAt,
+      originalQuality: original.originalValues.quality,
+      originalStatus: original.originalValues.status,
+      originalIntervalDays: original.originalValues.intervalDays,
+    });
+    undoOverrideResult(item.index, quizType, res.correct, res.nextReviewDate || "");
   }, [protoQt, quizType, results, reverseResults, freeformResults, undoOverrideResult]);
 
   const handleSkip = useCallback(async (item: ResultItem) => {
     if (!item.noteId) return;
-    try {
-      await quizClient.skipWord({ noteId: item.noteId, quizTypes: [protoQt] });
-      skipResult(item.index, quizType);
-    } catch { /* silently fail */ }
+    await quizClient.skipWord({ noteId: item.noteId, quizTypes: [protoQt] });
+    skipResult(item.index, quizType);
   }, [protoQt, quizType, skipResult]);
 
   const handleResume = useCallback(async (item: ResultItem) => {
     if (!item.noteId) return;
-    try {
-      await quizClient.resumeWord({ noteId: item.noteId, quizTypes: [protoQt] });
-      resumeResult(item.index, quizType);
-    } catch { /* silently fail */ }
+    await quizClient.resumeWord({ noteId: item.noteId, quizTypes: [protoQt] });
+    resumeResult(item.index, quizType);
   }, [protoQt, quizType, resumeResult]);
 
   return { handleOverride, handleUndo, handleSkip, handleResume };

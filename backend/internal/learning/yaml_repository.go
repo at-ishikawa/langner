@@ -456,10 +456,10 @@ func (r *YAMLLearningRepository) Create(_ context.Context, log *LearningLog) err
 
 // UpdateLog writes in.Values onto the YAML log entry identified by the
 // lookup keys via updater.SetLogValues, which also rewrites the paired
-// entry of a freeform answer.
+// entry of a freeform answer. Returns ErrLogNotFound when no entry matches.
 func (r *YAMLLearningRepository) UpdateLog(_ context.Context, in UpdateLogInput) (UpdateLogResult, error) {
 	if in.Values == nil {
-		return UpdateLogResult{}, nil
+		return UpdateLogResult{}, errUpdateLogInput
 	}
 	dir := r.directory
 	histories, err := notebook.NewLearningHistories(dir)
@@ -479,7 +479,7 @@ func (r *YAMLLearningRepository) UpdateLog(_ context.Context, in UpdateLogInput)
 		IntervalDays:       in.Values.IntervalDays,
 	})
 	if !res.Found {
-		return UpdateLogResult{}, nil
+		return UpdateLogResult{}, fmt.Errorf("find learning log in %q: %w", in.NotebookName, ErrLogNotFound)
 	}
 
 	notePath := filepath.Join(dir, in.NotebookName+".yml")
@@ -494,7 +494,6 @@ func (r *YAMLLearningRepository) UpdateLog(_ context.Context, in UpdateLogInput)
 		NewStatus:            in.Values.Status,
 		NewIntervalDays:      in.Values.IntervalDays,
 		NewNextReviewDate:    res.NewNextReviewDate,
-		Found:                true,
 	}, nil
 }
 
