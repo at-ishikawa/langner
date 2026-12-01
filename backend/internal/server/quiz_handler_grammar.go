@@ -2,10 +2,10 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
-	"log/slog"
 
 	"connectrpc.com/connect"
 	"golang.org/x/sync/errgroup"
@@ -35,17 +35,18 @@ func grammarBlankID(notebookID, entryID string, blank quiz.GrammarBlank) int64 {
 
 // resolveGrammarBlank returns the context for a submitted blank. Store-first
 // (warm instance), else re-resolve statelessly: rebuild every grammar post for
-// the user and re-hash to find the blank whose grammarBlankID matches.
-func (h *QuizHandler) resolveGrammarBlank(userID, noteID int64) (grammarBlankCtx, bool) {
+// the user and re-hash to find the blank whose grammarBlankID matches. The
+// error says, in plain language, why no blank was found.
+func (h *QuizHandler) resolveGrammarBlank(userID, noteID int64) (grammarBlankCtx, error) {
 	h.mu.Lock()
 	bc, ok := h.grammarStore[noteID]
 	h.mu.Unlock()
 	if ok {
-		return bc, true
+		return bc, nil
 	}
 	posts, err := h.svc.LoadAllGrammarPosts(userID)
 	if err != nil {
-		return grammarBlankCtx{}, false
+		return grammarBlankCtx{}, fmt.Errorf("could not load your journals to find this mistake: %w", err)
 	}
 	for _, p := range posts {
 		for _, b := range p.Blanks {
@@ -56,11 +57,11 @@ func (h *QuizHandler) resolveGrammarBlank(userID, noteID int64) (grammarBlankCtx
 					entryID:      p.EntryID,
 					content:      p.Content,
 					blank:        b,
-				}, true
+				}, nil
 			}
 		}
 	}
-	return grammarBlankCtx{}, false
+	return grammarBlankCtx{}, errors.New("this mistake is no longer among your journals' grammar mistakes (the journal entry may have changed, or the quiz session expired); start the quiz again")
 }
 
 // grammarBlankCtx is everything the handler needs to grade, save, and override
@@ -152,17 +153,13 @@ func (h *QuizHandler) SubmitGrammarPost(
 	userID, _ := auth.UserIDFromContext(ctx)
 
 	// Resolve every blank's context up front — store-first, else stateless
-	// re-resolve by the blank's stable id. An unresolvable blank is skipped
-	// (non-fatal) so one bad item can't abort the whole post's grading.
+	// re-resolve by the blank's stable id. An unresolvable blank must not abort
+	// the whole post: it is neither graded nor saved, and its result carries
+	// the reason.
 	ctxs := make([]grammarBlankCtx, len(answers))
-	resolved := make([]bool, len(answers))
+	resolveErrs := make([]error, len(answers))
 	for i, a := range answers {
-		if bc, ok := h.resolveGrammarBlank(userID, a.GetNoteId()); ok {
-			ctxs[i] = bc
-			resolved[i] = true
-		} else {
-			slog.Warn("grammar submit: blank not resolved; skipping item", "note_id", a.GetNoteId())
-		}
+		ctxs[i], resolveErrs[i] = h.resolveGrammarBlank(userID, a.GetNoteId())
 	}
 
 	// Grade concurrently — the only step that may hit the LLM. Deterministic
@@ -172,11 +169,7 @@ func (h *QuizHandler) SubmitGrammarPost(
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(grammarGradeConcurrency)
 	for i, a := range answers {
-		if !resolved[i] {
-			grades[i] = skippedGradeResult()
-			continue
-		}
-		if a.GetIsSkipped() {
+		if resolveErrs[i] != nil || a.GetIsSkipped() {
 			grades[i] = skippedGradeResult()
 			continue
 		}
@@ -197,9 +190,8 @@ func (h *QuizHandler) SubmitGrammarPost(
 	// them serialized and in order.
 	results := make([]*apiv1.GrammarBlankResult, len(answers))
 	for i, a := range answers {
-		if !resolved[i] {
-			// Unresolvable blank: return a placeholder, save nothing.
-			results[i] = &apiv1.GrammarBlankResult{NoteId: a.GetNoteId(), Correct: false}
+		if resolveErrs[i] != nil {
+			results[i] = &apiv1.GrammarBlankResult{NoteId: a.GetNoteId(), Error: resolveErrs[i].Error()}
 			continue
 		}
 		bc := ctxs[i]

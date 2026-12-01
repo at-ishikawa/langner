@@ -724,31 +724,22 @@ func buildWordDetail(note *notebook.Note, originMap map[string]notebook.Etymolog
 	}
 }
 
-// ResolveCardByNote rebuilds the standard (recognition) Card for a note WITHOUT
-// in-memory session state and WITHOUT the due filter, via the SAME loader Start
-// uses (includeUnstudied=true) — the serverless-safe submit path. See
-// ResolveReverseCardByNote for the rationale, including why originNotebookID is
-// needed to disambiguate a word shared across notebooks under one sense_id.
-func (s *Service) ResolveCardByNote(userID int64, note *notebook.NoteRecord, originNotebookID string) (Card, bool, error) {
-	cards, found := s.ResolveCardsByNotes(userID, []*notebook.NoteRecord{note}, []string{originNotebookID})
-	return cards[0], found[0], nil
-}
-
-// ResolveCardsByNotes is ResolveCardByNote for a batch: notes that resolve
-// against the same notebooks share ONE card load, instead of reloading the
-// notebook (and its learning history) for every answer.
-func (s *Service) ResolveCardsByNotes(userID int64, notes []*notebook.NoteRecord, originNotebookIDs []string) ([]Card, []bool) {
-	cards, found, _ := s.ResolveCardsForBatch(userID, notes, originNotebookIDs)
-	return cards, found
-}
-
-// ResolveCardsForBatch is ResolveCardsByNotes that also returns the learning
-// histories its card loads read, keyed by notebook id. A batch submit passes
-// them to WithPreloadedHistories so scheduling the answers does not read them
-// again.
-func (s *Service) ResolveCardsForBatch(userID int64, notes []*notebook.NoteRecord, originNotebookIDs []string) ([]Card, []bool, map[string][]notebook.LearningHistory) {
+// ResolveCardsForBatch rebuilds the standard (recognition) Card for each note
+// WITHOUT in-memory session state and WITHOUT the due filter, via the SAME
+// loader Start uses (includeUnstudied=true) — the serverless-safe submit path.
+// Notes that resolve against the same notebooks share ONE card load. See
+// ResolveReverseCardsForBatch for the rationale, including why
+// originNotebookIDs are needed to disambiguate a word shared across notebooks
+// under one sense_id.
+//
+// errs[i] is nil when cards[i] was found, otherwise it says, in plain
+// language, why note i has no card (see resolveByNotes). It also returns the
+// learning histories its card loads read, keyed by notebook id; a batch submit
+// passes them to WithPreloadedHistories so scheduling the answers does not read
+// them again.
+func (s *Service) ResolveCardsForBatch(userID int64, notes []*notebook.NoteRecord, originNotebookIDs []string) ([]Card, []error, map[string][]notebook.LearningHistory) {
 	histories := make(map[string][]notebook.LearningHistory)
-	cards, found := resolveByNotes(notes, originNotebookIDs,
+	cards, errs := resolveByNotes(notes, originNotebookIDs,
 		func(nbIDs []string) ([]Card, error) {
 			cards, loaded, err := s.loadCards(userID, nbIDs, true, nil)
 			for id, h := range loaded {
@@ -757,41 +748,54 @@ func (s *Service) ResolveCardsForBatch(userID int64, notes []*notebook.NoteRecor
 			return cards, err
 		},
 		func(c Card) string { return c.ID })
-	return cards, found, histories
+	return cards, errs, histories
 }
 
 // resolveByNotes finds each note's card (by sense id) among the cards of the
 // notebooks the note resolves to (see resolveNoteNotebooks), loading each
-// distinct notebook set once. found[i] is false for a note with no target
-// notebooks, no sense id, or no matching card, or when loading its notebooks
-// failed (logged; the other notes still resolve).
-func resolveByNotes[C any](notes []*notebook.NoteRecord, originNotebookIDs []string, load func(nbIDs []string) ([]C, error), cardID func(C) string) ([]C, []bool) {
+// distinct notebook set once. errs[i] is nil when note i's card was found;
+// otherwise it names the word and says why it has no card: the note belongs to
+// no notebook, has no sense id, its notebooks failed to load, or none of their
+// quiz cards carries its sense id. One note failing never stops the others.
+func resolveByNotes[C any](notes []*notebook.NoteRecord, originNotebookIDs []string, load func(nbIDs []string) ([]C, error), cardID func(C) string) ([]C, []error) {
+	type loadResult struct {
+		cards []C
+		err   error
+	}
 	cards := make([]C, len(notes))
-	found := make([]bool, len(notes))
-	loaded := make(map[string][]C)
+	errs := make([]error, len(notes))
+	loaded := make(map[string]loadResult)
 	for i, note := range notes {
 		nbIDs := resolveNoteNotebooks(note, originNotebookIDs[i])
-		if len(nbIDs) == 0 || note.SenseID == "" {
+		if len(nbIDs) == 0 {
+			errs[i] = fmt.Errorf("%q is not in any notebook, so there is nowhere to save the answer", note.Entry)
 			continue
 		}
-		key := strings.Join(nbIDs, "\x00")
-		candidates, ok := loaded[key]
-		if !ok {
-			var err error
-			if candidates, err = load(nbIDs); err != nil {
-				slog.Warn("resolve cards by notes: load failed", "notebooks", nbIDs, "error", err)
-			}
-			loaded[key] = candidates
+		if note.SenseID == "" {
+			errs[i] = fmt.Errorf("%q has no sense id, so its learning history cannot be found", note.Entry)
+			continue
 		}
-		for _, c := range candidates {
+		notebooks := strings.Join(nbIDs, ", ")
+		key := strings.Join(nbIDs, "\x00")
+		result, ok := loaded[key]
+		if !ok {
+			result.cards, result.err = load(nbIDs)
+			loaded[key] = result
+		}
+		if result.err != nil {
+			errs[i] = fmt.Errorf("could not load notebook %s to save %q: %w", notebooks, note.Entry, result.err)
+			continue
+		}
+		errs[i] = fmt.Errorf("%q is not one of the quiz cards in notebook %s (it may be grouped under another word, or no longer in the notebook)", note.Entry, notebooks)
+		for _, c := range result.cards {
 			if cardID(c) == note.SenseID {
 				cards[i] = c
-				found[i] = true
+				errs[i] = nil
 				break
 			}
 		}
 	}
-	return cards, found
+	return cards, errs
 }
 
 // resolveNoteNotebooks returns the notebooks a note's card is loaded from: the
@@ -1640,11 +1644,7 @@ type ReverseContext struct {
 	Highlight string
 }
 
-// LoadReverseCards loads reverse quiz cards for the given notebooks.
-//
-// sectionTitlesByID narrows results to the listed sections per notebook (see
-// LoadCards). A nil/empty list for a notebook means "all sections".
-// ResolveReverseCardByNote rebuilds the ReverseCard for a note WITHOUT any
+// ResolveReverseCardsForBatch rebuilds the ReverseCard for each note WITHOUT any
 // in-memory session state and WITHOUT the due filter, by re-running the SAME
 // loader Start uses (so concept-collapse / contexts stay consistent — no path
 // divergence, L2). It loads the note's notebooks with includeUnstudied=true (a
@@ -1662,22 +1662,11 @@ type ReverseContext struct {
 // the ONLY disambiguator (the learning-log series stays one-per-sense_id, L4).
 // Empty (legacy clients that don't echo the notebook) falls back to the old
 // first-match behavior.
-func (s *Service) ResolveReverseCardByNote(userID int64, note *notebook.NoteRecord, originNotebookID string) (ReverseCard, bool, error) {
-	cards, found := s.ResolveReverseCardsByNotes(userID, []*notebook.NoteRecord{note}, []string{originNotebookID})
-	return cards[0], found[0], nil
-}
-
-// ResolveReverseCardsByNotes is ResolveReverseCardByNote for a batch (see
-// ResolveCardsByNotes).
-func (s *Service) ResolveReverseCardsByNotes(userID int64, notes []*notebook.NoteRecord, originNotebookIDs []string) ([]ReverseCard, []bool) {
-	cards, found, _ := s.ResolveReverseCardsForBatch(userID, notes, originNotebookIDs)
-	return cards, found
-}
-
-// ResolveReverseCardsForBatch is ResolveCardsForBatch for reverse cards.
-func (s *Service) ResolveReverseCardsForBatch(userID int64, notes []*notebook.NoteRecord, originNotebookIDs []string) ([]ReverseCard, []bool, map[string][]notebook.LearningHistory) {
+//
+// errs[i] and the returned histories are as in ResolveCardsForBatch.
+func (s *Service) ResolveReverseCardsForBatch(userID int64, notes []*notebook.NoteRecord, originNotebookIDs []string) ([]ReverseCard, []error, map[string][]notebook.LearningHistory) {
 	histories := make(map[string][]notebook.LearningHistory)
-	cards, found := resolveByNotes(notes, originNotebookIDs,
+	cards, errs := resolveByNotes(notes, originNotebookIDs,
 		func(nbIDs []string) ([]ReverseCard, error) {
 			cards, loaded, err := s.loadReverseCards(userID, nbIDs, false, true, nil)
 			for id, h := range loaded {
@@ -1686,9 +1675,13 @@ func (s *Service) ResolveReverseCardsForBatch(userID int64, notes []*notebook.No
 			return cards, err
 		},
 		func(c ReverseCard) string { return c.ID })
-	return cards, found, histories
+	return cards, errs, histories
 }
 
+// LoadReverseCards loads reverse quiz cards for the given notebooks.
+//
+// sectionTitlesByID narrows results to the listed sections per notebook (see
+// LoadCards). A nil/empty list for a notebook means "all sections".
 func (s *Service) LoadReverseCards(userID int64, notebookIDs []string, listMissingContext, includeUnstudied bool, sectionTitlesByID map[string][]string) ([]ReverseCard, error) {
 	cards, _, err := s.loadReverseCards(userID, notebookIDs, listMissingContext, includeUnstudied, sectionTitlesByID)
 	return cards, err

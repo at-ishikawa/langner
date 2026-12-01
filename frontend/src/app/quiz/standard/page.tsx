@@ -115,6 +115,7 @@ export default function QuizCardPage() {
           learnedAt: r.learnedAt || undefined,
           senseId: r.senseId || undefined,
           images: r.images.length > 0 ? r.images : undefined,
+          saveError: r.error || undefined,
         });
       });
       bufferRef.current = [];

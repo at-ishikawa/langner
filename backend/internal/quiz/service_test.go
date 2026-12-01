@@ -2715,3 +2715,47 @@ func TestService_GradeNotebookAnswer_ExpectedAnswerIsStoredMeaningVerbatim(t *te
 	assert.NotContains(t, result.Reason, "a financial institution",
 		"feedback must not echo a definition the model invented from its own knowledge")
 }
+
+// TestResolveByNotes pins that every note that gets no card carries an error
+// naming the word and why, while the other notes in the same call still
+// resolve (one bad answer must never hide the others).
+func TestResolveByNotes(t *testing.T) {
+	type card struct{ id string }
+	inBook := func(entry, senseID string, notebookIDs ...string) *notebook.NoteRecord {
+		note := &notebook.NoteRecord{Entry: entry, SenseID: senseID}
+		for _, id := range notebookIDs {
+			note.NotebookNotes = append(note.NotebookNotes, notebook.NotebookNote{NotebookID: id})
+		}
+		return note
+	}
+	load := func(nbIDs []string) ([]card, error) {
+		if nbIDs[0] == "broken" {
+			return nil, fmt.Errorf("disk on fire")
+		}
+		return []card{{id: "s-ice"}, {id: "s-temper"}}, nil
+	}
+
+	notes := []*notebook.NoteRecord{
+		inBook("break the ice", "s-ice", "book"),
+		inBook("orphan", "s-orphan"),
+		inBook("no id", "", "book"),
+		inBook("lose one's temper", "s-temper", "broken"),
+		inBook("folded member", "s-member", "book"),
+		inBook("lose one's temper", "s-temper", "book"),
+		inBook("break the ice", "s-ice", "broken"),
+	}
+	cards, errs := resolveByNotes(notes, make([]string, len(notes)), load, func(c card) string { return c.id })
+
+	require.Len(t, errs, len(notes))
+	assert.NoError(t, errs[0])
+	assert.Equal(t, "s-ice", cards[0].id)
+	assert.EqualError(t, errs[1], `"orphan" is not in any notebook, so there is nowhere to save the answer`)
+	assert.EqualError(t, errs[2], `"no id" has no sense id, so its learning history cannot be found`)
+	assert.EqualError(t, errs[3], `could not load notebook broken to save "lose one's temper": disk on fire`)
+	assert.EqualError(t, errs[4], `"folded member" is not one of the quiz cards in notebook book (it may be grouped under another word, or no longer in the notebook)`)
+	assert.NoError(t, errs[5])
+	assert.Equal(t, "s-temper", cards[5].id)
+	// The failed load is cached per notebook set, and so is its error: a second
+	// note in that notebook reports the load failure, not a missing card.
+	assert.EqualError(t, errs[6], `could not load notebook broken to save "break the ice": disk on fire`)
+}

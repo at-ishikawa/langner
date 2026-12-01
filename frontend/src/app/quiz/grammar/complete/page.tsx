@@ -24,8 +24,9 @@ export default function GrammarCompletePage() {
 
   if (results.length === 0) return null;
 
-  const correctCount = results.filter((r) => r.correct && !r.isSkipped).length;
-  const incorrectCount = results.filter((r) => !r.correct && !r.isSkipped).length;
+  const notSavedCount = results.filter((r) => r.saveError).length;
+  const correctCount = results.filter((r) => !r.saveError && r.correct && !r.isSkipped).length;
+  const incorrectCount = results.filter((r) => !r.saveError && !r.correct && !r.isSkipped).length;
 
   const handleBackToStart = () => {
     reset();
@@ -42,6 +43,11 @@ export default function GrammarCompletePage() {
         <Text color="red.fg" fontWeight="bold">
           Incorrect: {incorrectCount}
         </Text>
+        {notSavedCount > 0 && (
+          <Text color="orange.fg" fontWeight="bold">
+            Not saved: {notSavedCount}
+          </Text>
+        )}
       </VStack>
 
       <GrammarResultsGroupedList

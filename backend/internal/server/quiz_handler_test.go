@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -2047,4 +2048,50 @@ func TestQuizHandler_SkipWord_WithCustomDate(t *testing.T) {
 	)
 	require.NoError(t, err)
 	assert.NotNil(t, resp)
+}
+
+// TestResolveBatch pins that every answer whose card can't be found carries an
+// error saying why, in request order, while the resolvable answers still
+// resolve — no answer is silently dropped.
+func TestResolveBatch(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	handler := newTestHandler(t, mock_inference.NewMockClient(ctrl))
+	mockRepo := mock_notebook.NewMockNoteRepository(ctrl)
+	handler.SetNoteRepository(mockRepo)
+	store := map[int64]quiz.Card{sessionIDBase + 1: {Entry: "from the session"}}
+	mockRepo.EXPECT().FindByID(gomock.Any(), int64(10)).Return(nil, assert.AnError)
+	mockRepo.EXPECT().FindByID(gomock.Any(), int64(11)).Return(nil, nil)
+	mockRepo.EXPECT().FindByID(gomock.Any(), int64(12)).Return(&notebook.NoteRecord{Entry: "break the ice"}, nil)
+	mockRepo.EXPECT().FindByID(gomock.Any(), int64(13)).Return(&notebook.NoteRecord{Entry: "lose one's temper"}, nil)
+
+	noteIDs := []int64{sessionIDBase + 1, sessionIDBase + 2, 10, 11, 12, 13}
+	var gotNotes []string
+	cards, errs := resolveBatch(context.Background(), handler, store, noteIDs, make([]string, len(noteIDs)),
+		func(notes []*notebook.NoteRecord, _ []string) ([]quiz.Card, []error) {
+			for _, n := range notes {
+				gotNotes = append(gotNotes, n.Entry)
+			}
+			return []quiz.Card{{Entry: "break the ice"}, {}}, []error{nil, errors.New("not a quiz card")}
+		})
+
+	assert.Equal(t, []string{"break the ice", "lose one's temper"}, gotNotes, "only found notes are resolved, in order")
+	require.Len(t, errs, len(noteIDs))
+	assert.NoError(t, errs[0])
+	assert.Equal(t, "from the session", cards[0].Entry)
+	assert.ErrorContains(t, errs[1], "quiz session is no longer on the server")
+	assert.ErrorContains(t, errs[2], "could not look up word 10")
+	assert.EqualError(t, errs[3], "word 11 no longer exists")
+	assert.NoError(t, errs[4])
+	assert.Equal(t, "break the ice", cards[4].Entry)
+	assert.EqualError(t, errs[5], "not a quiz card")
+
+	t.Run("no note database", func(t *testing.T) {
+		bare := newTestHandler(t, mock_inference.NewMockClient(ctrl))
+		_, errs := resolveBatch(context.Background(), bare, store, []int64{7}, []string{""},
+			func([]*notebook.NoteRecord, []string) ([]quiz.Card, []error) {
+				t.Fatal("must not resolve without a note database")
+				return nil, nil
+			})
+		assert.EqualError(t, errs[0], "the server has no note database to look up word 7")
+	})
 }

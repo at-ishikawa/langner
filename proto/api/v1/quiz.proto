@@ -239,6 +239,11 @@ message SubmitAnswerResponse {
   // frontend echoes it back on OverrideAnswer/UndoOverrideAnswer so the
   // override targets the exact sense the card came from (not the expression).
   string sense_id = 8;
+  // error is set, in a batch response, on an answer whose card could not be
+  // resolved: it was NOT graded and NOT saved, and the text says why in plain
+  // language (naming the word when known). correct is false and learned_at /
+  // next_review_date are empty. Empty for every answer that was saved.
+  string error = 9;
 }
 
 message BatchSubmitAnswersRequest {
@@ -326,6 +331,8 @@ message SubmitReverseAnswerResponse {
   repeated string images = 10;
   // sense_id — see SubmitAnswerResponse.sense_id.
   string sense_id = 11;
+  // error — see SubmitAnswerResponse.error.
+  string error = 12;
 }
 
 message BatchSubmitReverseAnswersRequest {
@@ -665,6 +672,11 @@ message SubmitRelearnAnswerResponse {
   // vocab/reverse/grammar cards.
   string literal = 12;
 
+  // error is set, in a batch response, on an answer whose relearn card could
+  // not be found: it was NOT graded, and the text says why in plain language.
+  // Empty for every graded answer.
+  string error = 13;
+
   // NOTE: intentionally NO next_review_date and NO learned_at. The Relearn
   // Quiz writes no learning history, so there is no schedule to show and no
   // log to override.
@@ -764,6 +776,10 @@ message GrammarBlankResult {
   // assessment is the grader's per-answer critique — what THIS answer still got
   // wrong and how to fix it. Empty when the answer was correct or skipped.
   string assessment = 10;
+  // error is set on a blank that could not be resolved: it was NOT graded and
+  // NOT saved, and the text says why in plain language. Empty for every blank
+  // that was saved.
+  string error = 11;
 }
 
 // Grammar Mistake Review Messages — a standalone review surface listing a

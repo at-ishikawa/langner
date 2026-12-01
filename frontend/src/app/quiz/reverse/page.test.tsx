@@ -1,0 +1,93 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, within } from "@testing-library/react";
+import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
+import ReverseQuizPage from "./page";
+import { useQuizStore, type ReverseFlashcard } from "@/store/quizStore";
+
+const batchSubmitReverseAnswers = vi.fn();
+vi.mock("@/lib/client", () => ({
+  quizClient: {
+    batchSubmitReverseAnswers: (...args: unknown[]) => batchSubmitReverseAnswers(...args),
+  },
+  QuizType: { STANDARD: 1, REVERSE: 2, FREEFORM: 3 },
+  messageForRpcError: (_err: unknown, fallback: string) => fallback,
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
+const card = (noteId: number, meaning: string): ReverseFlashcard => ({
+  noteId: BigInt(noteId),
+  meaning,
+  contexts: [],
+  notebookName: "idioms",
+  storyTitle: "",
+  sceneTitle: "",
+});
+
+const response = (over: Record<string, unknown>) => ({
+  correct: false,
+  expression: "",
+  meaning: "",
+  reason: "",
+  contexts: [],
+  classification: "",
+  learnedAt: "",
+  nextReviewDate: "",
+  senseId: "",
+  images: [],
+  error: "",
+  ...over,
+});
+
+const notSavedReason = "this quiz session is no longer on the server";
+
+describe("reverse quiz: an answer the server could not save", () => {
+  beforeEach(() => {
+    batchSubmitReverseAnswers.mockReset();
+    useQuizStore.getState().reset();
+    useQuizStore.getState().setQuizType("reverse");
+    useQuizStore.getState().setReverseFlashcards([card(1, "to become angry"), card(2, "to start a conversation")]);
+  });
+
+  const notSavedSection = async () =>
+    (await screen.findByRole("heading", { name: "Not saved" })).parentElement as HTMLElement;
+
+  it("is shown under Not saved with the meaning it asked about and the reason", async () => {
+    batchSubmitReverseAnswers.mockResolvedValue({
+      responses: [
+        response({ expression: "lose one's temper", meaning: "to become angry", learnedAt: "2026-01-02" }),
+        response({ error: notSavedReason }),
+      ],
+    });
+    render(<ChakraProvider value={defaultSystem}><ReverseQuizPage /></ChakraProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Don't Know" }));
+    fireEvent.click(screen.getByRole("button", { name: "Don't Know" }));
+
+    const section = await notSavedSection();
+    expect(within(section).getByText("to start a conversation")).toBeInTheDocument();
+    expect(within(section).getByRole("alert")).toHaveTextContent(notSavedReason);
+    expect(within(section).queryByRole("button", { name: /Mark as|Exclude/ })).toBeNull();
+    expect(screen.getByText("Answered: 2")).toBeInTheDocument();
+    expect(screen.getByText("Incorrect: 1")).toBeInTheDocument();
+  });
+
+  it("shows a synonym retry the server could not save as not saved", async () => {
+    batchSubmitReverseAnswers
+      .mockResolvedValueOnce({
+        responses: [
+          response({ expression: "lose one's temper", meaning: "to become angry", classification: "synonym" }),
+          response({ expression: "break the ice", meaning: "to start a conversation", learnedAt: "2026-01-02" }),
+        ],
+      })
+      .mockResolvedValueOnce({ responses: [response({ error: notSavedReason })] });
+    render(<ChakraProvider value={defaultSystem}><ReverseQuizPage /></ChakraProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Don't Know" }));
+    fireEvent.click(screen.getByRole("button", { name: "Don't Know" }));
+    // The synonym retry prompt: skip it too.
+    fireEvent.click(await screen.findByRole("button", { name: "Don't Know" }));
+
+    const section = await notSavedSection();
+    expect(within(section).getByRole("alert")).toHaveTextContent(notSavedReason);
+    expect(screen.getByText("Not saved: 1")).toBeInTheDocument();
+  });
+});

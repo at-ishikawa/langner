@@ -5,8 +5,9 @@ import type { GrammarResultState } from "@/store/grammarStore";
 import type { ResultAction } from "@/components/ResultCardActions";
 import { GrammarFeedbackCard } from "@/components/GrammarFeedbackCard";
 
-// Grammar version of QuizResultsGroupedList: same Incorrect / Correct / Excluded
-// grouping and headings, but renders the labelled+diffed GrammarFeedbackCard.
+// Grammar version of QuizResultsGroupedList: same Not saved / Incorrect /
+// Correct / Excluded grouping and headings, but renders the labelled+diffed
+// GrammarFeedbackCard.
 interface GrammarResultsGroupedListProps {
   results: GrammarResultState[]; // paired with their global index for actions
   onOverride: ResultAction;
@@ -23,9 +24,11 @@ export function GrammarResultsGroupedList({
   onResume,
 }: GrammarResultsGroupedListProps) {
   const withIndex = results.map((result, index) => ({ result, index }));
-  const incorrect = withIndex.filter((r) => !r.result.correct && !r.result.isSkipped);
-  const correct = withIndex.filter((r) => r.result.correct && !r.result.isSkipped);
-  const skipped = withIndex.filter((r) => r.result.isSkipped);
+  const notSaved = withIndex.filter((r) => r.result.saveError);
+  const saved = withIndex.filter((r) => !r.result.saveError);
+  const incorrect = saved.filter((r) => !r.result.correct && !r.result.isSkipped);
+  const correct = saved.filter((r) => r.result.correct && !r.result.isSkipped);
+  const skipped = saved.filter((r) => r.result.isSkipped);
 
   const render = ({ result, index }: { result: GrammarResultState; index: number }) => (
     <GrammarFeedbackCard
@@ -41,6 +44,17 @@ export function GrammarResultsGroupedList({
 
   return (
     <>
+      {notSaved.length > 0 && (
+        <Box mb={6}>
+          <Heading size="md" color="orange.fg" mb={2}>
+            Not saved
+          </Heading>
+          <VStack align="stretch" gap={2}>
+            {notSaved.map(render)}
+          </VStack>
+        </Box>
+      )}
+
       {incorrect.length > 0 && (
         <Box mb={6}>
           <Heading size="md" color="red.fg" mb={2}>

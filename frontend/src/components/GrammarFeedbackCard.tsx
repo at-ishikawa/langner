@@ -18,9 +18,11 @@ const STATUS = {
   correct: { bg: "green.subtle", color: "green.fg", glyph: "✓", label: "Correct", border: "green.emphasized" },
   incorrect: { bg: "red.subtle", color: "red.fg", glyph: "✗", label: "Incorrect", border: "red.emphasized" },
   skipped: { bg: "gray.subtle", color: "gray.fg", glyph: "—", label: "Excluded", border: "border" },
+  notSaved: { bg: "orange.subtle", color: "orange.fg", glyph: "!", label: "Not saved", border: "orange.emphasized" },
 } as const;
 
 function statusOf(r: GrammarResultState): keyof typeof STATUS {
+  if (r.saveError) return "notSaved";
   if (r.isSkipped) return "skipped";
   return r.correct ? "correct" : "incorrect";
 }
@@ -84,19 +86,41 @@ export function GrammarFeedbackCard({
         )}
       </Box>
 
-      <GrammarCorrectionBody
-        incorrect={result.incorrect}
-        answer={result.answer}
-        correctAnswer={result.correctAnswer}
-        correct={result.correct}
-        isSkipped={result.isSkipped}
-        assessment={result.assessment}
-        grammarNote={result.reason}
-      />
+      {/* An unsaved blank was not graded: there is no correction to compare
+          and nothing to override or exclude, so the card says why instead. */}
+      {result.saveError ? (
+        <>
+          <Text fontSize="sm" mb={1}>
+            <Text as="span" color="fg.muted">Mistake · </Text>
+            {result.incorrect}
+          </Text>
+          {result.answer && (
+            <Text fontSize="sm" mb={1}>
+              <Text as="span" color="fg.muted">You wrote · </Text>
+              {result.answer}
+            </Text>
+          )}
+          <Text role="alert" color="red.fg" fontSize="sm">
+            This answer was not saved: {result.saveError}
+          </Text>
+        </>
+      ) : (
+        <>
+          <GrammarCorrectionBody
+            incorrect={result.incorrect}
+            answer={result.answer}
+            correctAnswer={result.correctAnswer}
+            correct={result.correct}
+            isSkipped={result.isSkipped}
+            assessment={result.assessment}
+            grammarNote={result.reason}
+          />
 
-      {/* Footer actions — shared with QuizResultCard so override/skip reuse the
-          same RPCs and fail visibly on the card. */}
-      <ResultCardActions item={item} onOverride={onOverride} onUndo={onUndo} onSkip={onSkip} onResume={onResume} />
+          {/* Footer actions — shared with QuizResultCard so override/skip reuse the
+              same RPCs and fail visibly on the card. */}
+          <ResultCardActions item={item} onOverride={onOverride} onUndo={onUndo} onSkip={onSkip} onResume={onResume} />
+        </>
+      )}
     </Box>
   );
 }

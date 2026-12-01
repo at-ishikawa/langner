@@ -121,13 +121,16 @@ export default function ReverseQuizPage() {
         answer: finalAnswer,
         correct: finalCorrect,
         expression: init.expression,
-        meaning: init.meaning,
+        // An unsaved answer's response carries no card, so show the meaning the
+        // learner was asked about.
+        meaning: init.error ? b.card.meaning : init.meaning,
         reason: finalReason,
         contexts: init.contexts ?? [],
         wordDetail: init.wordDetail,
         learnedAt: init.learnedAt || undefined,
         senseId: init.senseId || undefined,
         images: init.images.length > 0 ? init.images : undefined,
+        saveError: init.error || undefined,
       });
     });
   };
@@ -149,6 +152,8 @@ export default function ReverseQuizPage() {
           nextReviewDate: retryRes.nextReviewDate,
         };
       } else {
+        // Graded otherwise, or not saved (retryRes.error) — the retry's
+        // response replaces the first one either way.
         initialResponsesRef.current[slot.index] = retryRes;
       }
     });

@@ -143,7 +143,7 @@ notebooks:
 // sharedSenseIDNote builds the NoteRecord the stateless submit path resolves
 // from: one note (the globally-unique sense_id) linked to BOTH notebooks. This
 // is identity only — the card CONTENT is rebuilt by the real loader inside
-// ResolveReverseCardByNote, so the buggy content-resolution path runs for real.
+// ResolveReverseCardsForBatch, so the buggy content-resolution path runs for real.
 // Notebook B is listed first to prove scoping wins over list order (a naive
 // first-match would return B).
 func sharedSenseIDNote() *notebook.NoteRecord {
@@ -156,20 +156,20 @@ func sharedSenseIDNote() *notebook.NoteRecord {
 	}
 }
 
-// TestResolveReverseCardByNote_SharedSenseID_ScopesToOriginatingNotebook pins
+// TestResolveReverseCardsForBatch_SharedSenseID_ScopesToOriginatingNotebook pins
 // that the reverse-quiz feedback card resolves to the notebook the learner was
 // quizzed from — not whichever notebook's card the loader lists first. Asserting
 // BOTH directions (scope→A gives A, scope→B gives B) makes this a reliable
 // regression: the pre-fix first-match-by-sense_id returns ONE fixed card for
 // both scopes, so at least one direction is guaranteed to fail without the fix.
-func TestResolveReverseCardByNote_SharedSenseID_ScopesToOriginatingNotebook(t *testing.T) {
+func TestResolveReverseCardsForBatch_SharedSenseID_ScopesToOriginatingNotebook(t *testing.T) {
 	svc := sharedSenseIDFixture(t, false)
 	note := sharedSenseIDNote()
 
 	t.Run("scoped to A", func(t *testing.T) {
-		card, found, err := svc.ResolveReverseCardByNote(0, note, sharedNotebookAID)
-		require.NoError(t, err)
-		require.True(t, found, "the shared word must resolve within its originating notebook")
+		cards, errs, _ := svc.ResolveReverseCardsForBatch(0, []*notebook.NoteRecord{note}, []string{sharedNotebookAID})
+		require.NoError(t, errs[0], "the shared word must resolve within its originating notebook")
+		card := cards[0]
 		assert.Equal(t, sharedNotebookAID, card.NotebookName)
 		assert.Equal(t, meaningA, card.Meaning, "must show notebook A's meaning, not B's")
 		assert.Equal(t, partOfSpeechA, card.WordDetail.PartOfSpeech)
@@ -180,9 +180,9 @@ func TestResolveReverseCardByNote_SharedSenseID_ScopesToOriginatingNotebook(t *t
 	})
 
 	t.Run("scoped to B", func(t *testing.T) {
-		card, found, err := svc.ResolveReverseCardByNote(0, note, sharedNotebookBID)
-		require.NoError(t, err)
-		require.True(t, found)
+		cards, errs, _ := svc.ResolveReverseCardsForBatch(0, []*notebook.NoteRecord{note}, []string{sharedNotebookBID})
+		require.NoError(t, errs[0], "the shared word must resolve within its originating notebook")
+		card := cards[0]
 		assert.Equal(t, sharedNotebookBID, card.NotebookName)
 		assert.Equal(t, meaningB, card.Meaning, "must show notebook B's meaning, not A's")
 		assert.Equal(t, partOfSpeechB, card.WordDetail.PartOfSpeech)
@@ -192,24 +192,23 @@ func TestResolveReverseCardByNote_SharedSenseID_ScopesToOriginatingNotebook(t *t
 	// Legacy clients that don't echo the notebook still resolve SOME card
 	// (unchanged fallback), so the empty-origin path must not regress to a miss.
 	t.Run("legacy empty origin still resolves", func(t *testing.T) {
-		_, found, err := svc.ResolveReverseCardByNote(0, note, "")
-		require.NoError(t, err)
-		assert.True(t, found)
+		_, errs, _ := svc.ResolveReverseCardsForBatch(0, []*notebook.NoteRecord{note}, []string{""})
+		assert.NoError(t, errs[0])
 	})
 }
 
-// TestResolveCardByNote_SharedSenseID_ScopesToOriginatingNotebook is the
+// TestResolveCardsForBatch_SharedSenseID_ScopesToOriginatingNotebook is the
 // standard (recognition) quiz analogue: the feedback card after a standard
 // answer must resolve to the notebook the learner was quizzed from. Same
-// identity-collision, same fix (ResolveCardByNote scoped by originNotebookID).
-func TestResolveCardByNote_SharedSenseID_ScopesToOriginatingNotebook(t *testing.T) {
+// identity-collision, same fix (ResolveCardsForBatch scoped by originNotebookID).
+func TestResolveCardsForBatch_SharedSenseID_ScopesToOriginatingNotebook(t *testing.T) {
 	svc := sharedSenseIDFixture(t, false)
 	note := sharedSenseIDNote()
 
 	t.Run("scoped to A", func(t *testing.T) {
-		card, found, err := svc.ResolveCardByNote(0, note, sharedNotebookAID)
-		require.NoError(t, err)
-		require.True(t, found)
+		cards, errs, _ := svc.ResolveCardsForBatch(0, []*notebook.NoteRecord{note}, []string{sharedNotebookAID})
+		require.NoError(t, errs[0])
+		card := cards[0]
 		assert.Equal(t, sharedNotebookAID, card.NotebookName)
 		assert.Equal(t, meaningA, card.Meaning, "must show notebook A's meaning, not B's")
 		assert.Equal(t, partOfSpeechA, card.WordDetail.PartOfSpeech)
@@ -217,9 +216,9 @@ func TestResolveCardByNote_SharedSenseID_ScopesToOriginatingNotebook(t *testing.
 	})
 
 	t.Run("scoped to B", func(t *testing.T) {
-		card, found, err := svc.ResolveCardByNote(0, note, sharedNotebookBID)
-		require.NoError(t, err)
-		require.True(t, found)
+		cards, errs, _ := svc.ResolveCardsForBatch(0, []*notebook.NoteRecord{note}, []string{sharedNotebookBID})
+		require.NoError(t, errs[0])
+		card := cards[0]
 		assert.Equal(t, sharedNotebookBID, card.NotebookName)
 		assert.Equal(t, meaningB, card.Meaning, "must show notebook B's meaning, not A's")
 		assert.Equal(t, partOfSpeechB, card.WordDetail.PartOfSpeech)

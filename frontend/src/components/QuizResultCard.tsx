@@ -38,10 +38,16 @@ export interface ResultItem {
    * are rendered via originBreakdown — the wordDetail passed to
    * WordDetailView has its originParts stripped to avoid duplication. */
   wordDetail?: WordDetail;
+  /** saveError is the server's reason this answer was NOT saved. Such an
+   * answer was not graded: it is shown as "Not saved" with the reason, never
+   * as correct/incorrect, and has nothing to override or exclude. */
+  saveError?: string;
 }
 
+type StatusKind = "correct" | "incorrect" | "skipped" | "notSaved";
+
 interface StatusChipProps {
-  kind: "correct" | "incorrect" | "skipped";
+  kind: StatusKind;
 }
 
 function StatusChip({ kind }: StatusChipProps) {
@@ -49,6 +55,7 @@ function StatusChip({ kind }: StatusChipProps) {
     correct: { bg: "green.subtle", color: "green.fg", glyph: "✓", label: "Correct" },
     incorrect: { bg: "red.subtle", color: "red.fg", glyph: "✗", label: "Incorrect" },
     skipped: { bg: "gray.subtle", color: "gray.fg", glyph: "—", label: "Excluded" },
+    notSaved: { bg: "orange.subtle", color: "orange.fg", glyph: "!", label: "Not saved" },
   }[kind];
 
   return (
@@ -88,23 +95,26 @@ export function QuizResultCard({
   onSkip,
   onResume,
 }: QuizResultCardProps) {
-  const statusKind: "correct" | "incorrect" | "skipped" = item.isSkipped
-    ? "skipped"
-    : item.correct
-      ? "correct"
-      : "incorrect";
+  const statusKind: StatusKind = item.saveError
+    ? "notSaved"
+    : item.isSkipped
+      ? "skipped"
+      : item.correct
+        ? "correct"
+        : "incorrect";
 
-  const borderColor = item.isSkipped
-    ? "border"
-    : item.correct
-      ? "green.emphasized"
-      : "red.emphasized";
+  const borderColor = {
+    correct: "green.emphasized",
+    incorrect: "red.emphasized",
+    skipped: "border",
+    notSaved: "orange.emphasized",
+  }[statusKind];
 
   // "Your answer" chip styling
-  const answerChipBg = item.correct ? "green.subtle" : "red.subtle";
-  const answerChipBorder = item.correct ? "green.emphasized" : "red.emphasized";
-  const answerIcon = item.correct ? "✓" : "✗";
-  const answerIconColor = item.correct ? "green.fg" : "red.fg";
+  const answerChipBg = item.saveError ? "bg.muted" : item.correct ? "green.subtle" : "red.subtle";
+  const answerChipBorder = item.saveError ? "border" : item.correct ? "green.emphasized" : "red.emphasized";
+  const answerIcon = item.saveError ? "?" : item.correct ? "✓" : "✗";
+  const answerIconColor = item.saveError ? "fg.muted" : item.correct ? "green.fg" : "red.fg";
 
   return (
     <Box
@@ -126,8 +136,9 @@ export function QuizResultCard({
           )}
         </Text>
         {/* The entry (headword) is always revealed on this result card, so
-            playing its pronunciation leaks nothing. */}
-        <PronounceButton text={item.entry} />
+            playing its pronunciation leaks nothing. An unsaved reverse answer
+            has no entry (the server couldn't find its card). */}
+        {item.entry && <PronounceButton text={item.entry} />}
 
         {(item.pronunciation || item.partOfSpeech) && (
           <Text fontSize="xs" color="fg.muted" flexShrink={0}>
@@ -218,8 +229,15 @@ export function QuizResultCard({
         </Box>
       )}
 
-      {/* Footer: Mark as correct/Incorrect, Undo when overridden, Exclude/Resume. */}
-      <ResultCardActions item={item} onOverride={onOverride} onUndo={onUndo} onSkip={onSkip} onResume={onResume} />
+      {/* Footer: Mark as correct/Incorrect, Undo when overridden, Exclude/Resume.
+          An unsaved answer has nothing to act on, so it shows why instead. */}
+      {item.saveError ? (
+        <Text role="alert" color="red.fg" fontSize="sm">
+          This answer was not saved: {item.saveError}
+        </Text>
+      ) : (
+        <ResultCardActions item={item} onOverride={onOverride} onUndo={onUndo} onSkip={onSkip} onResume={onResume} />
+      )}
     </Box>
   );
 }

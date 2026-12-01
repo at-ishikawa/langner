@@ -1111,7 +1111,12 @@ type SubmitAnswerResponse struct {
 	// sense_id is the stable source-entry identity of the answered card. The
 	// frontend echoes it back on OverrideAnswer/UndoOverrideAnswer so the
 	// override targets the exact sense the card came from (not the expression).
-	SenseId       string `protobuf:"bytes,8,opt,name=sense_id,json=senseId,proto3" json:"sense_id,omitempty"`
+	SenseId string `protobuf:"bytes,8,opt,name=sense_id,json=senseId,proto3" json:"sense_id,omitempty"`
+	// error is set, in a batch response, on an answer whose card could not be
+	// resolved: it was NOT graded and NOT saved, and the text says why in plain
+	// language (naming the word when known). correct is false and learned_at /
+	// next_review_date are empty. Empty for every answer that was saved.
+	Error         string `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1198,6 +1203,13 @@ func (x *SubmitAnswerResponse) GetImages() []string {
 func (x *SubmitAnswerResponse) GetSenseId() string {
 	if x != nil {
 		return x.SenseId
+	}
+	return ""
+}
+
+func (x *SubmitAnswerResponse) GetError() string {
+	if x != nil {
+		return x.Error
 	}
 	return ""
 }
@@ -1681,7 +1693,9 @@ type SubmitReverseAnswerResponse struct {
 	LearnedAt      string                 `protobuf:"bytes,9,opt,name=learned_at,json=learnedAt,proto3" json:"learned_at,omitempty"`
 	Images         []string               `protobuf:"bytes,10,rep,name=images,proto3" json:"images,omitempty"`
 	// sense_id — see SubmitAnswerResponse.sense_id.
-	SenseId       string `protobuf:"bytes,11,opt,name=sense_id,json=senseId,proto3" json:"sense_id,omitempty"`
+	SenseId string `protobuf:"bytes,11,opt,name=sense_id,json=senseId,proto3" json:"sense_id,omitempty"`
+	// error — see SubmitAnswerResponse.error.
+	Error         string `protobuf:"bytes,12,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1789,6 +1803,13 @@ func (x *SubmitReverseAnswerResponse) GetImages() []string {
 func (x *SubmitReverseAnswerResponse) GetSenseId() string {
 	if x != nil {
 		return x.SenseId
+	}
+	return ""
+}
+
+func (x *SubmitReverseAnswerResponse) GetError() string {
+	if x != nil {
+		return x.Error
 	}
 	return ""
 }
@@ -3359,7 +3380,11 @@ type SubmitRelearnAnswerResponse struct {
 	// `de "down" + facere = "made down"`) — mirrors EtymologyWordResult.literal.
 	// Sourced from the definitions note's free-text `note` field; empty for
 	// vocab/reverse/grammar cards.
-	Literal       string `protobuf:"bytes,12,opt,name=literal,proto3" json:"literal,omitempty"`
+	Literal string `protobuf:"bytes,12,opt,name=literal,proto3" json:"literal,omitempty"`
+	// error is set, in a batch response, on an answer whose relearn card could
+	// not be found: it was NOT graded, and the text says why in plain language.
+	// Empty for every graded answer.
+	Error         string `protobuf:"bytes,13,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3460,6 +3485,13 @@ func (x *SubmitRelearnAnswerResponse) GetGrammarNote() string {
 func (x *SubmitRelearnAnswerResponse) GetLiteral() string {
 	if x != nil {
 		return x.Literal
+	}
+	return ""
+}
+
+func (x *SubmitRelearnAnswerResponse) GetError() string {
+	if x != nil {
+		return x.Error
 	}
 	return ""
 }
@@ -4118,7 +4150,11 @@ type GrammarBlankResult struct {
 	LearnedAt      string                 `protobuf:"bytes,9,opt,name=learned_at,json=learnedAt,proto3" json:"learned_at,omitempty"`
 	// assessment is the grader's per-answer critique — what THIS answer still got
 	// wrong and how to fix it. Empty when the answer was correct or skipped.
-	Assessment    string `protobuf:"bytes,10,opt,name=assessment,proto3" json:"assessment,omitempty"`
+	Assessment string `protobuf:"bytes,10,opt,name=assessment,proto3" json:"assessment,omitempty"`
+	// error is set on a blank that could not be resolved: it was NOT graded and
+	// NOT saved, and the text says why in plain language. Empty for every blank
+	// that was saved.
+	Error         string `protobuf:"bytes,11,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4219,6 +4255,13 @@ func (x *GrammarBlankResult) GetLearnedAt() string {
 func (x *GrammarBlankResult) GetAssessment() string {
 	if x != nil {
 		return x.Assessment
+	}
+	return ""
+}
+
+func (x *GrammarBlankResult) GetError() string {
+	if x != nil {
+		return x.Error
 	}
 	return ""
 }
@@ -4878,7 +4921,7 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x10response_time_ms\x18\x03 \x01(\x03R\x0eresponseTimeMs\x12\x1d\n" +
 	"\n" +
 	"is_skipped\x18\x04 \x01(\bR\tisSkipped\x12#\n" +
-	"\rnotebook_name\x18\x05 \x01(\tR\fnotebookName\"\x93\x02\n" +
+	"\rnotebook_name\x18\x05 \x01(\tR\fnotebookName\"\xa9\x02\n" +
 	"\x14SubmitAnswerResponse\x12\x18\n" +
 	"\acorrect\x18\x01 \x01(\bR\acorrect\x12\x18\n" +
 	"\ameaning\x18\x02 \x01(\tR\ameaning\x12\x16\n" +
@@ -4889,7 +4932,8 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\n" +
 	"learned_at\x18\x06 \x01(\tR\tlearnedAt\x12\x16\n" +
 	"\x06images\x18\a \x03(\tR\x06images\x12\x19\n" +
-	"\bsense_id\x18\b \x01(\tR\asenseId\"\\\n" +
+	"\bsense_id\x18\b \x01(\tR\asenseId\x12\x14\n" +
+	"\x05error\x18\t \x01(\tR\x05error\"\\\n" +
 	"\x19BatchSubmitAnswersRequest\x12?\n" +
 	"\aanswers\x18\x01 \x03(\v2\x1b.api.v1.SubmitAnswerRequestB\b\xbaH\x05\x92\x01\x02\b\x01R\aanswers\"X\n" +
 	"\x1aBatchSubmitAnswersResponse\x12:\n" +
@@ -4925,7 +4969,7 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x19accept_synonym_as_correct\x18\x04 \x01(\bR\x16acceptSynonymAsCorrect\x12\x1d\n" +
 	"\n" +
 	"is_skipped\x18\x05 \x01(\bR\tisSkipped\x12#\n" +
-	"\rnotebook_name\x18\x06 \x01(\tR\fnotebookName\"\xfe\x02\n" +
+	"\rnotebook_name\x18\x06 \x01(\tR\fnotebookName\"\x94\x03\n" +
 	"\x1bSubmitReverseAnswerResponse\x12\x18\n" +
 	"\acorrect\x18\x01 \x01(\bR\acorrect\x12\x1e\n" +
 	"\n" +
@@ -4942,7 +4986,8 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"learned_at\x18\t \x01(\tR\tlearnedAt\x12\x16\n" +
 	"\x06images\x18\n" +
 	" \x03(\tR\x06images\x12\x19\n" +
-	"\bsense_id\x18\v \x01(\tR\asenseId\"j\n" +
+	"\bsense_id\x18\v \x01(\tR\asenseId\x12\x14\n" +
+	"\x05error\x18\f \x01(\tR\x05error\"j\n" +
 	" BatchSubmitReverseAnswersRequest\x12F\n" +
 	"\aanswers\x18\x01 \x03(\v2\".api.v1.SubmitReverseAnswerRequestB\b\xbaH\x05\x92\x01\x02\b\x01R\aanswers\"f\n" +
 	"!BatchSubmitReverseAnswersResponse\x12A\n" +
@@ -5080,7 +5125,7 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x06answer\x18\x02 \x01(\tR\x06answer\x12(\n" +
 	"\x10response_time_ms\x18\x03 \x01(\x03R\x0eresponseTimeMs\x12\x1d\n" +
 	"\n" +
-	"is_skipped\x18\x04 \x01(\bR\tisSkipped\"\xa4\x03\n" +
+	"is_skipped\x18\x04 \x01(\bR\tisSkipped\"\xba\x03\n" +
 	"\x1bSubmitRelearnAnswerResponse\x12\x18\n" +
 	"\acorrect\x18\x01 \x01(\bR\acorrect\x12\x18\n" +
 	"\ameaning\x18\x02 \x01(\tR\ameaning\x12\x16\n" +
@@ -5093,7 +5138,8 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\bcategory\x18\n" +
 	" \x01(\tR\bcategory\x12!\n" +
 	"\fgrammar_note\x18\v \x01(\tR\vgrammarNote\x12\x18\n" +
-	"\aliteral\x18\f \x01(\tR\aliteralJ\x04\b\a\x10\bJ\x04\b\b\x10\tR\rgraph_contextR\rexample_words\"\xc2\x01\n" +
+	"\aliteral\x18\f \x01(\tR\aliteral\x12\x14\n" +
+	"\x05error\x18\r \x01(\tR\x05errorJ\x04\b\a\x10\bJ\x04\b\b\x10\tR\rgraph_contextR\rexample_words\"\xc2\x01\n" +
 	"\x13RelearnContextScene\x12#\n" +
 	"\rnotebook_name\x18\x01 \x01(\tR\fnotebookName\x12\x1f\n" +
 	"\vscene_title\x18\x02 \x01(\tR\n" +
@@ -5138,7 +5184,7 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\n" +
 	"is_skipped\x18\x04 \x01(\bR\tisSkipped\"Q\n" +
 	"\x19SubmitGrammarPostResponse\x124\n" +
-	"\aresults\x18\x01 \x03(\v2\x1a.api.v1.GrammarBlankResultR\aresults\"\xc4\x02\n" +
+	"\aresults\x18\x01 \x03(\v2\x1a.api.v1.GrammarBlankResultR\aresults\"\xda\x02\n" +
 	"\x12GrammarBlankResult\x12\x17\n" +
 	"\anote_id\x18\x01 \x01(\x03R\x06noteId\x12\x19\n" +
 	"\bsense_id\x18\x02 \x01(\tR\asenseId\x12\x18\n" +
@@ -5153,7 +5199,8 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\n" +
 	"assessment\x18\n" +
 	" \x01(\tR\n" +
-	"assessment\"m\n" +
+	"assessment\x12\x14\n" +
+	"\x05error\x18\v \x01(\tR\x05error\"m\n" +
 	"\x1aListGrammarMistakesRequest\x12(\n" +
 	"\vnotebook_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\n" +
 	"notebookId\x12%\n" +

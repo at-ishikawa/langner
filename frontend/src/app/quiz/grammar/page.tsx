@@ -21,21 +21,26 @@ import { segmentPost, PILL_STYLES, type PostSegment } from "@/lib/grammarSegment
 
 type Segment = PostSegment<GrammarBlank>;
 
-function resultPillStatus(r: GrammarResultState): "correct" | "incorrect" | "skipped" {
+function resultPillStatus(r: GrammarResultState): keyof typeof PILL_STYLES {
+  if (r.saveError) return "notSaved";
   if (r.isSkipped) return "skipped";
   return r.correct ? "correct" : "incorrect";
 }
 
+// toResult turns a blank's server result into its stored state. An unsaved
+// blank's result carries only its error, so its mistaken span is taken from
+// the post's blank.
 function toResult(
   postIndex: number,
   answer: string,
-  r: { noteId: bigint; senseId: string; correct: boolean; correctAnswer: string; incorrect: string; reason: string; assessment: string; category: string; nextReviewDate: string; learnedAt: string },
+  r: { noteId: bigint; senseId: string; correct: boolean; correctAnswer: string; incorrect: string; reason: string; assessment: string; category: string; nextReviewDate: string; learnedAt: string; error: string },
+  blanks: GrammarBlank[],
 ): GrammarResultState {
   return {
     postIndex,
     noteId: r.noteId,
     senseId: r.senseId,
-    incorrect: r.incorrect,
+    incorrect: r.incorrect || (blanks.find((b) => b.noteId === r.noteId)?.incorrect ?? ""),
     answer,
     correct: r.correct,
     correctAnswer: r.correctAnswer,
@@ -44,6 +49,7 @@ function toResult(
     category: r.category,
     nextReviewDate: r.nextReviewDate,
     learnedAt: r.learnedAt,
+    saveError: r.error || undefined,
   };
 }
 
@@ -146,8 +152,9 @@ export default function GrammarQuizPage() {
   const correctCount = orderedKeys.filter((k) => postResults.get(k)?.result.correct).length;
   const unreviewedWrong = orderedKeys.filter((k) => {
     const r = postResults.get(k)?.result;
-    return r && !r.correct && !r.isSkipped && !reviewedKeys.includes(k);
+    return r && !r.correct && !r.isSkipped && !r.saveError && !reviewedKeys.includes(k);
   }).length;
+  const notSavedCount = orderedKeys.filter((k) => postResults.get(k)?.result.saveError).length;
   const selected = selectedKey ? postResults.get(selectedKey) : undefined;
   const gradedKeysInOrder = orderedKeys.filter((k) => postResults.has(k));
   const selectedGradedPos = selectedKey ? gradedKeysInOrder.indexOf(selectedKey) : -1;
@@ -172,7 +179,7 @@ export default function GrammarQuizPage() {
           const res = await quizClient.submitGrammarPost({
             answers: [{ noteId: blank.noteId, answer: value, responseTimeMs, isSkipped: false }],
           });
-          recordResults(res.results.map((r) => toResult(currentPostIndex, value, r)));
+          recordResults(res.results.map((r) => toResult(currentPostIndex, value, r, post.blanks)));
           setError(null);
           break;
         } catch (err) {
@@ -202,7 +209,7 @@ export default function GrammarQuizPage() {
         const res = await quizClient.submitGrammarPost({
           answers: remaining.map((b) => ({ noteId: b.noteId, answer: "", responseTimeMs: BigInt(0), isSkipped: true })),
         });
-        recordResults(res.results.map((r) => toResult(currentPostIndex, "", r)));
+        recordResults(res.results.map((r) => toResult(currentPostIndex, "", r, post.blanks)));
       } catch (err) {
         setError(messageForRpcError(err, "Couldn't reveal the answers. Try again."));
         return;
@@ -231,7 +238,7 @@ export default function GrammarQuizPage() {
         const res = await quizClient.submitGrammarPost({
           answers: remaining.map((b) => ({ noteId: b.noteId, answer: "", responseTimeMs: BigInt(0), isSkipped: true })),
         });
-        recordResults(res.results.map((r) => toResult(currentPostIndex, "", r)));
+        recordResults(res.results.map((r) => toResult(currentPostIndex, "", r, post.blanks)));
       } catch {
         /* saved server-side on retry next time; don't block navigation */
       }
@@ -413,6 +420,12 @@ export default function GrammarQuizPage() {
         )}
       </VStack>
       <Box mt={1} textAlign="center" minH="1.25rem">
+        {notSavedCount > 0 && (
+          <Text role="alert" fontSize="xs" color="red.fg">
+            {notSavedCount} {notSavedCount === 1 ? "correction was" : "corrections were"} not saved. Tap the orange{" "}
+            {notSavedCount === 1 ? "word" : "words"} to see why.
+          </Text>
+        )}
         {remainingCount === 0 && unreviewedWrong > 0 && (
           <Text fontSize="xs" color="orange.fg">
             {unreviewedWrong} wrong {unreviewedWrong === 1 ? "correction" : "corrections"} not reviewed yet.

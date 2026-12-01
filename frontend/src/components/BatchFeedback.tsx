@@ -26,8 +26,9 @@ export function BatchFeedback({
   onSkip,
   onResume,
 }: BatchFeedbackProps) {
-  const correctCount = items.filter((r) => r.correct && !r.isSkipped).length;
-  const incorrectCount = items.filter((r) => !r.correct && !r.isSkipped).length;
+  const notSavedCount = items.filter((r) => r.saveError).length;
+  const correctCount = items.filter((r) => !r.saveError && r.correct && !r.isSkipped).length;
+  const incorrectCount = items.filter((r) => !r.saveError && !r.correct && !r.isSkipped).length;
 
   return (
     <Box>
@@ -42,6 +43,11 @@ export function BatchFeedback({
         <Text color="red.fg" fontWeight="bold">
           Incorrect: {incorrectCount}
         </Text>
+        {notSavedCount > 0 && (
+          <Text color="orange.fg" fontWeight="bold">
+            Not saved: {notSavedCount}
+          </Text>
+        )}
       </Box>
 
       <Box pb={20}>

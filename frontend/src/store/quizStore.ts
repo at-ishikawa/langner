@@ -80,6 +80,9 @@ export interface QuizResult {
   isSkipped?: boolean;
   originalValues?: OriginalValues;
   images?: string[];
+  // saveError is set when the server could not save this answer; it says why.
+  // Such a result was not graded, so it is neither correct nor incorrect.
+  saveError?: string;
 }
 
 export interface ReverseQuizResult {
@@ -98,6 +101,8 @@ export interface ReverseQuizResult {
   isSkipped?: boolean;
   originalValues?: OriginalValues;
   images?: string[];
+  // saveError — see QuizResult.saveError.
+  saveError?: string;
 }
 
 export interface FreeformResult {

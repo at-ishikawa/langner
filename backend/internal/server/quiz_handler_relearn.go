@@ -2,10 +2,10 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
-	"log/slog"
 	"time"
 
 	"connectrpc.com/connect"
@@ -156,24 +156,25 @@ func (h *QuizHandler) StartRelearnQuiz(ctx context.Context, req *connect.Request
 // content hash, so rebuilding the pool on any instance and re-hashing finds the
 // same card — the serverless fix (start and submit can hit different instances).
 // The pool is rebuilt over the MAX window so it is a superset of whatever window
-// StartRelearnQuiz used (the submit request carries no window).
-func (h *QuizHandler) resolveRelearnCard(ctx context.Context, userID, noteID int64) (quiz.RelearnCard, bool) {
+// StartRelearnQuiz used (the submit request carries no window). The error
+// says, in plain language, why no card was found.
+func (h *QuizHandler) resolveRelearnCard(ctx context.Context, userID, noteID int64) (quiz.RelearnCard, error) {
 	h.mu.Lock()
 	card, ok := h.relearnStore[noteID]
 	h.mu.Unlock()
 	if ok {
-		return card, true
+		return card, nil
 	}
 	cards, err := h.svc.LoadRelearnPool(userID, time.Now().Add(-relearnMaxWindowHours*time.Hour))
 	if err != nil {
-		return quiz.RelearnCard{}, false
+		return quiz.RelearnCard{}, fmt.Errorf("could not load your recently missed words: %w", err)
 	}
 	for _, c := range cards {
 		if relearnCardID(c) == noteID {
-			return c, true
+			return c, nil
 		}
 	}
-	return quiz.RelearnCard{}, false
+	return quiz.RelearnCard{}, errors.New("this word is no longer among your recently missed words (it may have been answered correctly in a quiz since, or the session expired); start Relearn again")
 }
 
 // SubmitRelearnAnswer grades one relearn answer. It records NOTHING: it calls
@@ -187,10 +188,9 @@ func (h *QuizHandler) SubmitRelearnAnswer(ctx context.Context, req *connect.Requ
 		return nil, err
 	}
 	userID, _ := auth.UserIDFromContext(ctx)
-	noteID := req.Msg.GetNoteId()
-	card, ok := h.resolveRelearnCard(ctx, userID, noteID)
-	if !ok {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("relearn card %d not found", noteID))
+	card, err := h.resolveRelearnCard(ctx, userID, req.Msg.GetNoteId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, err)
 	}
 
 	grade, err := h.gradeRelearn(ctx, userID, card, req.Msg.GetAnswer(), req.Msg.GetResponseTimeMs(), req.Msg.GetIsSkipped())
@@ -210,20 +210,16 @@ func (h *QuizHandler) BatchSubmitRelearnAnswers(ctx context.Context, req *connec
 	answers := req.Msg.GetAnswers()
 	userID, _ := auth.UserIDFromContext(ctx)
 
+	// An unresolvable answer must not abort the batch: it is not graded, and
+	// its response carries the reason.
 	cards := make([]quiz.RelearnCard, len(answers))
-	resolved := make([]bool, len(answers))
+	resolveErrs := make([]error, len(answers))
 	for i, a := range answers {
-		if card, ok := h.resolveRelearnCard(ctx, userID, a.GetNoteId()); ok {
-			cards[i] = card
-			resolved[i] = true
-		} else {
-			// Non-fatal: skip the unresolvable item instead of aborting the batch.
-			slog.Warn("relearn batch submit: card not resolved; skipping item", "note_id", a.GetNoteId())
-		}
+		cards[i], resolveErrs[i] = h.resolveRelearnCard(ctx, userID, a.GetNoteId())
 	}
 
 	grades, err := parallelGrade(ctx, answers, func(i int) (quiz.GradeResult, error) {
-		if !resolved[i] {
+		if resolveErrs[i] != nil {
 			return skippedGradeResult(), nil
 		}
 		return h.gradeRelearn(ctx, userID, cards[i], answers[i].GetAnswer(), answers[i].GetResponseTimeMs(), answers[i].GetIsSkipped())
@@ -234,8 +230,8 @@ func (h *QuizHandler) BatchSubmitRelearnAnswers(ctx context.Context, req *connec
 
 	responses := make([]*apiv1.SubmitRelearnAnswerResponse, len(answers))
 	for i := range answers {
-		if !resolved[i] {
-			responses[i] = &apiv1.SubmitRelearnAnswerResponse{Correct: false}
+		if resolveErrs[i] != nil {
+			responses[i] = &apiv1.SubmitRelearnAnswerResponse{Error: resolveErrs[i].Error()}
 			continue
 		}
 		responses[i] = h.buildRelearnResponse(ctx, cards[i], grades[i])
