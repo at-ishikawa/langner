@@ -766,13 +766,19 @@ func resolveByNotes[C any](notes []*notebook.NoteRecord, originNotebookIDs []str
 	errs := make([]error, len(notes))
 	loaded := make(map[string]loadResult)
 	for i, note := range notes {
+		// Name the word as the learner knows it: the expression (usage); the
+		// entry can be a different form or the definition text.
+		word := note.Usage
+		if word == "" {
+			word = note.Entry
+		}
 		nbIDs := resolveNoteNotebooks(note, originNotebookIDs[i])
 		if len(nbIDs) == 0 {
-			errs[i] = fmt.Errorf("%q is not in any notebook, so there is nowhere to save the answer", note.Entry)
+			errs[i] = fmt.Errorf("%q is not in any notebook, so there is nowhere to save the answer", word)
 			continue
 		}
 		if note.SenseID == "" {
-			errs[i] = fmt.Errorf("%q has no sense id, so its learning history cannot be found", note.Entry)
+			errs[i] = fmt.Errorf("%q has no sense id, so its learning history cannot be found", word)
 			continue
 		}
 		notebooks := strings.Join(nbIDs, ", ")
@@ -783,10 +789,10 @@ func resolveByNotes[C any](notes []*notebook.NoteRecord, originNotebookIDs []str
 			loaded[key] = result
 		}
 		if result.err != nil {
-			errs[i] = fmt.Errorf("could not load notebook %s to save %q: %w", notebooks, note.Entry, result.err)
+			errs[i] = fmt.Errorf("could not load notebook %s to save %q: %w", notebooks, word, result.err)
 			continue
 		}
-		errs[i] = fmt.Errorf("%q is not one of the quiz cards in notebook %s (it may be grouped under another word, or no longer in the notebook)", note.Entry, notebooks)
+		errs[i] = fmt.Errorf("%q is not one of the quiz cards in notebook %s (it may be grouped under another word, or no longer in the notebook)", word, notebooks)
 		for _, c := range result.cards {
 			if cardID(c) == note.SenseID {
 				cards[i] = c

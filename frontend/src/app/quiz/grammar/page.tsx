@@ -234,13 +234,17 @@ export default function GrammarQuizPage() {
       return !postResults.has(k) && !gradingKeys.includes(k);
     });
     if (remaining.length > 0) {
+      // A failed save keeps the learner on this post with the error shown, so
+      // the unanswered blanks are never silently left unrecorded.
       try {
+        setError(null);
         const res = await quizClient.submitGrammarPost({
           answers: remaining.map((b) => ({ noteId: b.noteId, answer: "", responseTimeMs: BigInt(0), isSkipped: true })),
         });
         recordResults(res.results.map((r) => toResult(currentPostIndex, "", r, post.blanks)));
-      } catch {
-        /* saved server-side on retry next time; don't block navigation */
+      } catch (err) {
+        setError(messageForRpcError(err, "Couldn't save the unanswered blanks. Try again."));
+        return;
       }
     }
     if (isLastPost) router.push("/quiz/grammar/complete");
