@@ -595,31 +595,39 @@ func (r *DBLearningRepository) UpdateLog(ctx context.Context, in UpdateLogInput)
 	// back to in.NoteID only when neither lookup key is present, so
 	// callers that already know the real DB id (rare, but keeps the
 	// API forward-compatible) can still use it.
-	var noteID int64
+	// A grammar attempt is keyed by its correction (grammar_corrections, by
+	// notebook + sense id), not by a note, so it targets correction_id.
+	targetColumn := "note_id"
+	var targetID int64
 	var err error
 	switch {
+	case in.QuizType == grammarQuizType && in.ID != "":
+		targetColumn = "correction_id"
+		err = r.db.GetContext(ctx, &targetID,
+			`SELECT id FROM grammar_corrections WHERE notebook_id = $1 AND sense_id = $2`,
+			in.NotebookName, in.ID)
 	case in.ID != "":
 		// Id-bearing override: resolve the note by its stable sense_id so we
 		// target the exact sense the card carried.
-		err = r.db.GetContext(ctx, &noteID, `SELECT id FROM notes WHERE sense_id = $1`, in.ID)
+		err = r.db.GetContext(ctx, &targetID, `SELECT id FROM notes WHERE sense_id = $1`, in.ID)
 	case in.Expression != "":
 		entry := in.OriginalExpression
 		if entry == "" {
 			entry = in.Expression
 		}
-		err = r.db.GetContext(ctx, &noteID,
+		err = r.db.GetContext(ctx, &targetID,
 			`SELECT id FROM notes WHERE "usage" = $1 AND entry = $2`,
 			in.Expression, entry)
 	case in.NoteID > 0:
-		noteID = in.NoteID
+		targetID = in.NoteID
 	default:
 		return UpdateLogResult{}, errUpdateLogInput
 	}
 	if errors.Is(err, sql.ErrNoRows) {
-		return UpdateLogResult{}, fmt.Errorf("find note: %w", ErrLogNotFound)
+		return UpdateLogResult{}, fmt.Errorf("find %s target: %w", in.QuizType, ErrLogNotFound)
 	}
 	if err != nil {
-		return UpdateLogResult{}, fmt.Errorf("find note: %w", err)
+		return UpdateLogResult{}, fmt.Errorf("find %s target: %w", in.QuizType, err)
 	}
 
 	// Find the row + read originals. DATE() lets the frontend pass a
@@ -639,10 +647,10 @@ func (r *DBLearningRepository) UpdateLog(ctx context.Context, in UpdateLogInput)
 	err = r.db.GetContext(ctx, &cur, `
 		SELECT id, status, quality, interval_days, learned_at
 		FROM learning_logs
-		WHERE note_id = $1 AND quiz_type = $2 AND DATE(learned_at) = $3::date
+		WHERE `+targetColumn+` = $1 AND quiz_type = $2 AND DATE(learned_at) = $3::date
 		  AND ($4 = 0 OR user_id = $4)
 		ORDER BY learned_at DESC LIMIT 1`,
-		noteID, in.QuizType, in.LearnedAt.Format("2006-01-02"), in.UserID)
+		targetID, in.QuizType, in.LearnedAt.Format("2006-01-02"), in.UserID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return UpdateLogResult{}, fmt.Errorf("find learning log: %w", ErrLogNotFound)
 	}

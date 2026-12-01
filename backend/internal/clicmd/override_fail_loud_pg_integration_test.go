@@ -113,3 +113,57 @@ func TestOverrideAnswer_FailsLoudly_LivePostgres_Integration(t *testing.T) {
 		assert.Contains(t, err.Error(), "couldn't find this answer in your history, so it wasn't undone")
 	})
 }
+
+// TestOverrideAnswer_Grammar_LivePostgres_Integration pins that Mark as
+// correct on a grammar blank rewrites the blank's attempt. Grammar attempts
+// are keyed by their correction (grammar_corrections), not a note, and the
+// override used to look the target up among notes — a silent no-op that the
+// fail-loud change turned into NotFound.
+func TestOverrideAnswer_Grammar_LivePostgres_Integration(t *testing.T) {
+	env := newOverrideIntervalEnv(t)
+	h := server.NewQuizHandler(env.svc)
+	h.SetNoteRepository(env.repos.Note)
+
+	start, err := h.StartGrammarQuiz(env.ctx, connect.NewRequest(&apiv1.StartGrammarQuizRequest{
+		NotebookIds: []string{"journal"}, IncludeUnstudied: true,
+	}))
+	require.NoError(t, err)
+	require.NotEmpty(t, start.Msg.GetPosts())
+	blank := start.Msg.GetPosts()[0].GetBlanks()[0]
+
+	// A skipped blank is graded wrong without the LLM.
+	resp, err := h.SubmitGrammarPost(env.ctx, connect.NewRequest(&apiv1.SubmitGrammarPostRequest{
+		Answers: []*apiv1.GrammarBlankAnswer{{NoteId: blank.GetNoteId(), IsSkipped: true}},
+	}))
+	require.NoError(t, err)
+	r := resp.Msg.GetResults()[0]
+	require.False(t, r.GetCorrect())
+	require.NotEmpty(t, r.GetLearnedAt())
+
+	status := func() (string, int) {
+		var row struct {
+			Status  string `db:"status"`
+			Quality int    `db:"quality"`
+		}
+		require.NoError(t, env.db.GetContext(env.ctx, &row, `
+			SELECT l.status, l.quality FROM learning_logs l
+			JOIN grammar_corrections c ON c.id = l.correction_id
+			WHERE c.sense_id = $1 AND l.user_id = $2 ORDER BY l.learned_at DESC, l.id DESC LIMIT 1`,
+			blank.GetSenseId(), env.userID))
+		return row.Status, row.Quality
+	}
+	s, q := status()
+	require.Equal(t, "misunderstood", s)
+	require.Equal(t, 1, q)
+
+	markCorrect := true
+	ov, err := h.OverrideAnswer(env.ctx, connect.NewRequest(&apiv1.OverrideAnswerRequest{
+		NoteId: blank.GetNoteId(), SenseId: r.GetSenseId(), QuizType: apiv1.QuizType_QUIZ_TYPE_GRAMMAR,
+		LearnedAt: r.GetLearnedAt(), MarkCorrect: &markCorrect,
+	}))
+	require.NoError(t, err)
+	assert.NotEmpty(t, ov.Msg.GetNextReviewDate())
+	s, q = status()
+	assert.Equal(t, "understood", s)
+	assert.Equal(t, 4, q)
+}
