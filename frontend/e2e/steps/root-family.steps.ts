@@ -1,0 +1,93 @@
+import { expect, type Page } from "@playwright/test";
+import { createBdd } from "playwright-bdd";
+
+const { Given, When, Then } = createBdd();
+
+// The Word Stems fixture's answer key: each word's group ("Group 1" for
+// scribo, "Group 2" for dico) or "Not related" for the look-alike. The groups
+// are unlabeled, so any consistent assignment is a correct sort.
+const wordStemsGroups: Record<string, string> = {
+  describe: "Group 1",
+  inscribe: "Group 1",
+  dictate: "Group 2",
+  predict: "Group 2",
+  dicey: "Not related",
+};
+
+Given("I use a phone-width screen", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+});
+
+When("I open the Roots tab", async ({ page }) => {
+  await page.getByText("Roots", { exact: true }).click();
+});
+
+// covers route: /quiz/root-family
+Then("I should be on the Root Family quiz page", async ({ page }) => {
+  await expect(page).toHaveURL(/\/quiz\/root-family/);
+});
+
+Then("I am asked to sort the words into {int} groups", async ({ page }, n: number) => {
+  await expect(page.getByText(`Sort these words into ${n} groups`)).toBeVisible();
+});
+
+Then("the page does not scroll sideways", async ({ page }) => {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+// Tap a word, then tap its group — the phone interaction.
+When("I sort the root family words", async ({ page }) => {
+  for (const [word, group] of Object.entries(wordStemsGroups)) {
+    await page.getByRole("button", { name: word, exact: true }).click();
+    await page.getByRole("group", { name: group, exact: true }).click();
+    await expect(page.getByRole("group", { name: group, exact: true }).getByText(word, { exact: true })).toBeVisible();
+  }
+});
+
+When("I go on to name the groups", async ({ page }) => {
+  await page.getByRole("button", { name: "Next: name the groups" }).click();
+});
+
+When(
+  "I name the root of the group with {string} as {string}",
+  async ({ page }, word: string, meaning: string) => {
+    const group = wordStemsGroups[word];
+    await page.getByLabel(`What does the shared root of ${group} mean?`).fill(meaning);
+  },
+);
+
+When("I check the root family answers", async ({ page }) => {
+  await page.getByRole("button", { name: "Check answers" }).click();
+});
+
+function familyCard(page: Page, origin: string) {
+  return page.getByTestId("root-family-feedback").filter({ hasText: origin });
+}
+
+Then("the root family {string} is sorted and named correctly", async ({ page }, origin: string) => {
+  const card = familyCard(page, origin);
+  await expect(card.getByText("✓ Sorted")).toBeVisible();
+  await expect(card.getByText("✓ Meaning")).toBeVisible();
+});
+
+Then("the feedback lists the words {string}", async ({ page }, words: string) => {
+  for (const word of words.split(",").map((w) => w.trim())) {
+    await expect(page.getByTestId("root-family-feedback").getByText(word, { exact: true })).toBeVisible();
+  }
+});
+
+Then("the look-alike {string} is shown as not related", async ({ page }, word: string) => {
+  await expect(page.getByText(word, { exact: true })).toBeVisible();
+  await expect(page.getByText("✓ Not related")).toBeVisible();
+});
+
+When("I finish the root family session", async ({ page }) => {
+  await page.getByRole("button", { name: "Finish" }).click();
+});
+
+Then("I see the root family session summary", async ({ page }) => {
+  await expect(page.getByRole("heading", { name: "Session complete" })).toBeVisible();
+});
