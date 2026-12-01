@@ -7,6 +7,7 @@ import { QuizResultsGroupedList } from "./QuizResultsGroupedList";
 
 interface BatchFeedbackProps {
   items: ResultItem[];
+  showQuizType?: boolean;
   isFinal: boolean;
   onContinue: () => void;
   onSeeResults: () => void;
@@ -18,6 +19,7 @@ interface BatchFeedbackProps {
 
 export function BatchFeedback({
   items,
+  showQuizType,
   isFinal,
   onContinue,
   onSeeResults,
@@ -53,6 +55,7 @@ export function BatchFeedback({
       <Box pb={20}>
         <QuizResultsGroupedList
           items={items}
+          showQuizType={showQuizType}
           onOverride={onOverride}
           onUndo={onUndo}
           onSkip={onSkip}

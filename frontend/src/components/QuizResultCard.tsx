@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, Text } from "@chakra-ui/react";
-import type { WordDetail } from "@/store/quizStore";
+import type { ResultQuizType, WordDetail } from "@/store/quizStore";
 import { WordDetailView } from "./WordDetailView";
 import { OriginBreakdown, type OriginPartDisplay } from "./OriginBreakdown";
 import { PronounceButton } from "./PronounceButton";
@@ -10,8 +10,15 @@ import { ResultCardActions, type ResultAction } from "./ResultCardActions";
 export type { OriginPartDisplay };
 
 export interface ResultItem {
+  /** index into the store's result array for quizType (results,
+   * reverseResults or freeformResults). */
   index: number;
   key: string;
+  /** quizType is the quiz type this answer was graded and logged under. The
+   * per-item actions (Mark as correct, Undo, Exclude, Resume) send it, so in a
+   * combined Standard + Reverse session each item keeps its own type. Unset
+   * for grammar items, which have their own actions. */
+  quizType?: ResultQuizType;
   entry: string;
   meaning: string;
   correct: boolean;
@@ -84,8 +91,17 @@ function StatusChip({ kind }: StatusChipProps) {
   );
 }
 
+const QUIZ_TYPE_LABEL: Record<ResultQuizType, string> = {
+  standard: "Standard",
+  reverse: "Reverse",
+  freeform: "Freeform",
+};
+
 interface QuizResultCardProps {
   item: ResultItem;
+  /** showQuizType labels the card with its direction — set in a combined
+   * Standard + Reverse session, where the results mix both. */
+  showQuizType?: boolean;
   onOverride: ResultAction;
   onUndo: ResultAction;
   onSkip: ResultAction;
@@ -94,6 +110,7 @@ interface QuizResultCardProps {
 
 export function QuizResultCard({
   item,
+  showQuizType,
   onOverride,
   onUndo,
   onSkip,
@@ -129,6 +146,18 @@ export function QuizResultCard({
       opacity={item.isSkipped ? 0.7 : 1}
     >
       {/* Header: status chip (left), entry, pron/POS (right) */}
+      {showQuizType && item.quizType && (
+        <Text
+          fontSize="xs"
+          color="fg.muted"
+          textTransform="uppercase"
+          letterSpacing="wider"
+          mb={1}
+          data-testid="result-quiz-type"
+        >
+          {QUIZ_TYPE_LABEL[item.quizType]}
+        </Text>
+      )}
       <Box display="flex" alignItems="center" gap={2} mb={2}>
         <StatusChip kind={statusKind} />
         <Text fontWeight="bold" flex="1" minW={0}>

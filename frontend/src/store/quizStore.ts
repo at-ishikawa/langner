@@ -1,6 +1,10 @@
 import { create } from "zustand";
 
-export type QuizType = "standard" | "reverse" | "freeform";
+// ResultQuizType is the quiz type one answer is graded and logged under.
+export type ResultQuizType = "standard" | "reverse" | "freeform";
+// QuizType is the session kind; "combined" asks Standard and Reverse cards in
+// one session, each answer keeping its own ResultQuizType.
+export type QuizType = ResultQuizType | "combined";
 
 export interface WordDetail {
   origin?: string;
@@ -165,11 +169,11 @@ interface QuizState {
   submitFreeformResult: (result: FreeformResult) => void;
   nextCard: () => void;
   reset: () => void;
-  overrideResult: (index: number, quizType: QuizType, nextReviewDate: string, originalValues: OriginalValues) => void;
-  undoOverrideResult: (index: number, quizType: QuizType, correct: boolean, nextReviewDate: string) => void;
-  skipResult: (index: number, quizType: QuizType) => void;
-  resumeResult: (index: number, quizType: QuizType) => void;
-  updateResultReviewDate: (index: number, quizType: QuizType, newDate: string) => void;
+  overrideResult: (index: number, quizType: ResultQuizType, nextReviewDate: string, originalValues: OriginalValues) => void;
+  undoOverrideResult: (index: number, quizType: ResultQuizType, correct: boolean, nextReviewDate: string) => void;
+  skipResult: (index: number, quizType: ResultQuizType) => void;
+  resumeResult: (index: number, quizType: ResultQuizType) => void;
+  updateResultReviewDate: (index: number, quizType: ResultQuizType, newDate: string) => void;
 }
 
 const initialState = {

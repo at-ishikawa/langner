@@ -1,0 +1,530 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
+import { Code, ConnectError } from "@connectrpc/connect";
+import VocabularyQuizPage from "./page";
+import SessionCompletePage from "../complete/page";
+import * as client from "@/lib/client";
+import { useQuizStore, type Flashcard, type ReverseFlashcard } from "@/store/quizStore";
+
+// The real messageForRpcError / messageForActionError / QuizType, a mocked RPC
+// client: the page shows exactly what the app would for each server reply.
+vi.mock("@/lib/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/client")>()),
+  quizClient: {
+    batchSubmitAnswers: vi.fn(),
+    batchSubmitReverseAnswers: vi.fn(),
+    overrideAnswer: vi.fn(),
+    undoOverrideAnswer: vi.fn(),
+    skipWord: vi.fn(),
+    resumeWord: vi.fn(),
+  },
+}));
+
+const pushMock = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: pushMock }),
+}));
+
+const quizClient = vi.mocked(client.quizClient);
+
+// The two halves of a combined session number id-less cards from the same base,
+// so a Standard and a Reverse card can share a note id. Each answer must still
+// reach its own RPC and its own quiz type.
+const SHARED_ID = 1001n;
+
+function standardCard(noteId: bigint, entry: string): Flashcard {
+  return {
+    noteId,
+    entry,
+    originalEntry: "",
+    notebookName: "idioms",
+    examples: [{ text: `They tried to ${entry}.`, speaker: "" }],
+  };
+}
+
+function reverseCard(noteId: bigint, meaning: string, masked: string): ReverseFlashcard {
+  return {
+    noteId,
+    meaning,
+    contexts: [{ context: "", maskedContext: masked }],
+    notebookName: "idioms",
+    storyTitle: "",
+    sceneTitle: "",
+  };
+}
+
+function standardResponse(meaning: string, overrides: Record<string, unknown> = {}) {
+  return {
+    correct: true, meaning, reason: "", learnedAt: "2026-12-01", nextReviewDate: "", senseId: "", images: [],
+    error: "", attemptId: 0n, ...overrides,
+  };
+}
+
+function reverseResponse(expression: string, meaning: string, overrides: Record<string, unknown> = {}) {
+  return {
+    correct: true, expression, meaning, reason: "", contexts: [], classification: "same_word",
+    learnedAt: "2026-12-01", nextReviewDate: "", senseId: "", images: [], error: "", attemptId: 0n, ...overrides,
+  };
+}
+
+// notSaved is a batch response for an answer the server could not save: no
+// card, no attempt, just the message with its error code.
+function notSaved(message: string) {
+  return {
+    correct: false, meaning: "", expression: "", reason: "", contexts: [], classification: "",
+    learnedAt: "", nextReviewDate: "", senseId: "", images: [], error: message, attemptId: 0n,
+  };
+}
+
+const notSavedMessage = "This answer wasn't saved. This quiz session has expired — start the quiz again. (Error SAV-201)";
+
+const overrideReply = (over: Record<string, unknown> = {}) =>
+  ({
+    nextReviewDate: "2026-12-02", originalQuality: 4, originalStatus: "understood", originalIntervalDays: 1, ...over,
+  }) as unknown as Awaited<ReturnType<typeof quizClient.overrideAnswer>>;
+
+// sectionOf is the results section under a heading (Not saved / Incorrect /
+// Correct).
+const sectionOf = async (name: string) =>
+  (await screen.findByRole("heading", { name })).parentElement as HTMLElement;
+
+// cardOf is the result card whose header shows entry (the headword sits in the
+// header row, a child of the card).
+const cardOf = (entry: string) => screen.getByText(entry).parentElement!.parentElement!;
+
+type Resolved<T> = T extends (...args: never[]) => Promise<infer R> ? R : never;
+const asStd = (responses: unknown[]) =>
+  ({ responses }) as unknown as Resolved<typeof quizClient.batchSubmitAnswers>;
+const asRev = (responses: unknown[]) =>
+  ({ responses }) as unknown as Resolved<typeof quizClient.batchSubmitReverseAnswers>;
+
+function seedCombined(standard: Flashcard[], reverse: ReverseFlashcard[]) {
+  const store = useQuizStore.getState();
+  store.reset();
+  store.setFeedbackInterval(10);
+  store.setQuizType("combined");
+  store.setFlashcards(standard);
+  store.setReverseFlashcards(reverse);
+}
+
+function renderPage() {
+  return render(
+    <ChakraProvider value={defaultSystem}>
+      <VocabularyQuizPage />
+    </ChakraProvider>,
+  );
+}
+
+async function answer(user: ReturnType<typeof userEvent.setup>, text: string) {
+  await user.type(screen.getByRole("textbox"), text);
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+}
+
+describe("VocabularyQuizPage combined session", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("asks every Reverse card first, then Standard, and posts each answer to its own RPC", async () => {
+    seedCombined(
+      [standardCard(SHARED_ID, "break the ice"), standardCard(1002n, "hit the road")],
+      [reverseCard(SHARED_ID, "to become angry", "He ______ when he heard the news.")],
+    );
+    quizClient.batchSubmitAnswers.mockResolvedValue(asStd([
+      standardResponse("to start a conversation"),
+      standardResponse("to leave"),
+    ]));
+    quizClient.batchSubmitReverseAnswers.mockResolvedValue(asRev([
+      reverseResponse("lose one's temper", "to become angry"),
+    ]));
+    const user = userEvent.setup();
+    renderPage();
+
+    // Reverse first: the meaning is the prompt and the word stays masked.
+    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Reverse · type the word");
+    expect(screen.getByRole("heading", { name: "to become angry" })).toBeInTheDocument();
+    expect(screen.getByText("He ______ when he heard the news.")).toBeInTheDocument();
+    await answer(user, "lose one's temper");
+
+    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Standard · type the meaning");
+    expect(screen.getByRole("heading", { name: "break the ice" })).toBeInTheDocument();
+    await answer(user, "to start a conversation");
+    expect(screen.getByRole("heading", { name: "hit the road" })).toBeInTheDocument();
+    await answer(user, "to leave");
+
+    await screen.findByRole("heading", { name: "Feedback" });
+    expect(quizClient.batchSubmitReverseAnswers).toHaveBeenCalledWith({
+      answers: [expect.objectContaining({ noteId: SHARED_ID, answer: "lose one's temper", notebookName: "idioms" })],
+    });
+    expect(quizClient.batchSubmitAnswers).toHaveBeenCalledWith({
+      answers: [
+        expect.objectContaining({ noteId: SHARED_ID, answer: "to start a conversation" }),
+        expect.objectContaining({ noteId: 1002n, answer: "to leave" }),
+      ],
+    });
+
+    // Each result is labeled with its direction.
+    const labels = screen.getAllByTestId("result-quiz-type").map((el) => el.textContent);
+    expect(labels.sort()).toEqual(["Reverse", "Standard", "Standard"]);
+    const state = useQuizStore.getState();
+    expect(state.reverseResults.map((r) => r.expression)).toEqual(["lose one's temper"]);
+    expect(state.results.map((r) => r.entry)).toEqual(["break the ice", "hit the road"]);
+  });
+
+  it("overrides and undoes each item by its own quiz type and attempt, even when both share a note id", async () => {
+    seedCombined(
+      [standardCard(SHARED_ID, "break the ice")],
+      [reverseCard(SHARED_ID, "to become angry", "He ______ again.")],
+    );
+    quizClient.batchSubmitAnswers.mockResolvedValue(asStd([
+      standardResponse("to start a conversation", { attemptId: 71n }),
+    ]));
+    quizClient.batchSubmitReverseAnswers.mockResolvedValue(asRev([
+      reverseResponse("lose one's temper", "to become angry", { attemptId: 72n }),
+    ]));
+    quizClient.overrideAnswer.mockResolvedValue(overrideReply());
+    quizClient.undoOverrideAnswer.mockResolvedValue(
+      { correct: true, nextReviewDate: "2026-12-05" } as unknown as Resolved<typeof quizClient.undoOverrideAnswer>,
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await answer(user, "lose one's temper");
+    await answer(user, "to start a conversation");
+    await screen.findByRole("heading", { name: "Feedback" });
+
+    await user.click(within(cardOf("lose one's temper")).getByRole("button", { name: "Mark as incorrect" }));
+    await waitFor(() => expect(useQuizStore.getState().reverseResults[0].correct).toBe(false));
+    expect(quizClient.overrideAnswer).toHaveBeenLastCalledWith(expect.objectContaining({
+      noteId: SHARED_ID, quizType: client.QuizType.REVERSE, attemptId: 72n, markCorrect: false,
+    }));
+    expect(useQuizStore.getState().results[0].correct).toBe(true);
+
+    await user.click(within(cardOf("break the ice")).getByRole("button", { name: "Mark as incorrect" }));
+    await waitFor(() => expect(useQuizStore.getState().results[0].correct).toBe(false));
+    expect(quizClient.overrideAnswer).toHaveBeenLastCalledWith(expect.objectContaining({
+      noteId: SHARED_ID, quizType: client.QuizType.STANDARD, attemptId: 71n, markCorrect: false,
+    }));
+
+    await user.click(within(cardOf("lose one's temper")).getByRole("button", { name: "Undo override" }));
+    await waitFor(() => expect(useQuizStore.getState().reverseResults[0].isOverridden).toBe(false));
+    expect(quizClient.undoOverrideAnswer).toHaveBeenLastCalledWith(expect.objectContaining({
+      noteId: SHARED_ID, quizType: client.QuizType.REVERSE, attemptId: 72n,
+    }));
+
+    await user.click(within(cardOf("break the ice")).getByRole("button", { name: "Undo override" }));
+    await waitFor(() => expect(useQuizStore.getState().results[0].isOverridden).toBe(false));
+    expect(quizClient.undoOverrideAnswer).toHaveBeenLastCalledWith(expect.objectContaining({
+      noteId: SHARED_ID, quizType: client.QuizType.STANDARD, attemptId: 71n,
+    }));
+    expect(quizClient.overrideAnswer).toHaveBeenCalledTimes(2);
+    expect(quizClient.undoOverrideAnswer).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a failed override's coded error on that card and leaves it unchanged", async () => {
+    seedCombined(
+      [standardCard(SHARED_ID, "break the ice")],
+      [reverseCard(SHARED_ID, "to become angry", "He ______ again.")],
+    );
+    quizClient.batchSubmitAnswers.mockResolvedValue(asStd([
+      standardResponse("to start a conversation", { attemptId: 71n }),
+    ]));
+    quizClient.batchSubmitReverseAnswers.mockResolvedValue(asRev([
+      reverseResponse("lose one's temper", "to become angry", { correct: false, attemptId: 72n }),
+    ]));
+    const failure = "Couldn't find this answer in your history, so it wasn't marked correct. (Error OVR-102)";
+    quizClient.overrideAnswer.mockRejectedValue(new ConnectError(failure, Code.NotFound));
+    const user = userEvent.setup();
+    renderPage();
+    await answer(user, "lose one's temper");
+    await answer(user, "to start a conversation");
+    await screen.findByRole("heading", { name: "Feedback" });
+
+    const reverseCardEl = cardOf("lose one's temper");
+    await user.click(within(reverseCardEl).getByRole("button", { name: "Mark as correct" }));
+    expect(await within(reverseCardEl).findByRole("alert")).toHaveTextContent(failure);
+    expect(quizClient.overrideAnswer).toHaveBeenCalledWith(expect.objectContaining({
+      quizType: client.QuizType.REVERSE, attemptId: 72n,
+    }));
+    // The card and the store stay as they were; the other card is untouched.
+    expect(within(reverseCardEl).getByRole("button", { name: "Mark as correct" })).toBeEnabled();
+    expect(useQuizStore.getState().reverseResults[0].correct).toBe(false);
+    expect(useQuizStore.getState().reverseResults[0].isOverridden).toBeFalsy();
+    expect(within(cardOf("break the ice")).queryByRole("alert")).toBeNull();
+  });
+
+  it("runs the synonym retry for a Reverse answer inside a combined session", async () => {
+    seedCombined(
+      [standardCard(1002n, "hit the road")],
+      [reverseCard(1001n, "to become angry", "He ______ again.")],
+    );
+    quizClient.batchSubmitAnswers.mockResolvedValue(asStd([standardResponse("to leave")]));
+    quizClient.batchSubmitReverseAnswers
+      .mockResolvedValueOnce(asRev([
+        reverseResponse("lose one's temper", "to become angry", { correct: false, classification: "synonym", learnedAt: "" }),
+      ]))
+      .mockResolvedValueOnce(asRev([
+        reverseResponse("lose one's temper", "to become angry", { reason: "exact word", attemptId: 12n }),
+      ]));
+    const user = userEvent.setup();
+    renderPage();
+    await answer(user, "get angry");
+    await answer(user, "to leave");
+
+    expect(await screen.findByText(/That's a valid synonym!/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "to become angry" })).toBeInTheDocument();
+    await answer(user, "lose one's temper");
+
+    await screen.findByRole("heading", { name: "Feedback" });
+    expect(quizClient.batchSubmitReverseAnswers).toHaveBeenLastCalledWith({
+      answers: [expect.objectContaining({ noteId: 1001n, answer: "lose one's temper", acceptSynonymAsCorrect: true })],
+    });
+    expect(quizClient.batchSubmitAnswers).toHaveBeenCalledTimes(1);
+    const reverse = useQuizStore.getState().reverseResults[0];
+    expect(reverse.correct).toBe(true);
+    expect(reverse.answer).toBe("get angry -> lose one's temper");
+    expect(reverse.attemptId).toBe(12n);
+    expect(useQuizStore.getState().results[0].entry).toBe("hit the road");
+  });
+
+  it("overrides a synonym accepted on retry by the retry's attempt, as a Reverse answer", async () => {
+    seedCombined(
+      [standardCard(1001n, "hit the road")],
+      [reverseCard(1001n, "to become angry", "He ______ again.")],
+    );
+    quizClient.batchSubmitAnswers.mockResolvedValue(asStd([standardResponse("to leave", { attemptId: 31n })]));
+    quizClient.batchSubmitReverseAnswers
+      // A synonym awaiting the retry saves nothing: no attempt yet.
+      .mockResolvedValueOnce(asRev([
+        reverseResponse("lose one's temper", "to become angry", { correct: false, classification: "synonym", learnedAt: "" }),
+      ]))
+      .mockResolvedValueOnce(asRev([
+        reverseResponse("lose one's temper", "to become angry", { classification: "synonym", reason: "a synonym", attemptId: 32n }),
+      ]));
+    quizClient.overrideAnswer.mockResolvedValue(overrideReply());
+    const user = userEvent.setup();
+    renderPage();
+    await answer(user, "get angry");
+    await answer(user, "to leave");
+    await screen.findByText(/That's a valid synonym!/);
+    await answer(user, "be cross");
+
+    await screen.findByRole("heading", { name: "Feedback" });
+    await user.click(within(cardOf("lose one's temper")).getByRole("button", { name: "Mark as incorrect" }));
+    await waitFor(() => expect(quizClient.overrideAnswer).toHaveBeenCalledTimes(1));
+    expect(quizClient.overrideAnswer).toHaveBeenCalledWith(expect.objectContaining({
+      noteId: 1001n, quizType: client.QuizType.REVERSE, attemptId: 32n, markCorrect: false,
+    }));
+  });
+
+  it("shows a synonym retry the server could not save as not saved", async () => {
+    seedCombined(
+      [standardCard(1002n, "hit the road")],
+      [reverseCard(1001n, "to become angry", "He ______ again.")],
+    );
+    quizClient.batchSubmitAnswers.mockResolvedValue(asStd([standardResponse("to leave", { attemptId: 31n })]));
+    quizClient.batchSubmitReverseAnswers
+      .mockResolvedValueOnce(asRev([
+        reverseResponse("lose one's temper", "to become angry", { correct: false, classification: "synonym", learnedAt: "" }),
+      ]))
+      .mockResolvedValueOnce(asRev([notSaved(notSavedMessage)]));
+    const user = userEvent.setup();
+    renderPage();
+    await answer(user, "get angry");
+    await answer(user, "to leave");
+    await screen.findByText(/That's a valid synonym!/);
+    await user.click(screen.getByRole("button", { name: "Don't Know" }));
+
+    const section = await sectionOf("Not saved");
+    expect(within(section).getByText("to become angry")).toBeInTheDocument();
+    expect(within(section).getByRole("alert")).toHaveTextContent(notSavedMessage);
+    expect(screen.getByText("Not saved: 1")).toBeInTheDocument();
+    expect(screen.getByText("Answered: 2")).toBeInTheDocument();
+  });
+
+  it("shows which direction failed to grade and retries only that one", async () => {
+    seedCombined(
+      [standardCard(1002n, "hit the road")],
+      [reverseCard(1001n, "to become angry", "He ______ again.")],
+    );
+    quizClient.batchSubmitAnswers
+      .mockRejectedValueOnce(new ConnectError("grader unavailable", Code.Unavailable))
+      .mockResolvedValueOnce(asStd([standardResponse("to leave")]));
+    quizClient.batchSubmitReverseAnswers.mockResolvedValue(asRev([
+      reverseResponse("lose one's temper", "to become angry"),
+    ]));
+    const user = userEvent.setup();
+    renderPage();
+    await answer(user, "lose one's temper");
+    await answer(user, "to leave");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Standard: grader unavailable");
+    // Nothing is shown as graded until the whole batch is.
+    expect(useQuizStore.getState().reverseResults).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Retry grading" }));
+    await screen.findByRole("heading", { name: "Feedback" });
+    expect(quizClient.batchSubmitAnswers).toHaveBeenCalledTimes(2);
+    // The Reverse answer was saved by the first call; it is not saved twice.
+    expect(quizClient.batchSubmitReverseAnswers).toHaveBeenCalledTimes(1);
+    expect(useQuizStore.getState().reverseResults).toHaveLength(1);
+    expect(useQuizStore.getState().results).toHaveLength(1);
+  });
+
+  it("keeps an answer the server could not save, in either direction, under Not saved with its reason", async () => {
+    seedCombined(
+      [standardCard(SHARED_ID, "break the ice"), standardCard(1002n, "hit the road")],
+      [reverseCard(SHARED_ID, "to become angry", "He ______ again."), reverseCard(1003n, "to leave", "We ______ at dawn.")],
+    );
+    const standardMessage = "This answer wasn't saved. (Error SAV-208)";
+    quizClient.batchSubmitAnswers.mockResolvedValue(asStd([
+      standardResponse("to start a conversation", { correct: false, attemptId: 71n }),
+      notSaved(standardMessage),
+    ]));
+    quizClient.batchSubmitReverseAnswers.mockResolvedValue(asRev([
+      reverseResponse("lose one's temper", "to become angry", { attemptId: 72n }),
+      notSaved(notSavedMessage),
+    ]));
+    const user = userEvent.setup();
+    const { unmount } = renderPage();
+    for (let i = 0; i < 4; i++) {
+      await user.click(screen.getByRole("button", { name: "Don't Know" }));
+    }
+
+    const section = await sectionOf("Not saved");
+    // Every answer is kept: 4 answered, 2 of them not saved, none dropped.
+    expect(screen.getByText("Answered: 4")).toBeInTheDocument();
+    expect(screen.getByText("Correct: 1")).toBeInTheDocument();
+    expect(screen.getByText("Incorrect: 1")).toBeInTheDocument();
+    expect(screen.getByText("Not saved: 2")).toBeInTheDocument();
+    expect(useQuizStore.getState().results).toHaveLength(2);
+    expect(useQuizStore.getState().reverseResults).toHaveLength(2);
+
+    // Each unsaved card says what it asked, which direction, and why it wasn't
+    // saved — and offers nothing to override or exclude.
+    expect(within(section).getByText("hit the road")).toBeInTheDocument();
+    expect(within(section).getByText("to leave")).toBeInTheDocument();
+    expect(within(section).getAllByTestId("result-quiz-type").map((el) => el.textContent).sort())
+      .toEqual(["Reverse", "Standard"]);
+    expect(within(section).getAllByRole("alert").map((el) => el.textContent).sort())
+      .toEqual([standardMessage, notSavedMessage].sort());
+    expect(within(section).queryByRole("button", { name: /Mark as|Exclude/ })).toBeNull();
+
+    // The saved answers keep their actions.
+    const incorrect = await sectionOf("Incorrect");
+    expect(within(incorrect).getByText("break the ice")).toBeInTheDocument();
+    expect(within(incorrect).getByRole("button", { name: "Mark as correct" })).toBeInTheDocument();
+
+    // The session summary counts them the same way.
+    unmount();
+    render(<ChakraProvider value={defaultSystem}><SessionCompletePage /></ChakraProvider>);
+    await waitFor(() => expect(screen.getByText("Answered: 4 words")).toBeInTheDocument());
+    expect(screen.getByText("Not saved: 2")).toBeInTheDocument();
+    expect(screen.getByText("Incorrect: 1")).toBeInTheDocument();
+  });
+
+  it("offers the pronounce button on a Standard prompt but never on a Reverse prompt", async () => {
+    vi.stubGlobal("speechSynthesis", {
+      speak: vi.fn(),
+      cancel: vi.fn(),
+      getVoices: () => [],
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    try {
+      seedCombined(
+        [standardCard(1002n, "hit the road")],
+        [reverseCard(1001n, "to become angry", "He ______ again.")],
+      );
+      const user = userEvent.setup();
+      renderPage();
+      // Reverse prompt: the word is the hidden answer.
+      expect(screen.queryByLabelText(/Play pronunciation/)).not.toBeInTheDocument();
+      await answer(user, "lose one's temper");
+      expect(await screen.findByLabelText("Play pronunciation of hit the road")).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("VocabularyQuizPage single direction", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("a Standard-only session asks only Standard cards and labels nothing", async () => {
+    const store = useQuizStore.getState();
+    store.reset();
+    store.setQuizType("standard");
+    store.setFlashcards([standardCard(1002n, "hit the road")]);
+    store.setReverseFlashcards([reverseCard(1001n, "to become angry", "He ______ again.")]);
+    quizClient.batchSubmitAnswers.mockResolvedValue(asStd([standardResponse("to leave")]));
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(screen.queryByTestId("quiz-direction")).not.toBeInTheDocument();
+    expect(screen.getByText("1 / 1")).toBeInTheDocument();
+    await answer(user, "to leave");
+    await screen.findByRole("heading", { name: "Feedback" });
+    expect(quizClient.batchSubmitReverseAnswers).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("result-quiz-type")).not.toBeInTheDocument();
+  });
+
+  it("a Standard-only session shows an unsaved answer under Not saved and marks the saved one by its attempt", async () => {
+    const store = useQuizStore.getState();
+    store.reset();
+    store.setQuizType("standard");
+    store.setFlashcards([standardCard(1n, "lose one's temper"), standardCard(2n, "hit the road")]);
+    const message = "This answer wasn't saved. (Error SAV-208)";
+    quizClient.batchSubmitAnswers.mockResolvedValue(asStd([
+      standardResponse("to become angry", { correct: false, attemptId: 41n }),
+      notSaved(message),
+    ]));
+    quizClient.overrideAnswer.mockResolvedValue(overrideReply({ originalQuality: 1, originalStatus: "misunderstood" }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("button", { name: "Don't Know" }));
+    await user.click(screen.getByRole("button", { name: "Don't Know" }));
+
+    const section = await sectionOf("Not saved");
+    expect(within(section).getByText("hit the road")).toBeInTheDocument();
+    expect(within(section).getByRole("alert").textContent).toBe(message);
+    expect(screen.getByText("Answered: 2")).toBeInTheDocument();
+    expect(screen.getByText("Incorrect: 1")).toBeInTheDocument();
+
+    const incorrect = await sectionOf("Incorrect");
+    await user.click(within(incorrect).getByRole("button", { name: "Mark as correct" }));
+    await waitFor(() => expect(quizClient.overrideAnswer).toHaveBeenCalledTimes(1));
+    expect(quizClient.overrideAnswer).toHaveBeenCalledWith(expect.objectContaining({
+      noteId: 1n, quizType: client.QuizType.STANDARD, attemptId: 41n, markCorrect: true,
+    }));
+  });
+
+  it("a Reverse-only session shows an unsaved answer with the meaning it asked about", async () => {
+    const store = useQuizStore.getState();
+    store.reset();
+    store.setQuizType("reverse");
+    store.setReverseFlashcards([
+      reverseCard(1n, "to become angry", "He ______ again."),
+      reverseCard(2n, "to start a conversation", "She tried to ______."),
+    ]);
+    quizClient.batchSubmitReverseAnswers.mockResolvedValue(asRev([
+      reverseResponse("lose one's temper", "to become angry", { correct: false, attemptId: 11n }),
+      notSaved(notSavedMessage),
+    ]));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("button", { name: "Don't Know" }));
+    await user.click(screen.getByRole("button", { name: "Don't Know" }));
+
+    const section = await sectionOf("Not saved");
+    expect(within(section).getByText("to start a conversation")).toBeInTheDocument();
+    expect(within(section).getByRole("alert")).toHaveTextContent(notSavedMessage);
+    expect(within(section).queryByRole("button", { name: /Mark as|Exclude/ })).toBeNull();
+    expect(screen.getByText("Answered: 2")).toBeInTheDocument();
+    expect(screen.getByText("Incorrect: 1")).toBeInTheDocument();
+    expect(quizClient.batchSubmitAnswers).not.toHaveBeenCalled();
+  });
+});

@@ -34,12 +34,16 @@ export default function SessionCompletePage() {
   const quizType = useQuizStore((s) => s.quizType);
   const reset = useQuizStore((s) => s.reset);
 
-  const allResults = useMemo((): ResultItem[] => {
-    if (results.length > 0) return results.map(standardResultToItem);
-    if (reverseResults.length > 0) return reverseResults.map(reverseResultToItem);
-    if (freeformResults.length > 0) return freeformResults.map(freeformResultToItem);
-    return [];
-  }, [results, reverseResults, freeformResults]);
+  // A combined session holds both Standard and Reverse results; list them in
+  // the order they were asked (every Reverse card comes first).
+  const allResults = useMemo(
+    (): ResultItem[] => [
+      ...reverseResults.map(reverseResultToItem),
+      ...results.map(standardResultToItem),
+      ...freeformResults.map(freeformResultToItem),
+    ],
+    [results, reverseResults, freeformResults],
+  );
 
   // When the page loads with no results (e.g. navigated here directly), bounce
   // home. But NOT when the user clicks "Done": that handler calls
@@ -54,7 +58,7 @@ export default function SessionCompletePage() {
     }
   }, [allResults, router]);
 
-  const { handleOverride, handleUndo, handleSkip, handleResume } = useQuizResultActions(quizType);
+  const { handleOverride, handleUndo, handleSkip, handleResume } = useQuizResultActions();
 
   if (allResults.length === 0) {
     return null;
@@ -89,6 +93,7 @@ export default function SessionCompletePage() {
 
       <QuizResultsGroupedList
         items={allResults}
+        showQuizType={quizType === "combined"}
         onOverride={handleOverride}
         onUndo={handleUndo}
         onSkip={handleSkip}

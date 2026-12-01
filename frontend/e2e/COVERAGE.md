@@ -33,8 +33,12 @@ actual navigation).
 | `/quiz`                             | quiz-reverse      | Reverse quiz with the "List words missing context" filter |
 | `/quiz`                             | quiz-freeform     | Submit one freeform answer and finish                   |
 | `/quiz`                             | quiz-etymology    | Start the Etymology Origin quiz and see an origin prompt |
-| `/quiz/standard`                    | quiz-standard     | (all 5 standard scenarios)                              |
-| `/quiz/reverse`                     | quiz-reverse      | (both reverse scenarios)                                |
+| `/quiz/vocabulary`                  | quiz-standard     | (all standard scenarios)                                |
+| `/quiz/vocabulary`                  | quiz-reverse      | (all reverse scenarios)                                 |
+| `/quiz/vocabulary`                  | quiz-combined     | A word due both ways is asked once, in Standard         |
+| `/quiz/vocabulary`                  | quiz-combined     | One session asks both directions and labels each result |
+| `/quiz/standard`                    | quiz-combined     | The old Standard and Reverse quiz URLs redirect         |
+| `/quiz/reverse`                     | quiz-combined     | The old Standard and Reverse quiz URLs redirect         |
 | `/quiz/freeform`                    | quiz-freeform     | Submit one freeform answer and finish                   |
 | `/quiz/etymology-origin`            | quiz-etymology    | Start the Etymology Origin quiz and see an origin prompt |
 | `/quiz/complete`                    | quiz-standard     | (all 5 standard scenarios reach it)                     |
@@ -113,13 +117,14 @@ of Google, with the API on a different host than the frontend (as in production)
 
 - [x] See the default Vocabulary tab with quiz modes listed
 - [x] Switch to the Etymology tab
-- [x] Choose a quiz mode (Standard / Reverse / Freeform — exercised by both Vocabulary and Etymology tabs)
-- [x] Toggle "Include unstudied words" switch (used by Standard/Reverse — vocab and etymology)
+- [x] Choose a quiz mode (Notebook words / Freeform)
+- [x] Tick the Notebook words directions: Standard, Reverse, or both (quiz-combined.feature)
+- [x] Toggle "Include unstudied words" switch (used by Standard/Reverse)
 - [x] Toggle "List words missing context" switch (Reverse-only, see quiz-reverse.feature)
 - [x] Select a notebook via the Checkbox.Root label
-- [x] Click "Start" → navigate to the per-mode quiz page
+- [x] Click "Start" → navigate to `/quiz/vocabulary` or `/quiz/freeform`
 
-### `/quiz/standard`
+### `/quiz/vocabulary` — Standard cards
 
 - [x] See the current card's expression as a heading
 - [x] Type into the single answer input
@@ -129,12 +134,19 @@ of Google, with the API on a different host than the frontend (as in production)
 - [x] Override (Mark Correct/Incorrect) on the BatchFeedback view
 - [x] Reach `/quiz/complete` and see "Total: 2 words"
 
-### `/quiz/reverse`
+### `/quiz/vocabulary` — Reverse cards
 
 - [x] See the meaning prompt + "Type the word" input
 - [x] Type a word and click Submit, twice (across two cards)
 - [x] Honor the "List words missing context" filter (one matching card runs end-to-end)
 - [x] Reach `/quiz/complete` and see "Total: N words"
+
+### `/quiz/vocabulary` — Standard + Reverse
+
+- [x] Reverse questions first, then Standard; each labeled with its direction
+- [x] A word due both ways is asked once, in Standard
+- [x] Results labeled per direction; Mark as incorrect on a Reverse result
+- [x] `/quiz/standard` and `/quiz/reverse` redirect to `/quiz/vocabulary`
 
 ### `/quiz/freeform`
 

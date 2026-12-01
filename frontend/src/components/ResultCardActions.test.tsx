@@ -42,7 +42,7 @@ const notFound = new ConnectError(notFoundMessage, Code.NotFound);
 // result, the real useQuizResultActions handlers.
 function StandardCard() {
   const results = useQuizStore((s) => s.results);
-  const actions = useQuizResultActions("standard");
+  const actions = useQuizResultActions();
   return (
     <QuizResultCard
       item={standardResultToItem(results[0], 0)}

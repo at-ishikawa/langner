@@ -6,6 +6,7 @@ import type { ResultAction } from "./ResultCardActions";
 
 interface QuizResultsGroupedListProps {
   items: ResultItem[];
+  showQuizType?: boolean;
   onOverride: ResultAction;
   onUndo: ResultAction;
   onSkip: ResultAction;
@@ -14,6 +15,7 @@ interface QuizResultsGroupedListProps {
 
 export function QuizResultsGroupedList({
   items,
+  showQuizType,
   onOverride,
   onUndo,
   onSkip,
@@ -37,6 +39,7 @@ export function QuizResultsGroupedList({
               <QuizResultCard
                 key={r.key}
                 item={r}
+                showQuizType={showQuizType}
                 onOverride={onOverride}
                 onUndo={onUndo}
                 onSkip={onSkip}
@@ -57,6 +60,7 @@ export function QuizResultsGroupedList({
               <QuizResultCard
                 key={r.key}
                 item={r}
+                showQuizType={showQuizType}
                 onOverride={onOverride}
                 onUndo={onUndo}
                 onSkip={onSkip}
@@ -77,6 +81,7 @@ export function QuizResultsGroupedList({
               <QuizResultCard
                 key={r.key}
                 item={r}
+                showQuizType={showQuizType}
                 onOverride={onOverride}
                 onUndo={onUndo}
                 onSkip={onSkip}
@@ -97,6 +102,7 @@ export function QuizResultsGroupedList({
               <QuizResultCard
                 key={r.key}
                 item={r}
+                showQuizType={showQuizType}
                 onOverride={onOverride}
                 onUndo={onUndo}
                 onSkip={onSkip}

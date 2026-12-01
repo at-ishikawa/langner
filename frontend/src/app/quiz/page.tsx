@@ -16,7 +16,10 @@ import {
 } from "@chakra-ui/react";
 import {
   quizClient,
+  messageForRpcError,
   type NotebookSummary,
+  type Flashcard as ProtoFlashcard,
+  type ReverseFlashcard as ProtoReverseFlashcard,
 } from "@/lib/client";
 import { useQuizStore } from "@/store/quizStore";
 import RelearnStart from "@/components/RelearnStart";
@@ -25,7 +28,12 @@ import RootFamilyStart from "@/components/RootFamilyStart";
 import { useSession } from "@/components/SessionProvider";
 
 type Tab = "vocabulary" | "relearn" | "grammar" | "roots";
-type VocabMode = "standard" | "reverse" | "freeform";
+// "words" is the notebook word quiz, asked in the Standard direction, the
+// Reverse direction, or both in one session.
+type VocabMode = "words" | "freeform";
+type Direction = "standard" | "reverse";
+// SessionKind is what a "words" session asks: one direction, or both.
+type SessionKind = Direction | "combined";
 
 const tabLabels: Record<Tab, string> = {
   vocabulary: "Vocabulary",
@@ -35,16 +43,41 @@ const tabLabels: Record<Tab, string> = {
 };
 
 const vocabularyModes: { key: VocabMode; title: string; description: string }[] = [
-  { key: "standard", title: "Standard", description: "See a word, type its meaning" },
-  { key: "reverse", title: "Reverse", description: "See a meaning, type the word" },
+  { key: "words", title: "Notebook words", description: "Recall words from your notebooks" },
   { key: "freeform", title: "Freeform", description: "Type any word and its meaning" },
 ];
+
+const directionOptions: { key: Direction; title: string; description: string }[] = [
+  { key: "standard", title: "Standard", description: "See a word, type its meaning" },
+  { key: "reverse", title: "Reverse", description: "See a meaning, type the word" },
+];
+
+function toFlashcard(f: ProtoFlashcard) {
+  return {
+    noteId: f.noteId, entry: f.entry, originalEntry: f.originalEntry, examples: f.examples,
+    conceptHead: f.conceptHead, conceptMembers: f.conceptMembers, conceptMeaning: f.conceptMeaning,
+    notebookName: f.notebookName,
+  };
+}
+
+function toReverseFlashcard(f: ProtoReverseFlashcard) {
+  return {
+    noteId: f.noteId, meaning: f.meaning, contexts: f.contexts,
+    notebookName: f.notebookName, storyTitle: f.storyTitle, sceneTitle: f.sceneTitle,
+    conceptHead: f.conceptHead, conceptMembers: f.conceptMembers, conceptMeaning: f.conceptMeaning,
+  };
+}
 
 export default function QuizHubPage() {
   const router = useRouter();
   const { user } = useSession();
   const [tab, setTab] = useState<Tab>("vocabulary");
   const [selectedVocabMode, setSelectedVocabMode] = useState<VocabMode | null>(null);
+  // directions picks what a "words" session asks; at least one is needed.
+  const [directions, setDirections] = useState<Record<Direction, boolean>>({
+    standard: true,
+    reverse: false,
+  });
 
   const [notebooks, setNotebooks] = useState<NotebookSummary[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -80,6 +113,7 @@ export default function QuizHubPage() {
   const setFreeformExpressions = useQuizStore((s) => s.setFreeformExpressions);
   const setFreeformNextReviewDates = useQuizStore((s) => s.setFreeformNextReviewDates);
   const setQuizType = useQuizStore((s) => s.setQuizType);
+  const resetQuiz = useQuizStore((s) => s.reset);
   const feedbackInterval = useQuizStore((s) => s.feedbackInterval);
   const setFeedbackInterval = useQuizStore((s) => s.setFeedbackInterval);
   const [feedbackIntervalText, setFeedbackIntervalText] = useState(
@@ -129,7 +163,8 @@ export default function QuizHubPage() {
     const nb = new URLSearchParams(window.location.search).get("notebook");
     if (nb && notebooks.some((n) => n.notebookId === nb)) {
       setTab("vocabulary");
-      setSelectedVocabMode("standard");
+      setSelectedVocabMode("words");
+      setDirections({ standard: true, reverse: false });
       setSelectedIds(new Set([nb]));
       setExpandedIds(new Set([nb]));
     }
@@ -138,6 +173,14 @@ export default function QuizHubPage() {
   const selectedMode = selectedVocabMode;
 
   const isFreeformMode = tab === "vocabulary" && selectedVocabMode === "freeform";
+  const sessionKind: SessionKind | null =
+    directions.standard && directions.reverse
+      ? "combined"
+      : directions.standard
+        ? "standard"
+        : directions.reverse
+          ? "reverse"
+          : null;
 
   // Notebook lists. The Vocabulary tab lists a notebook iff it STRUCTURALLY
   // has vocabulary entries (vocabularyCount > 0) and isn't owned by another
@@ -157,10 +200,11 @@ export default function QuizHubPage() {
     });
     if (includeUnstudied || isFreeformMode) return base;
     return base.filter((n) => {
-      if (selectedVocabMode === "reverse") return n.reverseReviewCount > 0;
+      if (sessionKind === "combined") return n.combinedReviewCount > 0;
+      if (sessionKind === "reverse") return n.reverseReviewCount > 0;
       return n.reviewCount > 0;
     });
-  }, [notebooks, includeUnstudied, isFreeformMode, selectedVocabMode]);
+  }, [notebooks, includeUnstudied, isFreeformMode, sessionKind]);
 
   // Drop selections that are hidden by the current filter so the user doesn't
   // accidentally start a quiz referencing notebooks they can no longer see.
@@ -274,15 +318,19 @@ export default function QuizHubPage() {
     });
   };
 
-  // pickModeCount maps a section/notebook count source to the active mode.
-  // Etymology has separate standard and reverse counts because the same
-  // origin can be due in one mode and not the other (each mode tracks its
-  // own SR interval and skip flag).
+  // pickModeCount maps a section/notebook count source to the selected
+  // directions. Standard and Reverse are counted separately because a word can
+  // be due in one direction and not the other (each tracks its own SR interval
+  // and skip flag). With both selected it is the combined count: a word due
+  // both ways is asked once, so it counts once — the count is what the session
+  // asks.
   const pickModeCount = (counts: {
     reviewCount: number;
     reverseReviewCount: number;
+    combinedReviewCount: number;
   }): number => {
-    if (selectedVocabMode === "reverse") return counts.reverseReviewCount;
+    if (sessionKind === "combined") return counts.combinedReviewCount;
+    if (sessionKind === "reverse") return counts.reverseReviewCount;
     return counts.reviewCount;
   };
 
@@ -309,6 +357,10 @@ export default function QuizHubPage() {
     setExpandedIds(new Set());
   };
 
+  const toggleDirection = (direction: Direction) => {
+    setDirections((prev) => ({ ...prev, [direction]: !prev[direction] }));
+  };
+
   const handleModeSelect = (mode: string) => {
     const m = mode as VocabMode;
     setSelectedVocabMode(selectedVocabMode === m ? null : m);
@@ -328,65 +380,85 @@ export default function QuizHubPage() {
   };
 
   const showNotebookSelection =
-    selectedMode !== null &&
-    !(tab === "vocabulary" && selectedVocabMode === "freeform");
+    selectedMode !== null && !isFreeformMode && sessionKind !== null;
 
   const showFeedbackInterval = selectedMode !== null && !isFreeformMode;
 
+  // startWords loads a "words" session. Both directions load together for a
+  // combined session (the Reverse half without the words the Standard half
+  // asks); if either fails the session does not start and the failure is shown,
+  // rather than silently running only the other direction.
+  const startWords = async (kind: SessionKind, feedbackEvery: number) => {
+    const notebookSections = buildNotebookSections();
+    const [standardRes, reverseRes] = await Promise.allSettled([
+      kind === "reverse"
+        ? Promise.resolve({ flashcards: [] as ProtoFlashcard[] })
+        : quizClient.startQuiz({ notebookSections, includeUnstudied }),
+      kind === "standard"
+        ? Promise.resolve({ flashcards: [] as ProtoReverseFlashcard[] })
+        : quizClient.startReverseQuiz({
+            notebookSections,
+            includeUnstudied,
+            listMissingContext: kind === "reverse" && listMissingContext,
+            excludeStandardDue: kind === "combined",
+          }),
+    ]);
+    const failures: string[] = [];
+    for (const [label, res] of [["Standard", standardRes], ["Reverse", reverseRes]] as const) {
+      if (res.status === "rejected") {
+        const message = messageForRpcError(res.reason, "Couldn't load the words. Try again.");
+        failures.push(kind === "combined" ? `Couldn't start the ${label} part: ${message}` : message);
+      }
+    }
+    if (standardRes.status === "rejected" || reverseRes.status === "rejected") {
+      setError(failures.join(" "));
+      return;
+    }
+    const standardCards = standardRes.value.flashcards ?? [];
+    const reverseCards = reverseRes.value.flashcards ?? [];
+    if (standardCards.length + reverseCards.length === 0) {
+      setError("No words are due in this selection.");
+      return;
+    }
+    resetQuiz();
+    setFeedbackInterval(feedbackEvery);
+    setQuizType(kind);
+    setFlashcards(standardCards.map(toFlashcard));
+    setReverseFlashcards(reverseCards.map(toReverseFlashcard));
+    router.push("/quiz/vocabulary");
+  };
+
+  const startFreeform = async () => {
+    try {
+      const res = await quizClient.startFreeformQuiz({});
+      resetQuiz();
+      setQuizType("freeform");
+      setWordCount(res.wordCount);
+      setFreeformExpressions(res.expressions ?? []);
+      setFreeformNextReviewDates(res.expressionNextReviewDate ?? {});
+      router.push("/quiz/freeform");
+    } catch (err) {
+      setError(messageForRpcError(err, "Couldn't start the quiz. Try again."));
+    }
+  };
+
   const handleStart = async () => {
+    setError(null);
+    if (isFreeformMode) {
+      setStarting(true);
+      await startFreeform();
+      setStarting(false);
+      return;
+    }
+    if (sessionKind === null) return;
     const parsed = parseInt(feedbackIntervalText, 10);
-    if (!isFreeformMode && (!Number.isFinite(parsed) || parsed < 1)) {
+    if (!Number.isFinite(parsed) || parsed < 1) {
       setError("Feedback interval must be a positive number");
       return;
     }
-    if (!isFreeformMode) {
-      setFeedbackInterval(parsed);
-    }
     setStarting(true);
-    try {
-      const notebookSections = buildNotebookSections();
-      if (tab === "vocabulary") {
-        if (selectedVocabMode === "standard") {
-          setQuizType("standard");
-          const res = await quizClient.startQuiz({
-            notebookSections,
-            includeUnstudied,
-          });
-          setFlashcards(
-            (res.flashcards ?? []).map((f) => ({
-              noteId: f.noteId, entry: f.entry, originalEntry: f.originalEntry, examples: f.examples,
-              conceptHead: f.conceptHead, conceptMembers: f.conceptMembers, conceptMeaning: f.conceptMeaning,
-              notebookName: f.notebookName,
-            })),
-          );
-          router.push("/quiz/standard");
-        } else if (selectedVocabMode === "reverse") {
-          setQuizType("reverse");
-          const res = await quizClient.startReverseQuiz({
-            notebookSections,
-            listMissingContext,
-            includeUnstudied,
-          });
-          setReverseFlashcards(
-            (res.flashcards ?? []).map((f) => ({
-              noteId: f.noteId, meaning: f.meaning, contexts: f.contexts,
-              notebookName: f.notebookName, storyTitle: f.storyTitle, sceneTitle: f.sceneTitle,
-              conceptHead: f.conceptHead, conceptMembers: f.conceptMembers, conceptMeaning: f.conceptMeaning,
-            })),
-          );
-          router.push("/quiz/reverse");
-        } else if (selectedVocabMode === "freeform") {
-          setQuizType("freeform");
-          const res = await quizClient.startFreeformQuiz({});
-          setWordCount(res.wordCount);
-          setFreeformExpressions(res.expressions ?? []);
-          setFreeformNextReviewDates(res.expressionNextReviewDate ?? {});
-          router.push("/quiz/freeform");
-        }
-      }
-    } finally {
-      setStarting(false);
-    }
+    await startWords(sessionKind, parsed);
+    setStarting(false);
   };
 
   const modes = vocabularyModes;
@@ -501,6 +573,45 @@ export default function QuizHubPage() {
                   <Text fontSize="sm" color="fg.muted" flexShrink={0}>&rsaquo;</Text>
                 )}
               </Box>
+              {/* Directions: Standard, Reverse, or both in one session. The
+                  click is kept inside so ticking a box doesn't deselect the card. */}
+              {isSelected && mode.key === "words" && (
+                <VStack
+                  align="stretch"
+                  gap={2}
+                  mt={3}
+                  pt={3}
+                  borderTopWidth="1px"
+                  borderColor="border"
+                  cursor="default"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {directionOptions.map((d) => (
+                    <Checkbox.Root
+                      key={d.key}
+                      checked={directions[d.key]}
+                      onCheckedChange={() => toggleDirection(d.key)}
+                      alignItems="flex-start"
+                    >
+                      <Checkbox.HiddenInput />
+                      <Checkbox.Control mt={0.5} />
+                      <Checkbox.Label>
+                        <Text as="span" display="block" fontWeight="medium">{d.title}</Text>
+                        <Text as="span" display="block" fontSize="xs" color="fg.muted" fontWeight="normal">
+                          {d.description}
+                        </Text>
+                      </Checkbox.Label>
+                    </Checkbox.Root>
+                  ))}
+                  <Text fontSize="xs" color={sessionKind === null ? "red.fg" : "fg.muted"}>
+                    {sessionKind === null
+                      ? "Choose Standard, Reverse, or both."
+                      : sessionKind === "combined"
+                        ? "One session asks both. A word due both ways is asked once, in Standard."
+                        : "Tick both to ask Standard and Reverse in one session."}
+                  </Text>
+                </VStack>
+              )}
             </Box>
           );
         })}
@@ -519,7 +630,7 @@ export default function QuizHubPage() {
               </Switch.Root>
             )}
 
-            {tab === "vocabulary" && selectedVocabMode === "reverse" && (
+            {sessionKind === "reverse" && showNotebookSelection && (
               <Switch.Root
                 checked={listMissingContext}
                 onCheckedChange={(e) => setListMissingContext(e.checked)}
@@ -727,7 +838,9 @@ export default function QuizHubPage() {
             w="full"
             colorPalette="brand"
             disabled={
-              (showNotebookSelection && selectedIds.size === 0) || starting
+              (!isFreeformMode && sessionKind === null) ||
+              (showNotebookSelection && selectedIds.size === 0) ||
+              starting
             }
             onClick={handleStart}
           >
@@ -736,7 +849,7 @@ export default function QuizHubPage() {
         )}
 
         {error && (
-          <Text color="red.fg" mt={2}>{error}</Text>
+          <Text role="alert" color="red.fg" mt={2}>{error}</Text>
         )}
       </Box>
       )}

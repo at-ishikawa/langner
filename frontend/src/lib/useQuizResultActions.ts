@@ -1,9 +1,9 @@
 import { useCallback } from "react";
-import { useQuizStore, type QuizType } from "@/store/quizStore";
+import { useQuizStore, type ResultQuizType } from "@/store/quizStore";
 import { quizClient, QuizType as ProtoQuizType } from "@/lib/client";
 import type { ResultItem } from "@/components/QuizResultCard";
 
-function toProtoQuizType(qt: QuizType): ProtoQuizType {
+function toProtoQuizType(qt: ResultQuizType): ProtoQuizType {
   if (qt === "reverse") return ProtoQuizType.REVERSE;
   if (qt === "freeform") return ProtoQuizType.FREEFORM;
   return ProtoQuizType.STANDARD;
@@ -12,6 +12,17 @@ function toProtoQuizType(qt: QuizType): ProtoQuizType {
 // The handlers reject when the server can't do what was asked; the result card
 // (ResultCardActions) shows that error on the card. The store — and so the
 // card — changes only after the server confirms.
+
+// itemQuizType is the quiz type the item's answer was logged under. Every
+// vocabulary result item carries one (see quizResultItems); a missing type is a
+// wiring bug, so fail instead of guessing a type and changing the wrong log.
+function itemQuizType(item: ResultItem): ResultQuizType {
+  if (!item.quizType) {
+    throw new Error(`result item ${item.key} has no quiz type`);
+  }
+  return item.quizType;
+}
+
 export interface QuizResultActions {
   handleOverride: (item: ResultItem) => Promise<void>;
   handleUndo: (item: ResultItem) => Promise<void>;
@@ -19,7 +30,10 @@ export interface QuizResultActions {
   handleResume: (item: ResultItem) => Promise<void>;
 }
 
-export function useQuizResultActions(quizType: QuizType): QuizResultActions {
+// useQuizResultActions returns the per-item result actions. Each action uses
+// the item's OWN quiz type, so a combined Standard + Reverse session overrides,
+// undoes, excludes and resumes every answer under the type it was logged with.
+export function useQuizResultActions(): QuizResultActions {
   const results = useQuizStore((s) => s.results);
   const reverseResults = useQuizStore((s) => s.reverseResults);
   const freeformResults = useQuizStore((s) => s.freeformResults);
@@ -28,14 +42,13 @@ export function useQuizResultActions(quizType: QuizType): QuizResultActions {
   const skipResult = useQuizStore((s) => s.skipResult);
   const resumeResult = useQuizStore((s) => s.resumeResult);
 
-  const protoQt = toProtoQuizType(quizType);
-
   const handleOverride = useCallback(async (item: ResultItem) => {
     if (!item.noteId || !item.attemptId || !item.learnedAt) return;
+    const quizType = itemQuizType(item);
     const res = await quizClient.overrideAnswer({
       noteId: item.noteId,
       senseId: item.senseId,
-      quizType: protoQt,
+      quizType: toProtoQuizType(quizType),
       learnedAt: item.learnedAt,
       attemptId: item.attemptId,
       markCorrect: !item.correct,
@@ -45,10 +58,11 @@ export function useQuizResultActions(quizType: QuizType): QuizResultActions {
       status: res.originalStatus,
       intervalDays: res.originalIntervalDays,
     });
-  }, [protoQt, quizType, overrideResult]);
+  }, [overrideResult]);
 
   const handleUndo = useCallback(async (item: ResultItem) => {
     if (!item.noteId || !item.attemptId || !item.learnedAt) return;
+    const quizType = itemQuizType(item);
     const storeResults =
       quizType === "standard" ? results
       : quizType === "reverse" ? reverseResults
@@ -58,7 +72,7 @@ export function useQuizResultActions(quizType: QuizType): QuizResultActions {
     const res = await quizClient.undoOverrideAnswer({
       noteId: item.noteId,
       senseId: item.senseId,
-      quizType: protoQt,
+      quizType: toProtoQuizType(quizType),
       learnedAt: item.learnedAt,
       attemptId: item.attemptId,
       originalQuality: original.originalValues.quality,
@@ -66,19 +80,21 @@ export function useQuizResultActions(quizType: QuizType): QuizResultActions {
       originalIntervalDays: original.originalValues.intervalDays,
     });
     undoOverrideResult(item.index, quizType, res.correct, res.nextReviewDate || "");
-  }, [protoQt, quizType, results, reverseResults, freeformResults, undoOverrideResult]);
+  }, [results, reverseResults, freeformResults, undoOverrideResult]);
 
   const handleSkip = useCallback(async (item: ResultItem) => {
     if (!item.noteId) return;
-    await quizClient.skipWord({ noteId: item.noteId, quizTypes: [protoQt] });
+    const quizType = itemQuizType(item);
+    await quizClient.skipWord({ noteId: item.noteId, quizTypes: [toProtoQuizType(quizType)] });
     skipResult(item.index, quizType);
-  }, [protoQt, quizType, skipResult]);
+  }, [skipResult]);
 
   const handleResume = useCallback(async (item: ResultItem) => {
     if (!item.noteId) return;
-    await quizClient.resumeWord({ noteId: item.noteId, quizTypes: [protoQt] });
+    const quizType = itemQuizType(item);
+    await quizClient.resumeWord({ noteId: item.noteId, quizTypes: [toProtoQuizType(quizType)] });
     resumeResult(item.index, quizType);
-  }, [protoQt, quizType, resumeResult]);
+  }, [resumeResult]);
 
   return { handleOverride, handleUndo, handleSkip, handleResume };
 }

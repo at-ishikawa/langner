@@ -30,7 +30,7 @@ export default function FreeformQuizPage() {
   const reset = useQuizStore((s) => s.reset);
 
   const { handleOverride, handleUndo, handleSkip, handleResume } =
-    useQuizResultActions("freeform");
+    useQuizResultActions();
 
   const [word, setWord] = useState("");
   const [meaning, setMeaning] = useState("");

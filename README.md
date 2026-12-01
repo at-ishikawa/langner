@@ -126,8 +126,11 @@ Browse your vocabulary and etymology notebooks to review what you've been studyi
 Test yourself with several quiz modes, all powered by spaced repetition:
 
 **Vocabulary Quizzes**
-- **Standard** - See a word, type its meaning
-- **Reverse** - See a meaning and context, type the word. Any form of the word counts, including the exact form the example sentence uses ("stepped on my toes" for "step on someone's toes"). A misspelled single word counts as wrong, while small typos in idioms and phrases are forgiven
+- **Notebook words** - Quiz the words in your notebooks. Tick one direction or both:
+  - **Standard** - See a word, type its meaning
+  - **Reverse** - See a meaning and context, type the word. Any form of the word counts, including the exact form the example sentence uses ("stepped on my toes" for "step on someone's toes"). A misspelled single word counts as wrong, while small typos in idioms and phrases are forgiven
+
+  With both ticked, one session asks the Reverse questions first, then the Standard ones, and the results show which direction each answer was. A word due in both directions is asked once, in Standard, so one direction never gives away the other's answer; it stays due in Reverse for a later session. The word counts on the start screen are the number of words the session will ask.
 - **Freeform** - Recall any word and its meaning from memory
 
 Words with etymology origins are quizzed as part of these vocabulary quizzes, and each word's origin (its roots, prefixes, and suffixes with their meanings) is shown in the feedback.

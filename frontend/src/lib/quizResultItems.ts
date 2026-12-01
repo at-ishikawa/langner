@@ -18,7 +18,8 @@ function buildOriginBreakdown(detail?: WordDetail): OriginPartDisplay[] | undefi
 export function standardResultToItem(r: QuizResult, index: number): ResultItem {
   return {
     index,
-    key: r.noteId.toString(),
+    key: `standard-${r.noteId.toString()}`,
+    quizType: "standard",
     entry: r.entry,
     meaning: r.meaning,
     correct: r.correct,
@@ -44,7 +45,8 @@ export function standardResultToItem(r: QuizResult, index: number): ResultItem {
 export function reverseResultToItem(r: ReverseQuizResult, index: number): ResultItem {
   return {
     index,
-    key: r.noteId.toString(),
+    key: `reverse-${r.noteId.toString()}`,
+    quizType: "reverse",
     entry: r.expression,
     meaning: r.meaning,
     correct: r.correct,
@@ -71,6 +73,7 @@ export function freeformResultToItem(r: FreeformResult, index: number): ResultIt
   return {
     index,
     key: r.noteId ? `freeform-${r.noteId.toString()}-${index}` : `freeform-${index}`,
+    quizType: "freeform",
     entry: r.word,
     meaning: r.meaning,
     correct: r.correct,
