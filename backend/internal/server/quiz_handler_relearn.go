@@ -2,15 +2,16 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
-	"log/slog"
 	"time"
 
 	"connectrpc.com/connect"
 
 	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/notebook"
 	"github.com/at-ishikawa/langner/internal/quiz"
@@ -156,24 +157,25 @@ func (h *QuizHandler) StartRelearnQuiz(ctx context.Context, req *connect.Request
 // content hash, so rebuilding the pool on any instance and re-hashing finds the
 // same card — the serverless fix (start and submit can hit different instances).
 // The pool is rebuilt over the MAX window so it is a superset of whatever window
-// StartRelearnQuiz used (the submit request carries no window).
-func (h *QuizHandler) resolveRelearnCard(ctx context.Context, userID, noteID int64) (quiz.RelearnCard, bool) {
+// StartRelearnQuiz used (the submit request carries no window). The error is
+// coded (apperr) and its detail says why no card was found.
+func (h *QuizHandler) resolveRelearnCard(ctx context.Context, userID, noteID int64) (quiz.RelearnCard, error) {
 	h.mu.Lock()
 	card, ok := h.relearnStore[noteID]
 	h.mu.Unlock()
 	if ok {
-		return card, true
+		return card, nil
 	}
 	cards, err := h.svc.LoadRelearnPool(userID, time.Now().Add(-relearnMaxWindowHours*time.Hour))
 	if err != nil {
-		return quiz.RelearnCard{}, false
+		return quiz.RelearnCard{}, apperr.Errorf(apperr.RelearnPoolLoadFailed, "load relearn pool to find card %d: %w", noteID, err)
 	}
 	for _, c := range cards {
 		if relearnCardID(c) == noteID {
-			return c, true
+			return c, nil
 		}
 	}
-	return quiz.RelearnCard{}, false
+	return quiz.RelearnCard{}, apperr.Errorf(apperr.RelearnCardGone, "relearn card %d is in no relearn store and not in the relearn pool", noteID)
 }
 
 // SubmitRelearnAnswer grades one relearn answer. It records NOTHING: it calls
@@ -187,10 +189,9 @@ func (h *QuizHandler) SubmitRelearnAnswer(ctx context.Context, req *connect.Requ
 		return nil, err
 	}
 	userID, _ := auth.UserIDFromContext(ctx)
-	noteID := req.Msg.GetNoteId()
-	card, ok := h.resolveRelearnCard(ctx, userID, noteID)
-	if !ok {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("relearn card %d not found", noteID))
+	card, err := h.resolveRelearnCard(ctx, userID, req.Msg.GetNoteId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New(failureMessage(ctx, msgAnswerNotChecked, apperr.Unknown, err, "note_id", req.Msg.GetNoteId())))
 	}
 
 	grade, err := h.gradeRelearn(ctx, userID, card, req.Msg.GetAnswer(), req.Msg.GetResponseTimeMs(), req.Msg.GetIsSkipped())
@@ -210,20 +211,16 @@ func (h *QuizHandler) BatchSubmitRelearnAnswers(ctx context.Context, req *connec
 	answers := req.Msg.GetAnswers()
 	userID, _ := auth.UserIDFromContext(ctx)
 
+	// An unresolvable answer must not abort the batch: it is not graded, and
+	// its response carries the reason.
 	cards := make([]quiz.RelearnCard, len(answers))
-	resolved := make([]bool, len(answers))
+	resolveErrs := make([]error, len(answers))
 	for i, a := range answers {
-		if card, ok := h.resolveRelearnCard(ctx, userID, a.GetNoteId()); ok {
-			cards[i] = card
-			resolved[i] = true
-		} else {
-			// Non-fatal: skip the unresolvable item instead of aborting the batch.
-			slog.Warn("relearn batch submit: card not resolved; skipping item", "note_id", a.GetNoteId())
-		}
+		cards[i], resolveErrs[i] = h.resolveRelearnCard(ctx, userID, a.GetNoteId())
 	}
 
 	grades, err := parallelGrade(ctx, answers, func(i int) (quiz.GradeResult, error) {
-		if !resolved[i] {
+		if resolveErrs[i] != nil {
 			return skippedGradeResult(), nil
 		}
 		return h.gradeRelearn(ctx, userID, cards[i], answers[i].GetAnswer(), answers[i].GetResponseTimeMs(), answers[i].GetIsSkipped())
@@ -234,8 +231,8 @@ func (h *QuizHandler) BatchSubmitRelearnAnswers(ctx context.Context, req *connec
 
 	responses := make([]*apiv1.SubmitRelearnAnswerResponse, len(answers))
 	for i := range answers {
-		if !resolved[i] {
-			responses[i] = &apiv1.SubmitRelearnAnswerResponse{Correct: false}
+		if resolveErrs[i] != nil {
+			responses[i] = &apiv1.SubmitRelearnAnswerResponse{Error: failureMessage(ctx, msgAnswerNotChecked, apperr.Unknown, resolveErrs[i], "note_id", answers[i].GetNoteId())}
 			continue
 		}
 		responses[i] = h.buildRelearnResponse(ctx, cards[i], grades[i])

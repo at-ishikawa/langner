@@ -55,4 +55,5 @@ export const PILL_STYLES = {
   correct: { bg: "green.subtle", color: "green.fg", glyph: "✓", label: "correct" },
   incorrect: { bg: "red.subtle", color: "red.fg", glyph: "✗", label: "incorrect" },
   skipped: { bg: "gray.subtle", color: "gray.fg", glyph: "–", label: "excluded" },
+  notSaved: { bg: "orange.subtle", color: "orange.fg", glyph: "!", label: "not saved" },
 } as const;

@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/inference"
 	"github.com/at-ishikawa/langner/internal/notebook"
@@ -89,21 +90,17 @@ func (h *QuizHandler) BatchSubmitAnswers(
 
 	noteIDs, origins := batchNoteRefs(answers)
 	var loaded map[string][]notebook.LearningHistory
-	cards, resolved := resolveBatch(ctx, h, h.noteStore, noteIDs, origins,
-		func(notes []*notebook.NoteRecord, origins []string) ([]quiz.Card, []bool) {
-			cards, found, histories := h.svc.ResolveCardsForBatch(userID, notes, origins)
+	// An unresolvable answer must not abort the batch and lose the others: it
+	// is neither graded nor saved, and its response carries the reason.
+	cards, resolveErrs := resolveBatch(ctx, h, h.noteStore, noteIDs, origins,
+		func(notes []*notebook.NoteRecord, origins []string) ([]quiz.Card, []error) {
+			cards, errs, histories := h.svc.ResolveCardsForBatch(userID, notes, origins)
 			loaded = histories
-			return cards, found
+			return cards, errs
 		})
-	for i, ok := range resolved {
-		if !ok {
-			// Non-fatal: skip the unresolvable item instead of aborting the batch.
-			slog.Warn("batch submit: card not resolved; skipping item", "note_id", noteIDs[i])
-		}
-	}
 
 	grades, err := gradeBatch(ctx, answers,
-		func(i int) bool { return answers[i].GetIsSkipped() || !resolved[i] },
+		func(i int) bool { return answers[i].GetIsSkipped() || resolveErrs[i] != nil },
 		func(ctx context.Context, idx []int) ([]quiz.GradeResult, error) {
 			subCards := make([]quiz.Card, len(idx))
 			subAns := make([]string, len(idx))
@@ -133,14 +130,15 @@ func (h *QuizHandler) BatchSubmitAnswers(
 
 	responses := make([]*apiv1.SubmitAnswerResponse, len(answers))
 	for i := range answers {
-		if !resolved[i] {
-			responses[i] = &apiv1.SubmitAnswerResponse{Correct: false, SenseId: ""}
+		if resolveErrs[i] != nil {
+			responses[i] = &apiv1.SubmitAnswerResponse{Error: failureMessage(ctx, msgAnswerNotSaved, apperr.Unknown, resolveErrs[i],
+				"note_id", noteIDs[i], "notebook", origins[i], "quiz_type", notebook.QuizTypeNotebook)}
 			continue
 		}
-		// SaveResultInfo returns the learnedAt/nextReviewDate it just wrote, so
-		// we don't re-read the learning history once per card (the batch's
-		// dominant DB egress before this change).
-		learnedAt, nextReviewDate, err := h.svc.SaveResultInfo(ctx, userID, cards[i], grades[i], answers[i].GetResponseTimeMs())
+		// SaveResultInfo returns the attempt it just wrote, so we don't re-read
+		// the learning history once per card (the batch's dominant DB egress
+		// before this change).
+		saved, err := h.svc.SaveResultInfo(ctx, userID, cards[i], grades[i], answers[i].GetResponseTimeMs())
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("save result: %w", err))
 		}
@@ -149,10 +147,11 @@ func (h *QuizHandler) BatchSubmitAnswers(
 			Meaning:        cards[i].Meaning,
 			Reason:         grades[i].Reason,
 			WordDetail:     toProtoWordDetail(cards[i].WordDetail),
-			NextReviewDate: nextReviewDate,
-			LearnedAt:      learnedAt,
+			NextReviewDate: saved.NextReviewDate,
+			LearnedAt:      saved.LearnedAt,
 			Images:         cards[i].Images,
 			SenseId:        cards[i].ID,
+			AttemptId:      saved.ID,
 		}
 	}
 
@@ -178,23 +177,17 @@ func (h *QuizHandler) BatchSubmitReverseAnswers(
 
 	noteIDs, origins := batchNoteRefs(answers)
 	var loaded map[string][]notebook.LearningHistory
-	cards, resolved := resolveBatch(ctx, h, h.reverseStore, noteIDs, origins,
-		func(notes []*notebook.NoteRecord, origins []string) ([]quiz.ReverseCard, []bool) {
-			cards, found, histories := h.svc.ResolveReverseCardsForBatch(userID, notes, origins)
+	// An unresolvable answer must not abort the batch and lose the others: it
+	// is neither graded nor saved, and its response carries the reason.
+	cards, resolveErrs := resolveBatch(ctx, h, h.reverseStore, noteIDs, origins,
+		func(notes []*notebook.NoteRecord, origins []string) ([]quiz.ReverseCard, []error) {
+			cards, errs, histories := h.svc.ResolveReverseCardsForBatch(userID, notes, origins)
 			loaded = histories
-			return cards, found
+			return cards, errs
 		})
-	for i, ok := range resolved {
-		if !ok {
-			// Non-fatal: a single unresolvable item must NOT abort the batch and
-			// drop the other graded answers. Skip it (no grade, no save) and
-			// return a placeholder response for it.
-			slog.Warn("reverse batch submit: card not resolved; skipping item", "note_id", noteIDs[i])
-		}
-	}
 
 	grades, err := gradeBatch(ctx, answers,
-		func(i int) bool { return answers[i].GetIsSkipped() || !resolved[i] },
+		func(i int) bool { return answers[i].GetIsSkipped() || resolveErrs[i] != nil },
 		func(ctx context.Context, idx []int) ([]quiz.GradeResult, error) {
 			subCards := make([]quiz.ReverseCard, len(idx))
 			subAns := make([]string, len(idx))
@@ -223,10 +216,9 @@ func (h *QuizHandler) BatchSubmitReverseAnswers(
 
 	responses := make([]*apiv1.SubmitReverseAnswerResponse, len(answers))
 	for i := range answers {
-		if !resolved[i] {
-			// Unresolvable item (see above): return a placeholder so the batch
-			// still responds for every answer; nothing is graded or saved for it.
-			responses[i] = &apiv1.SubmitReverseAnswerResponse{Correct: false, SenseId: ""}
+		if resolveErrs[i] != nil {
+			responses[i] = &apiv1.SubmitReverseAnswerResponse{Error: failureMessage(ctx, msgAnswerNotSaved, apperr.Unknown, resolveErrs[i],
+				"note_id", noteIDs[i], "notebook", origins[i], "quiz_type", notebook.QuizTypeReverse)}
 			continue
 		}
 		isSynonym := grades[i].Classification == string(inference.ClassificationSynonym)
@@ -237,17 +229,17 @@ func (h *QuizHandler) BatchSubmitReverseAnswers(
 			grades[i].Quality = synonymAcceptedQuality
 		}
 		shouldSave := !isSynonym || answers[i].GetAcceptSynonymAsCorrect()
-		var learnedAt, nextReviewDate string
+		var saved quiz.SavedAttempt
 		if shouldSave {
-			// The write returns the learnedAt/nextReviewDate directly (no re-read).
+			// The write returns the attempt directly (no re-read).
 			var err error
-			if learnedAt, nextReviewDate, err = h.svc.SaveReverseResultInfo(ctx, userID, cards[i], grades[i], answers[i].GetResponseTimeMs()); err != nil {
+			if saved, err = h.svc.SaveReverseResultInfo(ctx, userID, cards[i], grades[i], answers[i].GetResponseTimeMs()); err != nil {
 				return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("save result: %w", err))
 			}
 		} else {
 			// Nothing written (a synonym awaiting the user's retry decision) — read
 			// the existing latest, scoped to this one notebook.
-			learnedAt, nextReviewDate = h.svc.GetLatestLearnedInfo(userID, cards[i].NotebookName, cards[i].ID, cards[i].Expression, notebook.QuizTypeReverse)
+			saved.LearnedAt, saved.NextReviewDate = h.svc.GetLatestLearnedInfo(userID, cards[i].NotebookName, cards[i].ID, cards[i].Expression, notebook.QuizTypeReverse)
 		}
 		var contexts []string
 		for _, c := range cards[i].Contexts {
@@ -261,10 +253,11 @@ func (h *QuizHandler) BatchSubmitReverseAnswers(
 			Contexts:       contexts,
 			WordDetail:     toProtoWordDetail(cards[i].WordDetail),
 			Classification: grades[i].Classification,
-			NextReviewDate: nextReviewDate,
-			LearnedAt:      learnedAt,
+			NextReviewDate: saved.NextReviewDate,
+			LearnedAt:      saved.LearnedAt,
 			Images:         cards[i].Images,
 			SenseId:        cards[i].ID,
+			AttemptId:      saved.ID,
 		}
 	}
 

@@ -60,8 +60,9 @@ export default function SessionCompletePage() {
     return null;
   }
 
-  const correctCount = allResults.filter((r) => r.correct && !r.isSkipped).length;
-  const incorrectCount = allResults.filter((r) => !r.correct && !r.isSkipped).length;
+  const notSavedCount = allResults.filter((r) => r.saveError).length;
+  const correctCount = allResults.filter((r) => !r.saveError && r.correct && !r.isSkipped).length;
+  const incorrectCount = allResults.filter((r) => !r.saveError && !r.correct && !r.isSkipped).length;
 
   const handleBackToStart = () => {
     leavingToQuiz.current = true;
@@ -79,6 +80,11 @@ export default function SessionCompletePage() {
         <Text color="red.fg" fontWeight="bold">
           Incorrect: {incorrectCount}
         </Text>
+        {notSavedCount > 0 && (
+          <Text color="orange.fg" fontWeight="bold">
+            Not saved: {notSavedCount}
+          </Text>
+        )}
       </VStack>
 
       <QuizResultsGroupedList

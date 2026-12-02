@@ -17,6 +17,7 @@ import (
 
 	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
 	"github.com/at-ishikawa/langner/gen-protos/api/v1/apiv1connect"
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/inference"
 	"github.com/at-ishikawa/langner/internal/notebook"
@@ -173,13 +174,12 @@ func (h *QuizHandler) SubmitAnswer(ctx context.Context, req *connect.Request[api
 		return nil, err
 	}
 	userID, _ := auth.UserIDFromContext(ctx)
-	noteID := req.Msg.GetNoteId()
-	card, ok := h.resolveCard(ctx, userID, noteID, req.Msg.GetNotebookName())
-	if !ok {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("note %d not found", noteID))
+	card, err := h.resolveCard(ctx, userID, req.Msg.GetNoteId(), req.Msg.GetNotebookName())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New(failureMessage(ctx, msgAnswerNotSaved, apperr.Unknown, err,
+			"note_id", req.Msg.GetNoteId(), "notebook", req.Msg.GetNotebookName(), "quiz_type", notebook.QuizTypeNotebook)))
 	}
 	var grade quiz.GradeResult
-	var err error
 	if req.Msg.GetIsSkipped() {
 		grade = skippedGradeResult()
 	} else {
@@ -188,14 +188,14 @@ func (h *QuizHandler) SubmitAnswer(ctx context.Context, req *connect.Request[api
 			return nil, mapGradeError(err)
 		}
 	}
-	learnedAt, nextReviewDate, err := h.svc.SaveResultInfo(ctx, userID, card, grade, req.Msg.GetResponseTimeMs())
+	saved, err := h.svc.SaveResultInfo(ctx, userID, card, grade, req.Msg.GetResponseTimeMs())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("update learning history: %w", err))
 	}
 	return connect.NewResponse(&apiv1.SubmitAnswerResponse{
 		Correct: grade.Correct, Meaning: card.Meaning, Reason: grade.Reason,
-		WordDetail: toProtoWordDetail(card.WordDetail), NextReviewDate: nextReviewDate,
-		LearnedAt: learnedAt, Images: card.Images, SenseId: card.ID,
+		WordDetail: toProtoWordDetail(card.WordDetail), NextReviewDate: saved.NextReviewDate,
+		LearnedAt: saved.LearnedAt, Images: card.Images, SenseId: card.ID, AttemptId: saved.ID,
 	}), nil
 }
 
@@ -325,74 +325,43 @@ func (h *QuizHandler) StartReverseQuiz(ctx context.Context, req *connect.Request
 	return connect.NewResponse(&apiv1.StartReverseQuizResponse{Flashcards: flashcards}), nil
 }
 
-// resolveReverseCard returns the ReverseCard a submit answer refers to. A real
-// DB note id (< sessionIDBase) is re-resolved STATELESSLY via the loader, so the
-// submit works even on a different/cold serverless instance than the one that
-// started the quiz. A legacy ephemeral session id (>= sessionIDBase) is read
-// from the in-memory store (same-instance only, as before).
-func (h *QuizHandler) resolveReverseCard(ctx context.Context, userID, noteID int64, originNotebookID string) (quiz.ReverseCard, bool) {
-	// Fast path: the card is still in this instance's store (warm instance, or a
-	// legacy ephemeral session id). Checked first so same-instance submits and
-	// tests that inject the store keep working.
-	h.mu.Lock()
-	card, ok := h.reverseStore[noteID]
-	h.mu.Unlock()
-	if ok {
-		return card, true
-	}
-	// Stateless path: a real DB note id (< sessionIDBase) re-resolves via the
-	// loader, so the submit works on a different/cold instance. A session id
-	// (>= sessionIDBase) only ever lives in the store — a miss is a miss.
-	if noteID <= 0 || noteID >= sessionIDBase || h.noteRepository == nil {
-		return quiz.ReverseCard{}, false
-	}
-	note, err := h.noteRepository.FindByID(ctx, noteID)
-	if err != nil || note == nil {
-		return quiz.ReverseCard{}, false
-	}
-	// originNotebookID disambiguates a word shared across notebooks under one
-	// sense_id, so the feedback card is the notebook the learner was quizzed
-	// from (not whichever card the loader emits first).
-	resolved, found, err := h.svc.ResolveReverseCardByNote(userID, note, originNotebookID)
-	if err != nil || !found {
-		return quiz.ReverseCard{}, false
-	}
-	return resolved, true
+// resolveReverseCard returns the ReverseCard a submit answer refers to, or an
+// error saying why it has none (see resolveBatch).
+func (h *QuizHandler) resolveReverseCard(ctx context.Context, userID, noteID int64, originNotebookID string) (quiz.ReverseCard, error) {
+	cards, errs := resolveBatch(ctx, h, h.reverseStore, []int64{noteID}, []string{originNotebookID},
+		func(notes []*notebook.NoteRecord, origins []string) ([]quiz.ReverseCard, []error) {
+			cards, errs, _ := h.svc.ResolveReverseCardsForBatch(userID, notes, origins)
+			return cards, errs
+		})
+	return cards[0], errs[0]
 }
 
-// resolveCard is the standard-quiz analogue of resolveReverseCard: store-first
-// (warm instance / legacy session id), else a real DB note id re-resolves via
-// the loader so the submit works on a cold/different serverless instance.
-func (h *QuizHandler) resolveCard(ctx context.Context, userID, noteID int64, originNotebookID string) (quiz.Card, bool) {
-	h.mu.Lock()
-	card, ok := h.noteStore[noteID]
-	h.mu.Unlock()
-	if ok {
-		return card, true
-	}
-	if noteID <= 0 || noteID >= sessionIDBase || h.noteRepository == nil {
-		return quiz.Card{}, false
-	}
-	note, err := h.noteRepository.FindByID(ctx, noteID)
-	if err != nil || note == nil {
-		return quiz.Card{}, false
-	}
-	// originNotebookID disambiguates a word shared across notebooks under one
-	// sense_id, so feedback shows the notebook the learner was quizzed from.
-	resolved, found, err := h.svc.ResolveCardByNote(userID, note, originNotebookID)
-	if err != nil || !found {
-		return quiz.Card{}, false
-	}
-	return resolved, true
+// resolveCard is the standard-quiz analogue of resolveReverseCard.
+func (h *QuizHandler) resolveCard(ctx context.Context, userID, noteID int64, originNotebookID string) (quiz.Card, error) {
+	cards, errs := resolveBatch(ctx, h, h.noteStore, []int64{noteID}, []string{originNotebookID},
+		func(notes []*notebook.NoteRecord, origins []string) ([]quiz.Card, []error) {
+			cards, errs, _ := h.svc.ResolveCardsForBatch(userID, notes, origins)
+			return cards, errs
+		})
+	return cards[0], errs[0]
 }
 
-// resolveBatch is resolveCard / resolveReverseCard for a whole batch: store
-// hits as before, and every other answer's note resolved through resolveNotes
-// in one call, so a batch loads each notebook once instead of once per answer.
+// resolveBatch returns the card each submitted answer refers to. The card is
+// read from this instance's store first (warm instance, or a legacy ephemeral
+// session id >= sessionIDBase, which only ever lives there). Otherwise a real
+// DB note id is re-resolved STATELESSLY through resolveNotes, so the submit
+// works on a different/cold serverless instance than the one that started the
+// quiz; all those notes are resolved in one call, so a batch loads each
+// notebook once instead of once per answer. originNotebookIDs disambiguate a
+// word shared across notebooks under one sense_id.
+//
+// errs[i] is nil when cards[i] was found; otherwise it is a coded error
+// (apperr.Save*) whose detail says why answer i has no card — the caller must
+// report it on that answer instead of saving anything for it.
 func resolveBatch[C any](ctx context.Context, h *QuizHandler, store map[int64]C, noteIDs []int64, originNotebookIDs []string,
-	resolveNotes func(notes []*notebook.NoteRecord, originNotebookIDs []string) ([]C, []bool)) ([]C, []bool) {
+	resolveNotes func(notes []*notebook.NoteRecord, originNotebookIDs []string) ([]C, []error)) ([]C, []error) {
 	cards := make([]C, len(noteIDs))
-	resolved := make([]bool, len(noteIDs))
+	errs := make([]error, len(noteIDs))
 	var pending []int
 	var notes []*notebook.NoteRecord
 	var origins []string
@@ -401,14 +370,24 @@ func resolveBatch[C any](ctx context.Context, h *QuizHandler, store map[int64]C,
 		card, ok := store[noteID]
 		h.mu.Unlock()
 		if ok {
-			cards[i], resolved[i] = card, true
+			cards[i] = card
 			continue
 		}
-		if noteID <= 0 || noteID >= sessionIDBase || h.noteRepository == nil {
+		if noteID <= 0 || noteID >= sessionIDBase {
+			errs[i] = apperr.Errorf(apperr.SaveSessionGone, "session card id %d is not in this server instance's quiz session store", noteID)
+			continue
+		}
+		if h.noteRepository == nil {
+			errs[i] = apperr.Errorf(apperr.SaveNoDatabase, "the server has no note database to look up note %d", noteID)
 			continue
 		}
 		note, err := h.noteRepository.FindByID(ctx, noteID)
-		if err != nil || note == nil {
+		if err != nil {
+			errs[i] = apperr.Errorf(apperr.SaveNoteLookupFailed, "could not look up note %d: %w", noteID, err)
+			continue
+		}
+		if note == nil {
+			errs[i] = apperr.Errorf(apperr.SaveNoteMissing, "note %d does not exist", noteID)
 			continue
 		}
 		pending = append(pending, i)
@@ -416,13 +395,13 @@ func resolveBatch[C any](ctx context.Context, h *QuizHandler, store map[int64]C,
 		origins = append(origins, originNotebookIDs[i])
 	}
 	if len(pending) == 0 {
-		return cards, resolved
+		return cards, errs
 	}
-	found, ok := resolveNotes(notes, origins)
+	found, foundErrs := resolveNotes(notes, origins)
 	for k, i := range pending {
-		cards[i], resolved[i] = found[k], ok[k]
+		cards[i], errs[i] = found[k], foundErrs[k]
 	}
-	return cards, resolved
+	return cards, errs
 }
 
 func (h *QuizHandler) SubmitReverseAnswer(ctx context.Context, req *connect.Request[apiv1.SubmitReverseAnswerRequest]) (*connect.Response[apiv1.SubmitReverseAnswerResponse], error) {
@@ -430,13 +409,12 @@ func (h *QuizHandler) SubmitReverseAnswer(ctx context.Context, req *connect.Requ
 		return nil, err
 	}
 	userID, _ := auth.UserIDFromContext(ctx)
-	noteID := req.Msg.GetNoteId()
-	card, ok := h.resolveReverseCard(ctx, userID, noteID, req.Msg.GetNotebookName())
-	if !ok {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("note %d not found", noteID))
+	card, err := h.resolveReverseCard(ctx, userID, req.Msg.GetNoteId(), req.Msg.GetNotebookName())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New(failureMessage(ctx, msgAnswerNotSaved, apperr.Unknown, err,
+			"note_id", req.Msg.GetNoteId(), "notebook", req.Msg.GetNotebookName(), "quiz_type", notebook.QuizTypeReverse)))
 	}
 	var grade quiz.GradeResult
-	var err error
 	if req.Msg.GetIsSkipped() {
 		grade = skippedGradeResult()
 	} else {
@@ -445,14 +423,14 @@ func (h *QuizHandler) SubmitReverseAnswer(ctx context.Context, req *connect.Requ
 			return nil, mapGradeError(err)
 		}
 	}
-	var learnedAt, nextReviewDate string
+	var saved quiz.SavedAttempt
 	if grade.Classification != string(inference.ClassificationSynonym) {
 		var err error
-		if learnedAt, nextReviewDate, err = h.svc.SaveReverseResultInfo(ctx, userID, card, grade, req.Msg.GetResponseTimeMs()); err != nil {
+		if saved, err = h.svc.SaveReverseResultInfo(ctx, userID, card, grade, req.Msg.GetResponseTimeMs()); err != nil {
 			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("update learning history: %w", err))
 		}
 	} else {
-		learnedAt, nextReviewDate = h.svc.GetLatestLearnedInfo(userID, card.NotebookName, card.ID, card.Expression, notebook.QuizTypeReverse)
+		saved.LearnedAt, saved.NextReviewDate = h.svc.GetLatestLearnedInfo(userID, card.NotebookName, card.ID, card.Expression, notebook.QuizTypeReverse)
 	}
 	var contexts []string
 	for _, c := range card.Contexts {
@@ -461,7 +439,8 @@ func (h *QuizHandler) SubmitReverseAnswer(ctx context.Context, req *connect.Requ
 	return connect.NewResponse(&apiv1.SubmitReverseAnswerResponse{
 		Correct: grade.Correct, Expression: card.Expression, Meaning: card.Meaning, Reason: grade.Reason,
 		Contexts: contexts, WordDetail: toProtoWordDetail(card.WordDetail), Classification: grade.Classification,
-		NextReviewDate: nextReviewDate, LearnedAt: learnedAt, Images: card.Images, SenseId: card.ID,
+		NextReviewDate: saved.NextReviewDate, LearnedAt: saved.LearnedAt, Images: card.Images, SenseId: card.ID,
+		AttemptId: saved.ID,
 	}), nil
 }
 
@@ -518,11 +497,12 @@ func (h *QuizHandler) SubmitFreeformAnswer(ctx context.Context, req *connect.Req
 	if err != nil {
 		return nil, mapGradeError(err)
 	}
-	var learnedAt, nextReviewDate, senseID string
+	var saved quiz.SavedAttempt
+	var senseID string
 	var noteID int64
 	if grade.MatchedCard != nil {
 		var err error
-		if learnedAt, nextReviewDate, err = h.svc.SaveFreeformResultInfo(ctx, userID, *grade.MatchedCard, grade, req.Msg.GetResponseTimeMs()); err != nil {
+		if saved, err = h.svc.SaveFreeformResultInfo(ctx, userID, *grade.MatchedCard, grade, req.Msg.GetResponseTimeMs()); err != nil {
 			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("update learning history: %w", err))
 		}
 		senseID = grade.MatchedCard.ID
@@ -541,7 +521,8 @@ func (h *QuizHandler) SubmitFreeformAnswer(ctx context.Context, req *connect.Req
 			}
 			return nil
 		}(),
-		NextReviewDate: nextReviewDate, LearnedAt: learnedAt, NoteId: noteID, SenseId: senseID,
+		NextReviewDate: saved.NextReviewDate, LearnedAt: saved.LearnedAt, NoteId: noteID, SenseId: senseID,
+		AttemptId: saved.ID,
 		Images: func() []string {
 			if grade.MatchedCard != nil {
 				return grade.MatchedCard.Images
@@ -616,7 +597,7 @@ func (h *QuizHandler) resolveCardInfo(ctx context.Context, noteID int64) (*quiz.
 				subgroup = nn.Subgroup
 			}
 			if notebookName == "" {
-				return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("note %d has no linked notebook", noteID))
+				return nil, connect.NewError(connect.CodeNotFound, apperr.Errorf(apperr.ActionNoteWithoutNotebook, "note %d has no linked notebook", noteID))
 			}
 			expression := noteRecord.Entry
 			if expression == "" {
@@ -653,7 +634,7 @@ func (h *QuizHandler) resolveCardInfo(ctx context.Context, noteID int64) (*quiz.
 				}
 			}
 		}
-		if rc, ok := h.resolveRelearnCard(ctx, userID, noteID); ok {
+		if rc, err := h.resolveRelearnCard(ctx, userID, noteID); err == nil {
 			if rc.IsGrammar() {
 				return &quiz.CardInfo{
 					NotebookName: rc.NotebookName,
@@ -667,9 +648,9 @@ func (h *QuizHandler) resolveCardInfo(ctx context.Context, noteID int64) (*quiz.
 	}
 
 	if h.noteRepository == nil {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("note %d not found: no active quiz session and no database configured", noteID))
+		return nil, connect.NewError(connect.CodeNotFound, apperr.Errorf(apperr.ActionNoDatabase, "note %d not found: no active quiz session and no database configured", noteID))
 	}
-	return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("note %d not found in database", noteID))
+	return nil, connect.NewError(connect.CodeNotFound, apperr.Errorf(apperr.ActionUnknownID, "note %d is in no quiz session store, not in the database, and no grammar mistake or relearn card", noteID))
 }
 
 func protoQuizTypeToNotebook(qt apiv1.QuizType) notebook.QuizType {
@@ -693,7 +674,7 @@ func (h *QuizHandler) SkipWord(ctx context.Context, req *connect.Request[apiv1.S
 	}
 	info, err := h.resolveCardInfo(ctx, req.Msg.GetNoteId())
 	if err != nil {
-		return nil, err
+		return nil, actionError(ctx, msgExcludeFailed, err, "note_id", req.Msg.GetNoteId())
 	}
 	quizTypes := protoQuizTypesToNotebook(req.Msg.GetQuizTypes())
 	userID, _ := auth.UserIDFromContext(ctx)
@@ -709,7 +690,7 @@ func (h *QuizHandler) ResumeWord(ctx context.Context, req *connect.Request[apiv1
 	}
 	info, err := h.resolveCardInfo(ctx, req.Msg.GetNoteId())
 	if err != nil {
-		return nil, err
+		return nil, actionError(ctx, msgResumeFailed, err, "note_id", req.Msg.GetNoteId())
 	}
 	quizTypes := protoQuizTypesToNotebook(req.Msg.GetQuizTypes())
 	userID, _ := auth.UserIDFromContext(ctx)
@@ -780,30 +761,46 @@ func (h *QuizHandler) ResumeEtymologyWord(
 	return connect.NewResponse(&apiv1.ResumeEtymologyWordResponse{}), nil
 }
 
+// overrideCardInfo returns the CardInfo of the attempt Mark as correct /
+// incorrect or Undo rewrites. With an attempt id the attempt is identified by
+// it alone — the service finds the user's row by id — so the word isn't
+// looked up. Without one (a server keeping learning history in YAML, which
+// has no row ids) the word is resolved from noteID and the service finds the
+// attempt by word and date.
+func (h *QuizHandler) overrideCardInfo(ctx context.Context, attemptID, noteID int64) (*quiz.CardInfo, error) {
+	if attemptID > 0 {
+		return &quiz.CardInfo{AttemptID: attemptID}, nil
+	}
+	return h.resolveCardInfo(ctx, noteID)
+}
+
 func (h *QuizHandler) OverrideAnswer(ctx context.Context, req *connect.Request[apiv1.OverrideAnswerRequest]) (*connect.Response[apiv1.OverrideAnswerResponse], error) {
 	if err := validateRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	info, err := h.resolveCardInfo(ctx, req.Msg.GetNoteId())
+	if req.Msg.MarkCorrect == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("mark_correct is required"))
+	}
+	summary := msgMarkIncorrectFailed
+	if req.Msg.GetMarkCorrect() {
+		summary = msgMarkCorrectFailed
+	}
+	quizType := protoQuizTypeToNotebook(req.Msg.GetQuizType())
+	attrs := []any{"attempt_id", req.Msg.GetAttemptId(), "note_id", req.Msg.GetNoteId(), "sense_id", req.Msg.GetSenseId(), "learned_at", req.Msg.GetLearnedAt(), "quiz_type", quizType}
+	info, err := h.overrideCardInfo(ctx, req.Msg.GetAttemptId(), req.Msg.GetNoteId())
 	if err != nil {
-		return nil, err
+		return nil, actionError(ctx, summary, err, attrs...)
 	}
 	info.NoteID = req.Msg.GetNoteId()
 	info.ID = req.Msg.GetSenseId()
 	info.LearnedAt = req.Msg.GetLearnedAt()
-	if req.Msg.MarkCorrect != nil {
-		mc := req.Msg.GetMarkCorrect()
-		info.MarkCorrect = &mc
-	}
-	quizType := protoQuizTypeToNotebook(req.Msg.GetQuizType())
+	mc := req.Msg.GetMarkCorrect()
+	info.MarkCorrect = &mc
 	userID, _ := auth.UserIDFromContext(ctx)
 
 	res, err := h.svc.OverrideAnswer(userID, *info, quizType)
-	if errors.Is(err, quiz.ErrOverrideNotLatest) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
-	}
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("override answer: %w", err))
+		return nil, actionError(ctx, summary, err, append(attrs, "notebook", info.NotebookName, "expression", info.Expression)...)
 	}
 	return connect.NewResponse(&apiv1.OverrideAnswerResponse{
 		NextReviewDate:       res.NextReviewDate,
@@ -817,9 +814,11 @@ func (h *QuizHandler) UndoOverrideAnswer(ctx context.Context, req *connect.Reque
 	if err := validateRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	info, err := h.resolveCardInfo(ctx, req.Msg.GetNoteId())
+	quizType := protoQuizTypeToNotebook(req.Msg.GetQuizType())
+	attrs := []any{"attempt_id", req.Msg.GetAttemptId(), "note_id", req.Msg.GetNoteId(), "sense_id", req.Msg.GetSenseId(), "learned_at", req.Msg.GetLearnedAt(), "quiz_type", quizType}
+	info, err := h.overrideCardInfo(ctx, req.Msg.GetAttemptId(), req.Msg.GetNoteId())
 	if err != nil {
-		return nil, err
+		return nil, actionError(ctx, msgUndoFailed, err, attrs...)
 	}
 	info.NoteID = req.Msg.GetNoteId()
 	info.ID = req.Msg.GetSenseId()
@@ -827,11 +826,10 @@ func (h *QuizHandler) UndoOverrideAnswer(ctx context.Context, req *connect.Reque
 	info.OriginalQuality = int(req.Msg.GetOriginalQuality())
 	info.OriginalStatus = req.Msg.GetOriginalStatus()
 	info.OriginalIntervalDays = int(req.Msg.GetOriginalIntervalDays())
-	quizType := protoQuizTypeToNotebook(req.Msg.GetQuizType())
 	userID, _ := auth.UserIDFromContext(ctx)
 	correct, nextReviewDate, err := h.svc.UndoOverrideAnswer(userID, *info, quizType)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("undo override answer: %w", err))
+		return nil, actionError(ctx, msgUndoFailed, err, append(attrs, "notebook", info.NotebookName, "expression", info.Expression)...)
 	}
 	return connect.NewResponse(&apiv1.UndoOverrideAnswerResponse{
 		Correct:        correct,

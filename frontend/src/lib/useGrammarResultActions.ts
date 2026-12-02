@@ -8,7 +8,8 @@ import type { QuizResultActions } from "@/lib/useQuizResultActions";
 // store and passes QuizType.GRAMMAR, so Mark-correct / Undo / Exclude / Resume
 // reuse the existing override/skip RPCs — no grammar-only backend path. The
 // shared vocab hook can't be reused directly: its local QuizType union has no
-// "grammar" member.
+// "grammar" member. Like it, the handlers reject on failure so the card shows
+// the error, and the store changes only after the server confirms.
 export function useGrammarResultActions(): QuizResultActions {
   const results = useGrammarStore((s) => s.results);
   const overrideResult = useGrammarStore((s) => s.overrideResult);
@@ -18,46 +19,40 @@ export function useGrammarResultActions(): QuizResultActions {
 
   const handleOverride = useCallback(
     async (item: ResultItem) => {
-      if (!item.noteId || !item.learnedAt) return;
-      try {
-        const res = await quizClient.overrideAnswer({
-          noteId: item.noteId,
-          senseId: item.senseId,
-          quizType: ProtoQuizType.GRAMMAR,
-          learnedAt: item.learnedAt,
-          markCorrect: !item.correct,
-        });
-        overrideResult(item.index, res.nextReviewDate || "", {
-          quality: res.originalQuality,
-          status: res.originalStatus,
-          intervalDays: res.originalIntervalDays,
-        });
-      } catch {
-        /* silently fail */
-      }
+      if (!item.noteId || !item.attemptId || !item.learnedAt) return;
+      const res = await quizClient.overrideAnswer({
+        noteId: item.noteId,
+        senseId: item.senseId,
+        quizType: ProtoQuizType.GRAMMAR,
+        learnedAt: item.learnedAt,
+        attemptId: item.attemptId,
+        markCorrect: !item.correct,
+      });
+      overrideResult(item.index, res.nextReviewDate || "", {
+        quality: res.originalQuality,
+        status: res.originalStatus,
+        intervalDays: res.originalIntervalDays,
+      });
     },
     [overrideResult],
   );
 
   const handleUndo = useCallback(
     async (item: ResultItem) => {
-      if (!item.noteId || !item.learnedAt) return;
+      if (!item.noteId || !item.attemptId || !item.learnedAt) return;
       const original = results[item.index];
-      if (!original?.originalValues) return;
-      try {
-        const res = await quizClient.undoOverrideAnswer({
-          noteId: item.noteId,
-          senseId: item.senseId,
-          quizType: ProtoQuizType.GRAMMAR,
-          learnedAt: item.learnedAt,
-          originalQuality: original.originalValues.quality,
-          originalStatus: original.originalValues.status,
-          originalIntervalDays: original.originalValues.intervalDays,
-        });
-        undoOverrideResult(item.index, res.correct, res.nextReviewDate || "");
-      } catch {
-        /* silently fail */
-      }
+      if (!original?.originalValues) throw new Error("no original answer to restore");
+      const res = await quizClient.undoOverrideAnswer({
+        noteId: item.noteId,
+        senseId: item.senseId,
+        quizType: ProtoQuizType.GRAMMAR,
+        learnedAt: item.learnedAt,
+        attemptId: item.attemptId,
+        originalQuality: original.originalValues.quality,
+        originalStatus: original.originalValues.status,
+        originalIntervalDays: original.originalValues.intervalDays,
+      });
+      undoOverrideResult(item.index, res.correct, res.nextReviewDate || "");
     },
     [results, undoOverrideResult],
   );
@@ -65,12 +60,8 @@ export function useGrammarResultActions(): QuizResultActions {
   const handleSkip = useCallback(
     async (item: ResultItem) => {
       if (!item.noteId) return;
-      try {
-        await quizClient.skipWord({ noteId: item.noteId, quizTypes: [ProtoQuizType.GRAMMAR] });
-        skipResult(item.index);
-      } catch {
-        /* silently fail */
-      }
+      await quizClient.skipWord({ noteId: item.noteId, quizTypes: [ProtoQuizType.GRAMMAR] });
+      skipResult(item.index);
     },
     [skipResult],
   );
@@ -78,12 +69,8 @@ export function useGrammarResultActions(): QuizResultActions {
   const handleResume = useCallback(
     async (item: ResultItem) => {
       if (!item.noteId) return;
-      try {
-        await quizClient.resumeWord({ noteId: item.noteId, quizTypes: [ProtoQuizType.GRAMMAR] });
-        resumeResult(item.index);
-      } catch {
-        /* silently fail */
-      }
+      await quizClient.resumeWord({ noteId: item.noteId, quizTypes: [ProtoQuizType.GRAMMAR] });
+      resumeResult(item.index);
     },
     [resumeResult],
   );

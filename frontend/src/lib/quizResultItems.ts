@@ -26,6 +26,7 @@ export function standardResultToItem(r: QuizResult, index: number): ResultItem {
     noteId: r.noteId,
     senseId: r.senseId,
     learnedAt: r.learnedAt,
+    attemptId: r.attemptId,
     isOverridden: r.isOverridden,
     isSkipped: r.isSkipped,
     originalCorrect: r.isOverridden ? !r.correct : r.correct,
@@ -36,6 +37,7 @@ export function standardResultToItem(r: QuizResult, index: number): ResultItem {
     partOfSpeech: r.wordDetail?.partOfSpeech,
     originBreakdown: buildOriginBreakdown(r.wordDetail),
     wordDetail: r.wordDetail,
+    saveError: r.saveError,
   };
 }
 
@@ -50,6 +52,7 @@ export function reverseResultToItem(r: ReverseQuizResult, index: number): Result
     noteId: r.noteId,
     senseId: r.senseId,
     learnedAt: r.learnedAt,
+    attemptId: r.attemptId,
     isOverridden: r.isOverridden,
     isSkipped: r.isSkipped,
     originalCorrect: r.isOverridden ? !r.correct : r.correct,
@@ -60,6 +63,7 @@ export function reverseResultToItem(r: ReverseQuizResult, index: number): Result
     partOfSpeech: r.wordDetail?.partOfSpeech,
     originBreakdown: buildOriginBreakdown(r.wordDetail),
     wordDetail: r.wordDetail,
+    saveError: r.saveError,
   };
 }
 
@@ -74,6 +78,7 @@ export function freeformResultToItem(r: FreeformResult, index: number): ResultIt
     noteId: r.noteId,
     senseId: r.senseId,
     learnedAt: r.learnedAt,
+    attemptId: r.attemptId,
     isOverridden: r.isOverridden,
     isSkipped: r.isSkipped,
     originalCorrect: r.isOverridden ? !r.correct : r.correct,

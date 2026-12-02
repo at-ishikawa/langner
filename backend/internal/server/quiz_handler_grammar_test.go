@@ -142,14 +142,19 @@ func TestQuizHandler_OverrideGrammar_CrossInstance(t *testing.T) {
 	assert.NotEmpty(t, ov.Msg.GetOriginalStatus(), "override must have found and flipped the just-written log")
 }
 
-// An unresolvable blank id is non-fatal: it is skipped with a placeholder
-// result instead of aborting the whole post (serverless statelessness fix).
-func TestQuizHandler_SubmitGrammarPost_UnresolvableBlankIsSkipped(t *testing.T) {
+// An unresolvable blank id is non-fatal for the rest of the post, but never
+// silent: its result carries a plain error with its code, and nothing is saved
+// for it.
+func TestQuizHandler_SubmitGrammarPost_UnresolvableBlankReportsError(t *testing.T) {
 	handler, _ := newGrammarHandler(t)
 	resp, err := handler.SubmitGrammarPost(context.Background(), connect.NewRequest(&apiv1.SubmitGrammarPostRequest{
 		Answers: []*apiv1.GrammarBlankAnswer{{NoteId: 999999, Answer: "John"}},
 	}))
 	require.NoError(t, err)
 	require.Len(t, resp.Msg.GetResults(), 1)
-	assert.False(t, resp.Msg.GetResults()[0].GetCorrect())
+	got := resp.Msg.GetResults()[0]
+	assert.Equal(t, int64(999999), got.GetNoteId())
+	assert.False(t, got.GetCorrect())
+	assert.Equal(t, "This answer wasn't saved. This quiz session has expired — start the quiz again. (Error SAV-210)", got.GetError())
+	assert.Empty(t, got.GetLearnedAt())
 }

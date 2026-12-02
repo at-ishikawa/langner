@@ -89,6 +89,7 @@ export default function FreeformQuizPage() {
         contexts: res.context ? [res.context] : [],
         wordDetail: res.wordDetail,
         learnedAt: res.learnedAt || undefined,
+        attemptId: res.attemptId || undefined,
         noteId: res.noteId || undefined,
         senseId: res.senseId || undefined,
         images: (res.images ?? []).length > 0 ? res.images : undefined,

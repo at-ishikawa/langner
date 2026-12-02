@@ -449,6 +449,27 @@ func TestRelearn_BatchSubmit(t *testing.T) {
 	assert.Contains(t, next, "delta")
 }
 
+// An unknown card in a relearn batch is reported on its own response, in
+// place with a plain error and its code, instead of being returned as a plain
+// wrong answer.
+func TestRelearn_BatchSubmitUnknownCardReportsError(t *testing.T) {
+	h, _ := newRelearnTestHandler(t)
+	byEntry := relearnEntries(startRelearn(t, h, 24))
+
+	resp, err := h.BatchSubmitRelearnAnswers(context.Background(),
+		connect.NewRequest(&apiv1.BatchSubmitRelearnAnswersRequest{
+			Answers: []*apiv1.SubmitRelearnAnswerRequest{
+				{NoteId: 99999, Answer: "x"},
+				{NoteId: byEntry["alpha"].GetNoteId(), Answer: "the first thing"},
+			},
+		}))
+	require.NoError(t, err)
+	require.Len(t, resp.Msg.GetResponses(), 2)
+	assert.Equal(t, "Couldn't check this answer. This Relearn session has expired — start Relearn again. (Error RLN-102)", resp.Msg.GetResponses()[0].GetError())
+	assert.Empty(t, resp.Msg.GetResponses()[1].GetError())
+	assert.True(t, resp.Msg.GetResponses()[1].GetCorrect())
+}
+
 func TestRelearn_SubmitUnknownCardIsNotFound(t *testing.T) {
 	h, _ := newRelearnTestHandler(t)
 	_ = startRelearn(t, h, 24)

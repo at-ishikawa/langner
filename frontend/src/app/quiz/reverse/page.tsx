@@ -121,13 +121,17 @@ export default function ReverseQuizPage() {
         answer: finalAnswer,
         correct: finalCorrect,
         expression: init.expression,
-        meaning: init.meaning,
+        // An unsaved answer's response carries no card, so show the meaning the
+        // learner was asked about.
+        meaning: init.error ? b.card.meaning : init.meaning,
         reason: finalReason,
         contexts: init.contexts ?? [],
         wordDetail: init.wordDetail,
         learnedAt: init.learnedAt || undefined,
+        attemptId: init.attemptId || undefined,
         senseId: init.senseId || undefined,
         images: init.images.length > 0 ? init.images : undefined,
+        saveError: init.error || undefined,
       });
     });
   };
@@ -138,17 +142,20 @@ export default function ReverseQuizPage() {
       const init = initialResponsesRef.current[slot.index];
       if (retryRes.classification === "synonym") {
         // Accepted-on-retry synonym. The backend saves this case when
-        // acceptSynonymAsCorrect is true, so carry the retry's learnedAt /
-        // nextReviewDate through — without them the override button on the
-        // feedback card is hidden.
+        // acceptSynonymAsCorrect is true, so carry the retry's attempt
+        // (attemptId / learnedAt / nextReviewDate) through — it is the saved
+        // attempt the override button on the feedback card rewrites.
         initialResponsesRef.current[slot.index] = {
           ...init,
           correct: true,
           reason: retryRes.reason + " (accepted on retry)",
           learnedAt: retryRes.learnedAt,
           nextReviewDate: retryRes.nextReviewDate,
+          attemptId: retryRes.attemptId,
         };
       } else {
+        // Graded otherwise, or not saved (retryRes.error) — the retry's
+        // response replaces the first one either way.
         initialResponsesRef.current[slot.index] = retryRes;
       }
     });

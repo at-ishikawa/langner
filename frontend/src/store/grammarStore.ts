@@ -24,9 +24,15 @@ export interface GrammarResultState {
   category: string;
   nextReviewDate: string;
   learnedAt: string;
+  // attemptId — see QuizResult.attemptId.
+  attemptId?: bigint;
   isOverridden?: boolean;
   isSkipped?: boolean;
   originalValues?: OriginalValues;
+  // saveError is the server's message that this blank was NOT saved (plain
+  // words and an error code). Such a blank was not graded, so it is neither
+  // correct nor incorrect.
+  saveError?: string;
 }
 
 interface GrammarState {

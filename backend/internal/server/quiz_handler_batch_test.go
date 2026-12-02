@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -32,36 +33,6 @@ func TestQuizHandler_BatchSubmitAnswers(t *testing.T) {
 			answers:  nil,
 			wantCode: connect.CodeInvalidArgument,
 			wantErr:  true,
-		},
-		{
-			// A single unresolvable note must NOT abort the batch (serverless
-			// fix): it is skipped with a placeholder response and the rest are
-			// still graded.
-			name: "skips a missing note and still grades the rest",
-			answers: []*apiv1.SubmitAnswerRequest{
-				{NoteId: 1, Answer: "x", ResponseTimeMs: 500},
-				{NoteId: 999, Answer: "y", ResponseTimeMs: 500},
-			},
-			setupNoteStore: func(h *QuizHandler) {
-				h.noteStore[1] = quiz.Card{NotebookName: "n", Entry: "a", Meaning: "b"}
-			},
-			setupMock: func(m *mock_inference.MockClient) {
-				m.EXPECT().AnswerMeanings(gomock.Any(), gomock.Any()).DoAndReturn(
-					func(_ context.Context, req inference.AnswerMeaningsRequest) (inference.AnswerMeaningsResponse, error) {
-						answers := make([]inference.AnswerMeaning, len(req.Expressions))
-						for i, expr := range req.Expressions {
-							answers[i] = inference.AnswerMeaning{
-								Expression:        expr.Expression,
-								Meaning:           expr.Meaning,
-								AnswersForContext: []inference.AnswersForContext{{Correct: true, Reason: "ok", Quality: 3}},
-							}
-						}
-						return inference.AnswerMeaningsResponse{Answers: answers}, nil
-					},
-				).Times(1)
-			},
-			wantResponseCount: 2,
-			wantFirstCorrect:  true,
 		},
 		{
 			name: "grades all answers and preserves order",
@@ -627,4 +598,75 @@ func TestQuizHandler_BatchSubmitAnswers_FallsBackOnUnknownExpression(t *testing.
 	assert.True(t, resp.Msg.GetResponses()[0].GetCorrect())
 	assert.True(t, resp.Msg.GetResponses()[1].GetCorrect())
 	assert.Equal(t, "per-item", resp.Msg.GetResponses()[0].GetReason())
+}
+
+// TestQuizHandler_BatchSubmit_UnresolvedAnswerIsReportedNotDropped pins that an
+// answer whose card can't be found (here: a session id this instance no longer
+// holds) is neither graded nor saved, and comes back IN PLACE with a plain
+// error and its code — while the other answers in the batch are still saved.
+// The learner sees no internals; the server log carries the code and detail.
+func TestQuizHandler_BatchSubmit_UnresolvedAnswerIsReportedNotDropped(t *testing.T) {
+	const staleID = sessionIDBase + 999
+
+	const wantMsg = "This answer wasn't saved. This quiz session has expired — start the quiz again. (Error SAV-201)"
+
+	t.Run("standard", func(t *testing.T) {
+		logs := captureLogs(t)
+		handler := newTestHandler(t, mock_inference.NewMockClient(gomock.NewController(t)))
+		handler.noteStore[1] = quiz.Card{NotebookName: "n", Entry: "break the ice", Meaning: "start a conversation"}
+		handler.noteStore[2] = quiz.Card{NotebookName: "n", Entry: "lose one's temper", Meaning: "become angry"}
+
+		resp, err := handler.BatchSubmitAnswers(context.Background(), connect.NewRequest(&apiv1.BatchSubmitAnswersRequest{
+			Answers: []*apiv1.SubmitAnswerRequest{
+				{NoteId: 1, IsSkipped: true},
+				{NoteId: staleID, Answer: "anything"},
+				{NoteId: 2, IsSkipped: true},
+			},
+		}))
+		require.NoError(t, err)
+		got := resp.Msg.GetResponses()
+		require.Len(t, got, 3, "every answer gets a response, in request order")
+		for _, i := range []int{0, 2} {
+			assert.Empty(t, got[i].GetError())
+			assert.NotEmpty(t, got[i].GetLearnedAt(), "a resolvable answer is saved")
+		}
+		assert.Equal(t, wantMsg, got[1].GetError())
+		assert.NotContains(t, got[1].GetError(), strconv.FormatInt(staleID, 10), "the learner never sees internal ids")
+		assert.False(t, got[1].GetCorrect())
+		assert.Contains(t, logs.String(), "code=SAV-201", "the log carries the code shown to the learner")
+		assert.Contains(t, logs.String(), "session card id "+strconv.FormatInt(staleID, 10), "…and the detail")
+		assert.Contains(t, logs.String(), "note_id="+strconv.FormatInt(staleID, 10))
+		assert.Empty(t, got[1].GetLearnedAt(), "nothing is saved for an unresolved answer")
+	})
+
+	t.Run("reverse", func(t *testing.T) {
+		handler := newTestHandler(t, mock_inference.NewMockClient(gomock.NewController(t)))
+		handler.reverseStore[1] = quiz.ReverseCard{NotebookName: "n", Expression: "break the ice", Meaning: "start a conversation"}
+
+		resp, err := handler.BatchSubmitReverseAnswers(context.Background(), connect.NewRequest(&apiv1.BatchSubmitReverseAnswersRequest{
+			Answers: []*apiv1.SubmitReverseAnswerRequest{
+				{NoteId: staleID, Answer: "anything"},
+				{NoteId: 1, IsSkipped: true},
+			},
+		}))
+		require.NoError(t, err)
+		got := resp.Msg.GetResponses()
+		require.Len(t, got, 2)
+		assert.Equal(t, wantMsg, got[0].GetError())
+		assert.Empty(t, got[0].GetLearnedAt())
+		assert.Empty(t, got[1].GetError())
+		assert.NotEmpty(t, got[1].GetLearnedAt())
+	})
+
+	t.Run("every answer unresolved still answers each one", func(t *testing.T) {
+		handler := newTestHandler(t, mock_inference.NewMockClient(gomock.NewController(t)))
+		resp, err := handler.BatchSubmitAnswers(context.Background(), connect.NewRequest(&apiv1.BatchSubmitAnswersRequest{
+			Answers: []*apiv1.SubmitAnswerRequest{{NoteId: staleID}, {NoteId: staleID + 1}},
+		}))
+		require.NoError(t, err)
+		require.Len(t, resp.Msg.GetResponses(), 2)
+		for _, r := range resp.Msg.GetResponses() {
+			assert.NotEmpty(t, r.GetError())
+		}
+	})
 }

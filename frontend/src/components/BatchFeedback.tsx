@@ -2,6 +2,7 @@
 
 import { Box, Button, Heading, Text } from "@chakra-ui/react";
 import { type ResultItem } from "./QuizResultCard";
+import type { ResultAction } from "./ResultCardActions";
 import { QuizResultsGroupedList } from "./QuizResultsGroupedList";
 
 interface BatchFeedbackProps {
@@ -9,10 +10,10 @@ interface BatchFeedbackProps {
   isFinal: boolean;
   onContinue: () => void;
   onSeeResults: () => void;
-  onOverride: (item: ResultItem) => void;
-  onUndo: (item: ResultItem) => void;
-  onSkip: (item: ResultItem) => void;
-  onResume: (item: ResultItem) => void;
+  onOverride: ResultAction;
+  onUndo: ResultAction;
+  onSkip: ResultAction;
+  onResume: ResultAction;
 }
 
 export function BatchFeedback({
@@ -25,8 +26,9 @@ export function BatchFeedback({
   onSkip,
   onResume,
 }: BatchFeedbackProps) {
-  const correctCount = items.filter((r) => r.correct && !r.isSkipped).length;
-  const incorrectCount = items.filter((r) => !r.correct && !r.isSkipped).length;
+  const notSavedCount = items.filter((r) => r.saveError).length;
+  const correctCount = items.filter((r) => !r.saveError && r.correct && !r.isSkipped).length;
+  const incorrectCount = items.filter((r) => !r.saveError && !r.correct && !r.isSkipped).length;
 
   return (
     <Box>
@@ -41,6 +43,11 @@ export function BatchFeedback({
         <Text color="red.fg" fontWeight="bold">
           Incorrect: {incorrectCount}
         </Text>
+        {notSavedCount > 0 && (
+          <Text color="orange.fg" fontWeight="bold">
+            Not saved: {notSavedCount}
+          </Text>
+        )}
       </Box>
 
       <Box pb={20}>

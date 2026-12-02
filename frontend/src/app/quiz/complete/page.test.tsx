@@ -169,11 +169,13 @@ describe("SessionCompletePage", () => {
         ...mockResults[0],
         learnedAt: "2026-03-16T00:00:00Z",
         nextReviewDate: "2027-06-15",
+        attemptId: 31n,
       },
       {
         ...mockResults[1],
         learnedAt: "2026-03-16T00:00:00Z",
         nextReviewDate: "2027-06-20",
+        attemptId: 32n,
       },
     ];
 
@@ -196,7 +198,7 @@ describe("SessionCompletePage", () => {
 
       await waitFor(() => {
         expect(client.quizClient.overrideAnswer).toHaveBeenCalledWith(
-          expect.objectContaining({ noteId: 2n, markCorrect: true })
+          expect.objectContaining({ noteId: 2n, attemptId: 32n, markCorrect: true })
         );
       });
 
@@ -255,7 +257,7 @@ describe("SessionCompletePage", () => {
 
       await waitFor(() => {
         expect(client.quizClient.undoOverrideAnswer).toHaveBeenCalledWith(
-          expect.objectContaining({ noteId: 2n })
+          expect.objectContaining({ noteId: 2n, attemptId: 32n })
         );
       });
 

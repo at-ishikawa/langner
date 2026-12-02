@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/config"
 	"github.com/at-ishikawa/langner/internal/dictionary/rapidapi"
 	"github.com/at-ishikawa/langner/internal/inference"
@@ -1663,7 +1665,7 @@ func TestQuizHandler_SkipWord_FromNotebookDetailPage(t *testing.T) {
 	connectErr, ok := err.(*connect.Error)
 	require.True(t, ok)
 	assert.Equal(t, connect.CodeNotFound, connectErr.Code())
-	assert.Contains(t, err.Error(), "no database configured")
+	assert.Equal(t, "Couldn't exclude this word. (Error ACT-102)", connectErr.Message())
 
 	// Now wire the repository (what main.go must do) and retry.
 	mockRepo := mock_notebook.NewMockNoteRepository(ctrl)
@@ -1779,7 +1781,7 @@ func TestQuizHandler_OverrideAnswer_FromSession(t *testing.T) {
 			},
 		}, nil,
 	)
-	_, err = handler.SubmitAnswer(
+	submitResp, err := handler.SubmitAnswer(
 		context.Background(),
 		connect.NewRequest(&apiv1.SubmitAnswerRequest{
 			NoteId:         noteID,
@@ -1788,16 +1790,57 @@ func TestQuizHandler_OverrideAnswer_FromSession(t *testing.T) {
 		}),
 	)
 	require.NoError(t, err)
+	learnedAt := submitResp.Msg.GetLearnedAt()
+	require.NotEmpty(t, learnedAt)
+	markIncorrect := false
 
 	// Override the answer (correct -> incorrect)
 	resp, err := handler.OverrideAnswer(
 		context.Background(),
 		connect.NewRequest(&apiv1.OverrideAnswerRequest{
-			NoteId: noteID, LearnedAt: "2026-01-01",
+			NoteId: noteID, LearnedAt: learnedAt, MarkCorrect: &markIncorrect,
 		}),
 	)
 	require.NoError(t, err)
-	assert.NotNil(t, resp)
+	assert.NotEmpty(t, resp.Msg.GetNextReviewDate(), "a saved override reports its new review date")
+	assert.Equal(t, "understood", resp.Msg.GetOriginalStatus())
+
+	// Nothing to change is an error the learner sees, never an empty success.
+	tests := []struct {
+		name     string
+		req      *apiv1.OverrideAnswerRequest
+		wantCode connect.Code
+		wantMsg  string
+		wantLog  []string // the server log line carries the code and the detail
+	}{
+		{
+			name:     "no attempt on that date",
+			req:      &apiv1.OverrideAnswerRequest{NoteId: noteID, LearnedAt: "2020-01-01", MarkCorrect: &markIncorrect},
+			wantCode: connect.CodeNotFound,
+			wantMsg:  "Couldn't mark this answer incorrect. (Error OVR-102)",
+			wantLog:  []string{"code=OVR-102", "learned_at=2020-01-01", "notebook=test-vocab", "has no notebook attempt dated 2020-01-01"},
+		},
+		{
+			name:     "no mark_correct",
+			req:      &apiv1.OverrideAnswerRequest{NoteId: noteID, LearnedAt: learnedAt},
+			wantCode: connect.CodeInvalidArgument,
+			wantMsg:  "mark_correct is required",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logs := captureLogs(t)
+			_, err := handler.OverrideAnswer(context.Background(), connect.NewRequest(tt.req))
+			require.Error(t, err)
+			assert.Equal(t, tt.wantCode, connect.CodeOf(err))
+			assert.Contains(t, rpcMessage(t, err), tt.wantMsg)
+			for _, want := range tt.wantLog {
+				assert.Contains(t, logs.String(), want)
+			}
+			assert.NotContains(t, rpcMessage(t, err), "2020-01-01", "the learner never sees attempt dates")
+			assert.NotContains(t, rpcMessage(t, err), "test-vocab", "…or notebook ids")
+		})
+	}
 }
 
 func TestQuizHandler_UndoOverrideAnswer_FromSession(t *testing.T) {
@@ -1830,7 +1873,7 @@ func TestQuizHandler_UndoOverrideAnswer_FromSession(t *testing.T) {
 			},
 		}, nil,
 	)
-	_, err = handler.SubmitAnswer(
+	submitResp, err := handler.SubmitAnswer(
 		context.Background(),
 		connect.NewRequest(&apiv1.SubmitAnswerRequest{
 			NoteId:         noteID,
@@ -1839,26 +1882,37 @@ func TestQuizHandler_UndoOverrideAnswer_FromSession(t *testing.T) {
 		}),
 	)
 	require.NoError(t, err)
+	learnedAt := submitResp.Msg.GetLearnedAt()
+	markIncorrect := false
 
 	// Override the answer
-	_, err = handler.OverrideAnswer(
+	overrideResp, err := handler.OverrideAnswer(
 		context.Background(),
 		connect.NewRequest(&apiv1.OverrideAnswerRequest{
-			NoteId: noteID, LearnedAt: "2026-01-01",
+			NoteId: noteID, LearnedAt: learnedAt, MarkCorrect: &markIncorrect,
 		}),
 	)
 	require.NoError(t, err)
 
 	// Undo the override
-	resp, err := handler.UndoOverrideAnswer(
-		context.Background(),
-		connect.NewRequest(&apiv1.UndoOverrideAnswerRequest{
-			NoteId:    noteID,
-			LearnedAt: "2026-01-01",
-		}),
-	)
+	undo := &apiv1.UndoOverrideAnswerRequest{
+		NoteId:               noteID,
+		LearnedAt:            learnedAt,
+		OriginalQuality:      overrideResp.Msg.GetOriginalQuality(),
+		OriginalStatus:       overrideResp.Msg.GetOriginalStatus(),
+		OriginalIntervalDays: overrideResp.Msg.GetOriginalIntervalDays(),
+	}
+	resp, err := handler.UndoOverrideAnswer(context.Background(), connect.NewRequest(undo))
 	require.NoError(t, err)
-	assert.NotNil(t, resp)
+	assert.True(t, resp.Msg.GetCorrect(), "undo restores the original correct answer")
+	assert.NotEmpty(t, resp.Msg.GetNextReviewDate())
+
+	// Undo of an attempt that isn't there is an error, never an empty success.
+	undo.LearnedAt = "2020-01-01"
+	_, err = handler.UndoOverrideAnswer(context.Background(), connect.NewRequest(undo))
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+	assert.Equal(t, "Couldn't undo this change. (Error OVR-108)", rpcMessage(t, err))
 }
 
 func TestQuizHandler_OverrideAnswer_WithDBFallback(t *testing.T) {
@@ -1890,7 +1944,7 @@ func TestQuizHandler_OverrideAnswer_WithDBFallback(t *testing.T) {
 			},
 		}, nil,
 	)
-	_, err = handler.SubmitAnswer(
+	submitResp, err := handler.SubmitAnswer(
 		context.Background(),
 		connect.NewRequest(&apiv1.SubmitAnswerRequest{
 			NoteId:         noteID,
@@ -1899,23 +1953,25 @@ func TestQuizHandler_OverrideAnswer_WithDBFallback(t *testing.T) {
 		}),
 	)
 	require.NoError(t, err)
+	learnedAt := submitResp.Msg.GetLearnedAt()
+	markIncorrect := false
 
 	// Clear the session store to simulate session expiry
 	handler.mu.Lock()
 	handler.noteStore = make(map[int64]quiz.Card)
 	handler.mu.Unlock()
 
-	// Without a noteRepository, the override should fail with NOT_FOUND
+	// Without a noteRepository, the override should fail with NOT_FOUND and
+	// say in plain words, with an error code, that nothing was changed.
 	_, err = handler.OverrideAnswer(
 		context.Background(),
 		connect.NewRequest(&apiv1.OverrideAnswerRequest{
-			NoteId: noteID, LearnedAt: "2026-01-01",
+			NoteId: noteID, LearnedAt: learnedAt, MarkCorrect: &markIncorrect,
 		}),
 	)
 	require.Error(t, err)
-	connectErr, ok := err.(*connect.Error)
-	require.True(t, ok)
-	assert.Equal(t, connect.CodeNotFound, connectErr.Code())
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+	assert.Equal(t, "Couldn't mark this answer incorrect. (Error ACT-102)", rpcMessage(t, err))
 
 	// Set up a mock note repository
 	mockRepo := mock_notebook.NewMockNoteRepository(ctrl)
@@ -1939,11 +1995,11 @@ func TestQuizHandler_OverrideAnswer_WithDBFallback(t *testing.T) {
 	resp, err := handler.OverrideAnswer(
 		context.Background(),
 		connect.NewRequest(&apiv1.OverrideAnswerRequest{
-			NoteId: noteID, LearnedAt: "2026-01-01",
+			NoteId: noteID, LearnedAt: learnedAt, MarkCorrect: &markIncorrect,
 		}),
 	)
 	require.NoError(t, err)
-	assert.NotNil(t, resp)
+	assert.NotEmpty(t, resp.Msg.GetNextReviewDate())
 
 	// Verify learning history file was updated
 	historyPath := filepath.Join(learningDir, "test-vocab.yml")
@@ -2001,4 +2057,51 @@ func TestQuizHandler_SkipWord_WithCustomDate(t *testing.T) {
 	)
 	require.NoError(t, err)
 	assert.NotNil(t, resp)
+}
+
+// TestResolveBatch pins that every answer whose card can't be found carries an
+// error with the code of why, in request order, while the resolvable answers still
+// resolve — no answer is silently dropped.
+func TestResolveBatch(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	handler := newTestHandler(t, mock_inference.NewMockClient(ctrl))
+	mockRepo := mock_notebook.NewMockNoteRepository(ctrl)
+	handler.SetNoteRepository(mockRepo)
+	store := map[int64]quiz.Card{sessionIDBase + 1: {Entry: "from the session"}}
+	mockRepo.EXPECT().FindByID(gomock.Any(), int64(10)).Return(nil, assert.AnError)
+	mockRepo.EXPECT().FindByID(gomock.Any(), int64(11)).Return(nil, nil)
+	mockRepo.EXPECT().FindByID(gomock.Any(), int64(12)).Return(&notebook.NoteRecord{Entry: "break the ice"}, nil)
+	mockRepo.EXPECT().FindByID(gomock.Any(), int64(13)).Return(&notebook.NoteRecord{Entry: "lose one's temper"}, nil)
+
+	noteIDs := []int64{sessionIDBase + 1, sessionIDBase + 2, 10, 11, 12, 13}
+	var gotNotes []string
+	cards, errs := resolveBatch(context.Background(), handler, store, noteIDs, make([]string, len(noteIDs)),
+		func(notes []*notebook.NoteRecord, _ []string) ([]quiz.Card, []error) {
+			for _, n := range notes {
+				gotNotes = append(gotNotes, n.Entry)
+			}
+			return []quiz.Card{{Entry: "break the ice"}, {}}, []error{nil, errors.New("not a quiz card")}
+		})
+
+	assert.Equal(t, []string{"break the ice", "lose one's temper"}, gotNotes, "only found notes are resolved, in order")
+	require.Len(t, errs, len(noteIDs))
+	assert.NoError(t, errs[0])
+	assert.Equal(t, "from the session", cards[0].Entry)
+	assert.Equal(t, apperr.SaveSessionGone, apperr.CodeOf(errs[1]))
+	assert.Equal(t, apperr.SaveNoteLookupFailed, apperr.CodeOf(errs[2]))
+	assert.ErrorIs(t, errs[2], assert.AnError, "the detail keeps the lookup failure for the log")
+	assert.Equal(t, apperr.SaveNoteMissing, apperr.CodeOf(errs[3]))
+	assert.NoError(t, errs[4])
+	assert.Equal(t, "break the ice", cards[4].Entry)
+	assert.EqualError(t, errs[5], "not a quiz card")
+
+	t.Run("no note database", func(t *testing.T) {
+		bare := newTestHandler(t, mock_inference.NewMockClient(ctrl))
+		_, errs := resolveBatch(context.Background(), bare, store, []int64{7}, []string{""},
+			func([]*notebook.NoteRecord, []string) ([]quiz.Card, []error) {
+				t.Fatal("must not resolve without a note database")
+				return nil, nil
+			})
+		assert.Equal(t, apperr.SaveNoDatabase, apperr.CodeOf(errs[0]))
+	})
 }

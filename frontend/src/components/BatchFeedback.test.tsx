@@ -15,6 +15,7 @@ const mockItems: ResultItem[] = [
     userAnswer: "start a conversation",
     noteId: BigInt(1),
     learnedAt: "2026-03-16T00:00:00Z",
+    attemptId: BigInt(1),
   },
   {
     index: 1,
@@ -26,6 +27,7 @@ const mockItems: ResultItem[] = [
     userAnswer: "to become happy",
     noteId: BigInt(2),
     learnedAt: "2026-03-16T00:00:00Z",
+    attemptId: BigInt(2),
   },
 ];
 

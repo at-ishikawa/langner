@@ -1,6 +1,7 @@
 package learning
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/notebook"
 )
 
@@ -666,4 +668,79 @@ func TestYAMLLearningRepository_WriteAll_RoutesQuizTypesToCorrectSlots(t *testin
 	assert.Len(t, expr.ReverseLogs, 1, "reverse quiz_type → ReverseLogs")
 	assert.Len(t, expr.EtymologyOriginLogs, 1,
 		"etymology_origin quiz_type → EtymologyOriginLogs")
+}
+
+// TestYAMLLearningRepository_UpdateLog pins that the YAML store rewrites the
+// matching attempt and returns ErrLogNotFound — leaving the file untouched —
+// when no attempt matches, instead of reporting an empty success.
+func TestYAMLLearningRepository_UpdateLog(t *testing.T) {
+	const history = `- metadata:
+    id: demo-book
+    title: "Session 1"
+  scenes:
+    - metadata:
+        title: "demo-scene"
+      expressions:
+        - expression: break the ice
+          learned_logs:
+            - status: misunderstood
+              learned_at: "2026-06-29"
+              quality: 1
+              interval_days: 1
+              quiz_type: notebook
+`
+	values := &UpdateLogValues{Status: "understood", Quality: 4, IntervalDays: 7}
+	tests := []struct {
+		name         string
+		in           UpdateLogInput
+		wantNotFound bool
+		wantErr      bool
+	}{
+		{
+			name: "matching attempt is rewritten",
+			in:   UpdateLogInput{Expression: "break the ice", QuizType: "notebook", LearnedAt: time.Date(2026, 6, 29, 0, 0, 0, 0, time.UTC), Values: values},
+		},
+		{
+			name:         "no attempt on that date",
+			in:           UpdateLogInput{Expression: "break the ice", QuizType: "notebook", LearnedAt: time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC), Values: values},
+			wantErr:      true,
+			wantNotFound: true,
+		},
+		{
+			name:         "no such expression",
+			in:           UpdateLogInput{Expression: "lose one's temper", QuizType: "notebook", LearnedAt: time.Date(2026, 6, 29, 0, 0, 0, 0, time.UTC), Values: values},
+			wantErr:      true,
+			wantNotFound: true,
+		},
+		{
+			name:    "no values",
+			in:      UpdateLogInput{Expression: "break the ice", QuizType: "notebook", LearnedAt: time.Date(2026, 6, 29, 0, 0, 0, 0, time.UTC)},
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "demo-book.yml")
+			require.NoError(t, os.WriteFile(path, []byte(history), 0o644))
+			tt.in.NotebookName = "demo-book"
+
+			res, err := NewYAMLLearningRepository(dir, nil).UpdateLog(t.Context(), tt.in)
+			raw, readErr := os.ReadFile(path)
+			require.NoError(t, readErr)
+			if tt.wantErr {
+				require.Error(t, err)
+				assert.Equal(t, tt.wantNotFound, errors.Is(err, ErrLogNotFound))
+				if tt.wantNotFound {
+					assert.Equal(t, apperr.OverrideYAMLNoAttempt, apperr.CodeOf(err))
+				}
+				assert.Equal(t, history, string(raw), "a failed override must not touch the file")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, "misunderstood", res.OriginalStatus)
+			assert.Equal(t, "understood", res.NewStatus)
+			assert.Contains(t, string(raw), "status: understood")
+		})
+	}
 }

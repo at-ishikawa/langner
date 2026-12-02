@@ -2,13 +2,14 @@
 
 import { Box, Heading, Text, VStack } from "@chakra-ui/react";
 import { QuizResultCard, type ResultItem } from "./QuizResultCard";
+import type { ResultAction } from "./ResultCardActions";
 
 interface QuizResultsGroupedListProps {
   items: ResultItem[];
-  onOverride: (item: ResultItem) => void;
-  onUndo: (item: ResultItem) => void;
-  onSkip: (item: ResultItem) => void;
-  onResume: (item: ResultItem) => void;
+  onOverride: ResultAction;
+  onUndo: ResultAction;
+  onSkip: ResultAction;
+  onResume: ResultAction;
 }
 
 export function QuizResultsGroupedList({
@@ -18,12 +19,34 @@ export function QuizResultsGroupedList({
   onSkip,
   onResume,
 }: QuizResultsGroupedListProps) {
-  const correctResults = items.filter((r) => r.correct && !r.isSkipped);
-  const incorrectResults = items.filter((r) => !r.correct && !r.isSkipped);
-  const skippedResults = items.filter((r) => r.isSkipped);
+  const notSavedResults = items.filter((r) => r.saveError);
+  const saved = items.filter((r) => !r.saveError);
+  const correctResults = saved.filter((r) => r.correct && !r.isSkipped);
+  const incorrectResults = saved.filter((r) => !r.correct && !r.isSkipped);
+  const skippedResults = saved.filter((r) => r.isSkipped);
 
   return (
     <>
+      {notSavedResults.length > 0 && (
+        <Box mb={6}>
+          <Heading size="md" color="orange.fg" mb={2}>
+            Not saved
+          </Heading>
+          <VStack align="stretch" gap={2}>
+            {notSavedResults.map((r) => (
+              <QuizResultCard
+                key={r.key}
+                item={r}
+                onOverride={onOverride}
+                onUndo={onUndo}
+                onSkip={onSkip}
+                onResume={onResume}
+              />
+            ))}
+          </VStack>
+        </Box>
+      )}
+
       {incorrectResults.length > 0 && (
         <Box mb={6}>
           <Heading size="md" color="red.fg" mb={2}>

@@ -1,6 +1,7 @@
 package quiz
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"go.uber.org/mock/gomock"
 	"gopkg.in/yaml.v3"
 
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/config"
 	"github.com/at-ishikawa/langner/internal/dictionary/rapidapi"
 	"github.com/at-ishikawa/langner/internal/inference"
@@ -380,4 +382,69 @@ func TestService_OverrideAnswer_PersistsCorrectionToYAML_StandardFlashcard(t *te
 	require.Len(t, logs, 1)
 	assert.Equal(t, notebook.LearnedStatus("understood"), logs[0].Status)
 	assert.Equal(t, 4, logs[0].Quality)
+}
+
+// TestService_OverrideAnswer_NothingToChange pins that OverrideAnswer and
+// UndoOverrideAnswer report an error — never an empty success — when there is
+// nothing to rewrite, and leave the file untouched (issue #123).
+func TestService_OverrideAnswer_NothingToChange(t *testing.T) {
+	const history = `- metadata:
+    notebook_id: test-story
+    title: "Chapter One"
+  scenes:
+    - metadata:
+        title: "Opening"
+      expressions:
+        - expression: "preposterous"
+          learned_logs:
+            - status: misunderstood
+              learned_at: "2026-06-29T10:00:00Z"
+              quality: 1
+              quiz_type: notebook
+              interval_days: 1
+`
+	markCorrect := true
+	base := CardInfo{NotebookName: "test-story", StoryTitle: "Chapter One", SceneTitle: "Opening", Expression: "preposterous", LearnedAt: "2026-06-29", MarkCorrect: &markCorrect}
+	tests := []struct {
+		name     string
+		edit     func(info *CardInfo)
+		quizType notebook.QuizType
+		undo     bool
+		wantCode apperr.Code // set when the attempt is missing: ErrLogNotFound with this code
+	}{
+		{name: "unknown word", edit: func(info *CardInfo) { info.Expression = "lose one's temper" }, quizType: notebook.QuizTypeNotebook, wantCode: apperr.OverrideNotInHistory},
+		{name: "no attempt on that date", edit: func(info *CardInfo) { info.LearnedAt = "2026-06-30" }, quizType: notebook.QuizTypeNotebook, wantCode: apperr.OverrideNoAttemptOnDate},
+		{name: "no attempt of that quiz type", edit: func(*CardInfo) {}, quizType: notebook.QuizTypeReverse, wantCode: apperr.OverrideNoAttemptOnDate},
+		{name: "no mark_correct", edit: func(info *CardInfo) { info.MarkCorrect = nil }, quizType: notebook.QuizTypeNotebook},
+		{name: "undo of an attempt that isn't there", edit: func(info *CardInfo) { info.LearnedAt = "2026-06-30" }, quizType: notebook.QuizTypeNotebook, undo: true, wantCode: apperr.OverrideYAMLNoAttempt},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			learningDir := t.TempDir()
+			path := filepath.Join(learningDir, "test-story.yml")
+			require.NoError(t, os.WriteFile(path, []byte(history), 0644))
+			svc := NewService(config.NotebooksConfig{
+				StoriesDirectories:     []string{t.TempDir()},
+				LearningNotesDirectory: learningDir,
+			}, inference.StaticResolver(mock_inference.NewMockClient(gomock.NewController(t))), make(map[string]rapidapi.Response),
+				learning.NewYAMLLearningRepository(learningDir, nil), config.QuizConfig{})
+			info := base
+			tt.edit(&info)
+
+			var err error
+			if tt.undo {
+				_, _, err = svc.UndoOverrideAnswer(0, info, tt.quizType)
+			} else {
+				_, err = svc.OverrideAnswer(0, info, tt.quizType)
+			}
+			require.Error(t, err)
+			assert.Equal(t, tt.wantCode != "", errors.Is(err, learning.ErrLogNotFound))
+			if tt.wantCode != "" {
+				assert.Equal(t, tt.wantCode, apperr.CodeOf(err))
+			}
+			raw, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, history, string(raw), "nothing is written")
+		})
+	}
 }

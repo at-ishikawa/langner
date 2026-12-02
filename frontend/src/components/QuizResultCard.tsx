@@ -1,10 +1,11 @@
 "use client";
 
-import { Box, Button, Text } from "@chakra-ui/react";
+import { Box, Text } from "@chakra-ui/react";
 import type { WordDetail } from "@/store/quizStore";
 import { WordDetailView } from "./WordDetailView";
 import { OriginBreakdown, type OriginPartDisplay } from "./OriginBreakdown";
 import { PronounceButton } from "./PronounceButton";
+import { ResultCardActions, type ResultAction } from "./ResultCardActions";
 
 export type { OriginPartDisplay };
 
@@ -21,6 +22,9 @@ export interface ResultItem {
    * override targets the exact sense the card came from. */
   senseId?: string;
   learnedAt?: string;
+  /** attemptId identifies the saved attempt for Mark as correct / incorrect
+   * and Undo; without it (an unsaved answer) those buttons aren't shown. */
+  attemptId?: bigint;
   isOverridden?: boolean;
   isSkipped?: boolean;
   originalCorrect: boolean;
@@ -37,10 +41,17 @@ export interface ResultItem {
    * are rendered via originBreakdown — the wordDetail passed to
    * WordDetailView has its originParts stripped to avoid duplication. */
   wordDetail?: WordDetail;
+  /** saveError is the server's message that this answer was NOT saved —
+   * plain words and an error code, shown as is. Such an answer was not
+   * graded: it is shown as "Not saved" with the message, never as
+   * correct/incorrect, and has nothing to override or exclude. */
+  saveError?: string;
 }
 
+type StatusKind = "correct" | "incorrect" | "skipped" | "notSaved";
+
 interface StatusChipProps {
-  kind: "correct" | "incorrect" | "skipped";
+  kind: StatusKind;
 }
 
 function StatusChip({ kind }: StatusChipProps) {
@@ -48,6 +59,7 @@ function StatusChip({ kind }: StatusChipProps) {
     correct: { bg: "green.subtle", color: "green.fg", glyph: "✓", label: "Correct" },
     incorrect: { bg: "red.subtle", color: "red.fg", glyph: "✗", label: "Incorrect" },
     skipped: { bg: "gray.subtle", color: "gray.fg", glyph: "—", label: "Excluded" },
+    notSaved: { bg: "orange.subtle", color: "orange.fg", glyph: "!", label: "Not saved" },
   }[kind];
 
   return (
@@ -74,10 +86,10 @@ function StatusChip({ kind }: StatusChipProps) {
 
 interface QuizResultCardProps {
   item: ResultItem;
-  onOverride: (item: ResultItem) => void;
-  onUndo: (item: ResultItem) => void;
-  onSkip: (item: ResultItem) => void;
-  onResume: (item: ResultItem) => void;
+  onOverride: ResultAction;
+  onUndo: ResultAction;
+  onSkip: ResultAction;
+  onResume: ResultAction;
 }
 
 export function QuizResultCard({
@@ -87,23 +99,26 @@ export function QuizResultCard({
   onSkip,
   onResume,
 }: QuizResultCardProps) {
-  const statusKind: "correct" | "incorrect" | "skipped" = item.isSkipped
-    ? "skipped"
-    : item.correct
-      ? "correct"
-      : "incorrect";
+  const statusKind: StatusKind = item.saveError
+    ? "notSaved"
+    : item.isSkipped
+      ? "skipped"
+      : item.correct
+        ? "correct"
+        : "incorrect";
 
-  const borderColor = item.isSkipped
-    ? "border"
-    : item.correct
-      ? "green.emphasized"
-      : "red.emphasized";
+  const borderColor = {
+    correct: "green.emphasized",
+    incorrect: "red.emphasized",
+    skipped: "border",
+    notSaved: "orange.emphasized",
+  }[statusKind];
 
   // "Your answer" chip styling
-  const answerChipBg = item.correct ? "green.subtle" : "red.subtle";
-  const answerChipBorder = item.correct ? "green.emphasized" : "red.emphasized";
-  const answerIcon = item.correct ? "✓" : "✗";
-  const answerIconColor = item.correct ? "green.fg" : "red.fg";
+  const answerChipBg = item.saveError ? "bg.muted" : item.correct ? "green.subtle" : "red.subtle";
+  const answerChipBorder = item.saveError ? "border" : item.correct ? "green.emphasized" : "red.emphasized";
+  const answerIcon = item.saveError ? "?" : item.correct ? "✓" : "✗";
+  const answerIconColor = item.saveError ? "fg.muted" : item.correct ? "green.fg" : "red.fg";
 
   return (
     <Box
@@ -125,8 +140,9 @@ export function QuizResultCard({
           )}
         </Text>
         {/* The entry (headword) is always revealed on this result card, so
-            playing its pronunciation leaks nothing. */}
-        <PronounceButton text={item.entry} />
+            playing its pronunciation leaks nothing. An unsaved reverse answer
+            has no entry (the server couldn't find its card). */}
+        {item.entry && <PronounceButton text={item.entry} />}
 
         {(item.pronunciation || item.partOfSpeech) && (
           <Text fontSize="xs" color="fg.muted" flexShrink={0}>
@@ -217,52 +233,15 @@ export function QuizResultCard({
         </Box>
       )}
 
-      {/* Footer: Mark as correct/Incorrect, Undo when overridden, Exclude/Resume. */}
-      <Box display="flex" flexWrap="wrap" gap={2} alignItems="center">
-        {!item.isOverridden && !item.isSkipped && item.noteId && item.learnedAt && (
-          <Button
-            size="sm"
-            variant="outline"
-            colorPalette={item.correct ? "red" : "brand"}
-            onClick={() => onOverride(item)}
-          >
-            {item.correct ? "Mark as incorrect" : "Mark as correct"}
-          </Button>
-        )}
-
-        {item.isOverridden && item.noteId && item.learnedAt && (
-          <Button
-            size="sm"
-            variant="ghost"
-            colorPalette="brand"
-            onClick={() => onUndo(item)}
-          >
-            Undo override
-          </Button>
-        )}
-
-        {item.isSkipped
-          ? item.noteId && (
-              <Button
-                size="sm"
-                variant="outline"
-                colorPalette="brand"
-                onClick={() => onResume(item)}
-              >
-                Resume
-              </Button>
-            )
-          : !item.isOverridden && item.noteId && (
-              <Button
-                size="sm"
-                variant="outline"
-                colorPalette="gray"
-                onClick={() => onSkip(item)}
-              >
-                Exclude
-              </Button>
-            )}
-      </Box>
+      {/* Footer: Mark as correct/Incorrect, Undo when overridden, Exclude/Resume.
+          An unsaved answer has nothing to act on, so it shows why instead. */}
+      {item.saveError ? (
+        <Text role="alert" color="red.fg" fontSize="sm">
+          {item.saveError}
+        </Text>
+      ) : (
+        <ResultCardActions item={item} onOverride={onOverride} onUndo={onUndo} onSkip={onSkip} onResume={onResume} />
+      )}
     </Box>
   );
 }

@@ -3,12 +3,15 @@ package learning
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/jmoiron/sqlx"
 
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/database"
 )
 
@@ -23,7 +26,7 @@ import (
 // computes them (quiz.Service.OverrideAnswer replays the series through
 // the interval calculator; UndoOverrideAnswer passes the captured
 // originals), so every store writes exactly the same values and none of
-// them guesses an interval. A nil Values is a no-op.
+// them guesses an interval. Values, QuizType and LearnedAt are required.
 type UpdateLogInput struct {
 	// UserID scopes the override to the caller's own logs (auth Phase 2): the
 	// DB UPDATE only matches a learning_logs row whose user_id equals this, so a
@@ -55,10 +58,24 @@ type UpdateLogValues struct {
 	IntervalDays int
 }
 
+// ErrLogNotFound is returned by UpdateLog when no learning log matches the
+// lookup keys (the note or the attempt itself is missing), so nothing was
+// written. Callers must surface it; it is never a silent success.
+var ErrLogNotFound = errors.New("learning log not found")
+
+// NotFound returns ErrLogNotFound with the error code of the lookup that
+// missed and a detail naming what was missing. The detail is for the server
+// log; the learner sees only the code (see apperr).
+func NotFound(code apperr.Code, format string, args ...any) error {
+	return apperr.Errorf(code, format+": %w", append(args, ErrLogNotFound)...)
+}
+
+// errUpdateLogInput is returned by UpdateLog when the input is missing the
+// values or the keys that identify the log.
+var errUpdateLogInput = errors.New("update learning log: values, quiz type and learned_at are required")
+
 // UpdateLogResult reports the pre-change values and the recomputed
-// next-review date. Found is false when no row/entry matched the
-// lookup keys; callers must treat that as a no-op (matches the
-// rows-affected=0 semantics of SQL UPDATE).
+// next-review date of the rewritten log.
 type UpdateLogResult struct {
 	OriginalQuality      int
 	OriginalStatus       string
@@ -67,7 +84,6 @@ type UpdateLogResult struct {
 	NewStatus            string
 	NewIntervalDays      int
 	NewNextReviewDate    string
-	Found                bool
 }
 
 // LearningRepository defines operations for managing learning logs.
@@ -298,11 +314,13 @@ func (r *DBLearningRepository) Create(ctx context.Context, log *LearningLog) err
 	// etymology origin logs carry origin_id, grammar logs carry correction_id.
 	// user_id is likewise NULLIF'd — runtime writes always carry it (validated
 	// above), but keeping NULLIF makes the column shape identical to BatchCreate.
+	// RETURNING id hands the new row's id back on log.ID: the quiz returns it
+	// as the attempt id, which Mark as correct / Undo identify the row by.
 	query := `INSERT INTO learning_logs (user_id, note_id, origin_id, correction_id, status, learned_at, quality, response_time_ms, quiz_type, interval_days, source_notebook_id, concept_key)
-		VALUES (NULLIF($1, 0::bigint), NULLIF($2, 0::bigint), NULLIF($3, 0::bigint), NULLIF($4, 0::bigint), $5, $6, $7, $8, $9, $10, $11, $12)`
-	_, err := r.db.ExecContext(ctx, query,
-		log.UserID, log.NoteID, log.OriginID, log.CorrectionID, log.Status, log.LearnedAt, log.Quality, log.ResponseTimeMs, log.QuizType, log.IntervalDays, log.SourceNotebookID, log.ConceptKey)
-	if err != nil {
+		VALUES (NULLIF($1, 0::bigint), NULLIF($2, 0::bigint), NULLIF($3, 0::bigint), NULLIF($4, 0::bigint), $5, $6, $7, $8, $9, $10, $11, $12)
+		RETURNING id`
+	if err := r.db.GetContext(ctx, &log.ID, query,
+		log.UserID, log.NoteID, log.OriginID, log.CorrectionID, log.Status, log.LearnedAt, log.Quality, log.ResponseTimeMs, log.QuizType, log.IntervalDays, log.SourceNotebookID, log.ConceptKey); err != nil {
 		return fmt.Errorf("insert learning log: %w", err)
 	}
 	return nil
@@ -577,40 +595,56 @@ func (r *DBLearningRepository) BatchCreate(ctx context.Context, logs []*Learning
 // card.noteId you got back from Start*Quiz" honest.
 //
 // If either the note or the log can't be found the call returns
-// Found=false with no error — callers treat that as a soft no-op.
+// ErrLogNotFound and writes nothing.
 func (r *DBLearningRepository) UpdateLog(ctx context.Context, in UpdateLogInput) (UpdateLogResult, error) {
 	if in.Values == nil || in.QuizType == "" || in.LearnedAt.IsZero() {
-		return UpdateLogResult{}, nil
+		return UpdateLogResult{}, errUpdateLogInput
 	}
 
 	// Resolve DB note id from expression/originalExpression. Fall
 	// back to in.NoteID only when neither lookup key is present, so
 	// callers that already know the real DB id (rare, but keeps the
 	// API forward-compatible) can still use it.
-	noteID := int64(0)
-	if in.ID != "" {
+	// A grammar attempt is keyed by its correction (grammar_corrections, by
+	// notebook + sense id), not by a note, so it targets correction_id.
+	targetColumn := "note_id"
+	var targetID int64
+	var err error
+	switch {
+	case in.QuizType == grammarQuizType && in.ID != "":
+		targetColumn = "correction_id"
+		err = r.db.GetContext(ctx, &targetID,
+			`SELECT id FROM grammar_corrections WHERE notebook_id = $1 AND sense_id = $2`,
+			in.NotebookName, in.ID)
+	case in.ID != "":
 		// Id-bearing override: resolve the note by its stable sense_id so we
-		// target the exact sense the card carried (falls through to a soft
-		// no-op when no row has that id yet — e.g. a fresh import).
-		if err := r.db.GetContext(ctx, &noteID,
-			`SELECT id FROM notes WHERE sense_id = $1`, in.ID); err != nil {
-			return UpdateLogResult{}, nil
-		}
-	} else if in.Expression != "" {
+		// target the exact sense the card carried.
+		err = r.db.GetContext(ctx, &targetID, `SELECT id FROM notes WHERE sense_id = $1`, in.ID)
+	case in.Expression != "":
 		entry := in.OriginalExpression
 		if entry == "" {
 			entry = in.Expression
 		}
-		if err := r.db.GetContext(ctx, &noteID,
+		err = r.db.GetContext(ctx, &targetID,
 			`SELECT id FROM notes WHERE "usage" = $1 AND entry = $2`,
-			in.Expression, entry); err != nil {
-			// No note matches — soft no-op.
-			return UpdateLogResult{}, nil
+			in.Expression, entry)
+	case in.NoteID > 0:
+		targetID = in.NoteID
+	default:
+		return UpdateLogResult{}, errUpdateLogInput
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		switch {
+		case targetColumn == "correction_id":
+			return UpdateLogResult{}, NotFound(apperr.OverrideDBNoGrammarCorrection, "there is no grammar correction %q in notebook %s", in.ID, in.NotebookName)
+		case in.ID != "":
+			return UpdateLogResult{}, NotFound(apperr.OverrideDBNoNoteForSenseID, "there is no word with id %q in the database", in.ID)
+		default:
+			return UpdateLogResult{}, NotFound(apperr.OverrideDBNoNoteForExpression, "there is no word %q in the database", in.Expression)
 		}
-	} else if in.NoteID > 0 {
-		noteID = in.NoteID
-	} else {
-		return UpdateLogResult{}, nil
+	}
+	if err != nil {
+		return UpdateLogResult{}, fmt.Errorf("find %s target: %w", in.QuizType, err)
 	}
 
 	// Find the row + read originals. DATE() lets the frontend pass a
@@ -627,19 +661,19 @@ func (r *DBLearningRepository) UpdateLog(ctx context.Context, in UpdateLogInput)
 	// 2). in.UserID == 0 (YAML/single-tenant dev) leaves the filter off via the
 	// "$4 = 0 OR user_id = $4" guard, matching every row as before.
 	var cur currentRow
-	err := r.db.GetContext(ctx, &cur, `
+	err = r.db.GetContext(ctx, &cur, `
 		SELECT id, status, quality, interval_days, learned_at
 		FROM learning_logs
-		WHERE note_id = $1 AND quiz_type = $2 AND DATE(learned_at) = $3::date
+		WHERE `+targetColumn+` = $1 AND quiz_type = $2 AND DATE(learned_at) = $3::date
 		  AND ($4 = 0 OR user_id = $4)
 		ORDER BY learned_at DESC LIMIT 1`,
-		noteID, in.QuizType, in.LearnedAt.Format("2006-01-02"), in.UserID)
+		targetID, in.QuizType, in.LearnedAt.Format("2006-01-02"), in.UserID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return UpdateLogResult{}, NotFound(apperr.OverrideDBNoAttemptOnDate, "the database has no %s attempt of %q dated %s for your account",
+			in.QuizType, firstNonEmpty(in.Expression, in.ID), in.LearnedAt.Format("2006-01-02"))
+	}
 	if err != nil {
-		// No row matches — treat as soft no-op so callers in
-		// MultiLearningRepository don't fail the whole override when
-		// the YAML side succeeded but the DB doesn't have the log yet
-		// (e.g. fresh import that hasn't replayed the latest quiz).
-		return UpdateLogResult{}, nil
+		return UpdateLogResult{}, fmt.Errorf("find learning log: %w", err)
 	}
 
 	newStatus, newQuality, newIntervalDays := in.Values.Status, in.Values.Quality, in.Values.IntervalDays
@@ -660,7 +694,6 @@ func (r *DBLearningRepository) UpdateLog(ctx context.Context, in UpdateLogInput)
 		NewStatus:            newStatus,
 		NewIntervalDays:      newIntervalDays,
 		NewNextReviewDate:    cur.LearnedAt.AddDate(0, 0, newIntervalDays).Format("2006-01-02"),
-		Found:                true,
 	}, nil
 }
 
@@ -689,4 +722,13 @@ func (r *DBLearningRepository) BatchDelete(ctx context.Context, ids []int64) err
 		}
 		return nil
 	})
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }

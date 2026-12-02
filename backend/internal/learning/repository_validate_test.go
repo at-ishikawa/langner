@@ -151,8 +151,8 @@ func TestDBLearningRepository_Create_RejectsUncomputedInterval(t *testing.T) {
 		defer db.Close()
 		repo := NewDBLearningRepository(sqlx.NewDb(db, "pgx"))
 
-		mock.ExpectExec("INSERT INTO learning_logs").
-			WillReturnResult(sqlmock.NewResult(1, 1))
+		mock.ExpectQuery("INSERT INTO learning_logs").
+			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(1)))
 
 		err = repo.Create(context.Background(), &LearningLog{
 			UserID: 7, NoteID: 1258, Status: "understood", LearnedAt: base,
@@ -168,8 +168,8 @@ func TestDBLearningRepository_Create_RejectsUncomputedInterval(t *testing.T) {
 		defer db.Close()
 		repo := NewDBLearningRepository(sqlx.NewDb(db, "pgx"))
 
-		mock.ExpectExec("INSERT INTO learning_logs").
-			WillReturnResult(sqlmock.NewResult(1, 1))
+		mock.ExpectQuery("INSERT INTO learning_logs").
+			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(1)))
 
 		err = repo.Create(context.Background(), &LearningLog{
 			UserID: 7, NoteID: 1258, Status: "misunderstood", LearnedAt: base,

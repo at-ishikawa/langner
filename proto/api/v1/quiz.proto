@@ -239,6 +239,18 @@ message SubmitAnswerResponse {
   // frontend echoes it back on OverrideAnswer/UndoOverrideAnswer so the
   // override targets the exact sense the card came from (not the expression).
   string sense_id = 8;
+  // error is set, in a batch response, on an answer whose card could not be
+  // resolved: it was NOT graded and NOT saved. It is the message to show as
+  // is — plain words and an error code (e.g. "This answer wasn't saved.
+  // (Error SAV-208)"); the server logs the detail under the same code.
+  // correct is false and learned_at / next_review_date are empty. Empty for
+  // every answer that was saved.
+  string error = 9;
+  // attempt_id is the id of the attempt this answer saved (its learning log
+  // row). The frontend sends it back on OverrideAnswer / UndoOverrideAnswer,
+  // which rewrite exactly that attempt. 0 when nothing was saved, or when the
+  // server keeps learning history in YAML (no row ids).
+  int64 attempt_id = 10;
 }
 
 message BatchSubmitAnswersRequest {
@@ -326,6 +338,11 @@ message SubmitReverseAnswerResponse {
   repeated string images = 10;
   // sense_id — see SubmitAnswerResponse.sense_id.
   string sense_id = 11;
+  // error — see SubmitAnswerResponse.error.
+  string error = 12;
+  // attempt_id — see SubmitAnswerResponse.attempt_id. 0 for a synonym that
+  // awaits the learner's retry (nothing saved yet).
+  int64 attempt_id = 13;
 }
 
 message BatchSubmitReverseAnswersRequest {
@@ -376,6 +393,8 @@ message SubmitFreeformAnswerResponse {
   repeated string images = 11;
   // sense_id — see SubmitAnswerResponse.sense_id.
   string sense_id = 12;
+  // attempt_id — see SubmitAnswerResponse.attempt_id.
+  int64 attempt_id = 13;
 }
 
 // Override Answer
@@ -405,6 +424,12 @@ message OverrideAnswerRequest {
   // origin's own aggregate result and schedule are left untouched.
   optional string word_expression = 7;
   optional bool word_excluded = 8;
+  // attempt_id is the attempt to override, echoed from the submit response's
+  // attempt_id. When set, the server rewrites exactly that attempt (it must
+  // be the caller's, of quiz_type, and the newest of its word's attempts)
+  // and ignores note_id / sense_id / learned_at. 0 (a server that keeps
+  // learning history in YAML) finds the attempt by note and learned_at.
+  int64 attempt_id = 9;
 }
 
 message OverrideAnswerResponse {
@@ -430,6 +455,8 @@ message UndoOverrideAnswerRequest {
   reserved 7;
   // sense_id — see OverrideAnswerRequest.sense_id.
   string sense_id = 8;
+  // attempt_id — see OverrideAnswerRequest.attempt_id.
+  int64 attempt_id = 9;
 }
 
 message UndoOverrideAnswerResponse {
@@ -665,6 +692,12 @@ message SubmitRelearnAnswerResponse {
   // vocab/reverse/grammar cards.
   string literal = 12;
 
+  // error is set, in a batch response, on an answer whose relearn card could
+  // not be found: it was NOT graded. It is the message to show as is — plain
+  // words and an error code (see SubmitAnswerResponse.error). Empty for every
+  // graded answer.
+  string error = 13;
+
   // NOTE: intentionally NO next_review_date and NO learned_at. The Relearn
   // Quiz writes no learning history, so there is no schedule to show and no
   // log to override.
@@ -764,6 +797,12 @@ message GrammarBlankResult {
   // assessment is the grader's per-answer critique — what THIS answer still got
   // wrong and how to fix it. Empty when the answer was correct or skipped.
   string assessment = 10;
+  // error is set on a blank that could not be resolved: it was NOT graded and
+  // NOT saved. It is the message to show as is — plain words and an error code
+  // (see SubmitAnswerResponse.error). Empty for every blank that was saved.
+  string error = 11;
+  // attempt_id — see SubmitAnswerResponse.attempt_id.
+  int64 attempt_id = 12;
 }
 
 // Grammar Mistake Review Messages — a standalone review surface listing a

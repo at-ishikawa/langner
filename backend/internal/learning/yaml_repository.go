@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/notebook"
 )
 
@@ -456,10 +457,10 @@ func (r *YAMLLearningRepository) Create(_ context.Context, log *LearningLog) err
 
 // UpdateLog writes in.Values onto the YAML log entry identified by the
 // lookup keys via updater.SetLogValues, which also rewrites the paired
-// entry of a freeform answer.
+// entry of a freeform answer. Returns ErrLogNotFound when no entry matches.
 func (r *YAMLLearningRepository) UpdateLog(_ context.Context, in UpdateLogInput) (UpdateLogResult, error) {
 	if in.Values == nil {
-		return UpdateLogResult{}, nil
+		return UpdateLogResult{}, errUpdateLogInput
 	}
 	dir := r.directory
 	histories, err := notebook.NewLearningHistories(dir)
@@ -479,7 +480,8 @@ func (r *YAMLLearningRepository) UpdateLog(_ context.Context, in UpdateLogInput)
 		IntervalDays:       in.Values.IntervalDays,
 	})
 	if !res.Found {
-		return UpdateLogResult{}, nil
+		return UpdateLogResult{}, NotFound(apperr.OverrideYAMLNoAttempt, "no %s log of %q (id %q) dated %s in the learning history of notebook %s",
+			in.QuizType, in.Expression, in.ID, in.LearnedAt.Format("2006-01-02"), in.NotebookName)
 	}
 
 	notePath := filepath.Join(dir, in.NotebookName+".yml")
@@ -494,7 +496,6 @@ func (r *YAMLLearningRepository) UpdateLog(_ context.Context, in UpdateLogInput)
 		NewStatus:            in.Values.Status,
 		NewIntervalDays:      in.Values.IntervalDays,
 		NewNextReviewDate:    res.NewNextReviewDate,
-		Found:                true,
 	}, nil
 }
 
