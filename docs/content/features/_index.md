@@ -23,6 +23,8 @@ Sort a mix of words into groups that share an etymological root (plus a
 Each root family has its own review schedule, separate from the words'
 Standard/Reverse schedules. Decoys come from the optional `look_alikes`
 list on an etymology origin (see `examples/etymology/SCHEMA.md`).
+Root families answered wrong are re-drilled in Relearn (practice only, nothing
+is saved) until they are answered correctly.
 
 ## Spaced Repetition
 

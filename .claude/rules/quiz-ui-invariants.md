@@ -8,7 +8,8 @@ Check these before touching any of:
 
 - `frontend/src/components/RelearnGrammarPost.tsx`, `frontend/src/components/RelearnOriginPost.tsx`, `frontend/src/app/quiz/relearn/session/page.tsx` — the grammar Relearn post, the Relearn origin family card, and the single-card relearn screen
 - `frontend/src/app/quiz/grammar/page.tsx`, `frontend/src/components/GrammarFeedbackCard.tsx`, `frontend/src/components/GrammarCorrectionBody.tsx`, `frontend/src/lib/grammarSegments.ts` — the live grammar quiz + shared grammar feedback
-- `frontend/src/store/relearnStore.ts` (`groupIntoItems`) — how missed cards fold into grammar posts / origin family screens; `internal/quiz/relearn.go` (`primaryOriginPart`) — how a missed vocabulary word becomes an origin family card
+- `frontend/src/store/relearnStore.ts` (`groupIntoItems`, `rootFamilyRetry`) — how missed cards fold into grammar posts / origin family screens and how a root-family round re-queues; `internal/quiz/relearn.go` (`primaryOriginPart`) — how a missed vocabulary word becomes an origin family card; `internal/quiz/relearn_root_family.go` — which missed root families enter Relearn and how their rounds are built
+- `frontend/src/components/RootFamilyRoundCard.tsx`, `frontend/src/components/RootFamilyFeedback.tsx` — the Roots round, shared by the Roots quiz and the Relearn root-family round (`relearnTargets`)
 - `frontend/src/components/QuizResultCard.tsx`, `frontend/src/components/FeedbackActions.tsx`, `frontend/src/components/AnswerInput.tsx` — the shared answer/feedback surfaces and the flags they read
 - backend: `internal/server/quiz_handler_grammar.go`, `internal/server/quiz_handler_relearn.go`, `internal/server/quiz_handler_batch.go` (`skippedGradeResult`), `internal/quiz/word_actions.go` (`SkipWord` / `ResumeWord`), `internal/notebook/learning_history_updater.go` (`SetSkippedAt` / `ClearSkippedAt`)
 
@@ -47,6 +48,16 @@ The origin family card (`RelearnOriginPost.tsx`) shows, **only after the card is
 - Sourced from the SAME origin resolution the card already uses: the backend groups every vocabulary word by its `primaryOriginPart` (`buildRelearnOriginFamilies` in `internal/quiz/relearn.go`), reusing the one folding rule (L2) — it does NOT fork a second origin lookup. Carried on `RelearnCard.related_words` (`OriginFamilyMember{word, meaning}`) and threaded through `relearnStore` (`RelearnOriginGroup.relatedWords`).
 
 Do not move it into the question state, do not drop the drilled-word exclusion, and do not re-add a `skipped_at` filter here.
+
+### Relearn root-family round — the Roots quiz's round, persisting nothing
+
+Root families missed in the Roots quiz are re-drilled in Relearn. Rules that must hold:
+
+- **Which families:** a quizzable family whose NEWEST `root_family_logs` row for this user is incorrect and inside the Relearn window (the same window rule as a missed word), not excluded (`root_family_skips`), in a notebook the user can see. Keyed only by `RootFamilyKey.Canonical()` (L2) — no second lookup.
+- **Card shape:** the Roots quiz's own round (`RootFamilyRoundCard` with `relearnTargets`): sort into unlabeled groups, then name each root. Rounds are composed by the Roots quiz's composer with the missed families as the "due" set, so several misses share rounds of 2–3 families; a lone miss gets a non-missed **companion** family from the same notebook (or its look-alikes) so the sort means something. A companion is graded and shown but labeled "not counted" and never re-queued. A miss with no companion and no look-alikes is counted as `undrillable_root_families` and shown on the start screen — never dropped silently. Meanings stay hidden until feedback.
+- **Persists nothing:** `SubmitRelearnRootFamilyRound` reuses the Roots grading (sort + lenient meaning grader) and writes NO `root_family_logs` row and no word log; there is no Exclude / Resume and no next-review date on the Relearn feedback. A miss therefore stays in Relearn until it ages out of the window or is answered correctly in the Roots quiz.
+- **Stateless:** the round carries its family keys; submit re-resolves them from the notebooks on any instance. A round none of whose families is still missed (max window) is `RLN-103`; an unknown family is `RFQ-103` — always a coded, visible error.
+- **In-session re-drill:** queue-only, like `completeOrigin` / `completeGrammarPost`: the targets answered wrong re-queue at the back as a smaller round (`rootFamilyRetry` — wrong targets + companions + their look-alikes; if that leaves one family with nothing to sort against, the right families stay as companions) until every target is answered correctly. No RPC writes.
 
 ## U2 — Skip and exclude are separate flags/paths, end to end
 
