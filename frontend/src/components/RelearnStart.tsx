@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Box, Button, Spinner, Text, VStack } from "@chakra-ui/react";
-import { quizClient, type RelearnCard } from "@/lib/client";
-import { useRelearnStore } from "@/store/relearnStore";
+import { quizClient, messageForActionError, type RelearnCard, type RelearnRootFamilyRound } from "@/lib/client";
+import { relearnCountLabel, useRelearnStore } from "@/store/relearnStore";
 
 const WINDOW_OPTIONS = [
   { hours: 6, label: "6 hours" },
@@ -16,11 +16,14 @@ const WINDOW_OPTIONS = [
 // RelearnStart is the Relearn tab's content: pick a look-back window, see how
 // many words are pooled, and start. It renders inline under the Quiz hub's tab
 // row (no page chrome of its own), so the Relearn tab behaves like the
-// Vocabulary / Etymology tabs.
+// Vocabulary / Etymology tabs. The pool holds the missed words and the root
+// families missed in the Roots quiz (as Roots rounds); both are counted.
 export default function RelearnStart() {
   const router = useRouter();
   const [windowHours, setWindowHours] = useState(24);
   const [cards, setCards] = useState<RelearnCard[]>([]);
+  const [rootRounds, setRootRounds] = useState<RelearnRootFamilyRound[]>([]);
+  const [undrillable, setUndrillable] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const seedQueue = useRelearnStore((s) => s.seedQueue);
@@ -31,9 +34,13 @@ export default function RelearnStart() {
     try {
       const res = await quizClient.startRelearnQuiz({ windowHours: hours });
       setCards(res.cards ?? []);
-    } catch {
-      setError("Failed to load the relearn pool. Please try again.");
+      setRootRounds(res.rootFamilyRounds ?? []);
+      setUndrillable(res.undrillableRootFamilies ?? 0);
+    } catch (err) {
+      setError(messageForActionError(err, "Failed to load the relearn pool. Please try again."));
       setCards([]);
+      setRootRounds([]);
+      setUndrillable(0);
     } finally {
       setLoading(false);
     }
@@ -43,9 +50,12 @@ export default function RelearnStart() {
     void loadPool(windowHours);
   }, [windowHours, loadPool]);
 
+  const familyCount = rootRounds.reduce((n, r) => n + r.targets.length, 0);
+  const empty = cards.length === 0 && familyCount === 0;
+
   const handleStart = () => {
-    if (cards.length === 0) return;
-    seedQueue(cards);
+    if (empty) return;
+    seedQueue(cards, rootRounds);
     router.push("/quiz/relearn/session");
   };
 
@@ -88,7 +98,7 @@ export default function RelearnStart() {
         <Text color="red.fg" fontSize="sm" py={2} role="alert">
           {error}
         </Text>
-      ) : cards.length === 0 ? (
+      ) : empty ? (
         <Box textAlign="center" py={4}>
           <Text fontSize="2xl">🎉</Text>
           <Text fontSize="sm" fontWeight="medium" mt={1}>
@@ -100,7 +110,13 @@ export default function RelearnStart() {
         </Box>
       ) : (
         <Text fontSize="sm" fontWeight="medium" py={2} aria-live="polite">
-          {cards.length} {cards.length === 1 ? "word" : "words"} to relearn
+          {relearnCountLabel(cards.length, familyCount)} to relearn
+        </Text>
+      )}
+      {!loading && !error && undrillable > 0 && (
+        <Text fontSize="xs" color="fg.muted" role="status">
+          {undrillable} missed root {undrillable === 1 ? "family" : "families"} can&apos;t be re-drilled here: there is
+          no other root family or look-alike in its notebook to sort it against.
         </Text>
       )}
 
@@ -109,7 +125,7 @@ export default function RelearnStart() {
         w="full"
         mt={2}
         onClick={handleStart}
-        disabled={loading || cards.length === 0}
+        disabled={loading || empty}
       >
         Start
       </Button>

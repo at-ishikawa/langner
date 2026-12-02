@@ -7,10 +7,10 @@ import {
   quizClient,
   messageForActionError,
   messageForRpcError,
+  type RootFamilyKey,
   type RootFamilyRound,
-  type SubmitRootFamilyRoundResponse,
 } from "@/lib/client";
-import RootFamilyFeedback from "@/components/RootFamilyFeedback";
+import RootFamilyFeedback, { type RootFamilyRoundResult } from "@/components/RootFamilyFeedback";
 
 // RootFamilyRoundCard runs one round of the Root Family quiz:
 //
@@ -21,6 +21,10 @@ import RootFamilyFeedback from "@/components/RootFamilyFeedback";
 //
 // The screen only moves to the feedback once the server confirmed the round;
 // a failed submit shows its error (with its code) and stays on step 2.
+//
+// In Relearn (relearnTargets set) the same round re-drills recently missed root
+// families: it is graded by SubmitRelearnRootFamilyRound, which saves nothing,
+// and its feedback has no Exclude and no schedule (see RootFamilyFeedback).
 
 const NOT_RELATED = -1;
 
@@ -46,11 +50,15 @@ export function groupLabel(group: number): string {
 
 interface Props {
   round: RootFamilyRound;
-  isLast: boolean;
-  onNext: () => void;
+  // nextLabel names the button after the feedback; onNext gets the graded round.
+  nextLabel: string;
+  onNext: (result: RootFamilyRoundResult) => void;
+  // relearnTargets marks a Relearn round: the families being relearned (the
+  // others are companions).
+  relearnTargets?: RootFamilyKey[];
 }
 
-export default function RootFamilyRoundCard({ round, isLast, onNext }: Props) {
+export default function RootFamilyRoundCard({ round, nextLabel, onNext, relearnTargets }: Props) {
   const groupCount = round.families.length;
   // placement maps a word to its group index (NOT_RELATED for "Not related");
   // an unplaced word has no entry.
@@ -60,7 +68,7 @@ export default function RootFamilyRoundCard({ round, isLast, onNext }: Props) {
   const [step, setStep] = useState<Step>("sort");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<SubmitRootFamilyRoundResponse | null>(null);
+  const [result, setResult] = useState<RootFamilyRoundResult | null>(null);
   const dragging = useRef<string | null>(null);
 
   const unplaced = round.words.filter((w) => placement[w] === undefined);
@@ -99,14 +107,17 @@ export default function RootFamilyRoundCard({ round, isLast, onNext }: Props) {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await quizClient.submitRootFamilyRound({
+      const req = {
         families: round.families,
         groups: Array.from({ length: groupCount }, (_, g) => ({
           words: wordsIn(g),
           meaning: wordsIn(g).length > 0 ? meanings[g].trim() : "",
         })),
         notRelated: wordsIn(NOT_RELATED),
-      });
+      };
+      const res = relearnTargets
+        ? await quizClient.submitRelearnRootFamilyRound(req)
+        : await quizClient.submitRootFamilyRound(req);
       setResult(res);
       setStep("feedback");
     } catch (e) {
@@ -179,9 +190,9 @@ export default function RootFamilyRoundCard({ round, isLast, onNext }: Props) {
   if (step === "feedback" && result) {
     return (
       <VStack align="stretch" gap={4}>
-        <RootFamilyFeedback result={result} />
-        <Button colorPalette="brand" w="full" onClick={onNext}>
-          {isLast ? "Finish" : "Next round"}
+        <RootFamilyFeedback result={result} relearnTargets={relearnTargets} />
+        <Button colorPalette="brand" w="full" onClick={() => onNext(result)}>
+          {nextLabel}
         </Button>
       </VStack>
     );

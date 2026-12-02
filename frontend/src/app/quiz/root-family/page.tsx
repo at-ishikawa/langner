@@ -61,7 +61,7 @@ export default function RootFamilyQuizPage() {
         <RootFamilyRoundCard
           key={index}
           round={rounds[index]}
-          isLast={isLast}
+          nextLabel={isLast ? "Finish" : "Next round"}
           onNext={() => (isLast ? setDone(true) : setIndex(index + 1))}
         />
       </Box>

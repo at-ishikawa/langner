@@ -5,10 +5,18 @@ import { Box, Button, Spinner, Text, VStack } from "@chakra-ui/react";
 import {
   quizClient,
   messageForActionError,
+  type RootFamilyKey,
+  type RootFamilyLookAlikeResult,
   type RootFamilyResult,
-  type SubmitRootFamilyRoundResponse,
 } from "@/lib/client";
 import { PronounceButton } from "@/components/PronounceButton";
+import { rootFamilyKeyId } from "@/lib/rootFamily";
+
+// RootFamilyRoundResult is a graded round, from the Roots quiz or Relearn.
+export interface RootFamilyRoundResult {
+  families: RootFamilyResult[];
+  lookAlikes: RootFamilyLookAlikeResult[];
+}
 
 // RootFamilyFeedback shows a graded round: one card per root family — the
 // root, ✓/✗ for the sort and for the meaning, and EVERY word of the family with
@@ -16,6 +24,11 @@ import { PronounceButton } from "@/components/PronounceButton";
 // they were put — then the look-alikes. Each card has its own Exclude action, a
 // deliberate "stop quizzing this root family" that is separate from answering
 // wrong; its state changes only after the server confirmed it.
+//
+// In Relearn (relearnTargets set) nothing was saved: a card has no Exclude
+// (Relearn never excludes) and no schedule. It says instead whether the family
+// clears or comes back this session, or that it is a companion whose result is
+// not counted.
 
 // placedLabel names the group a word was put in: placed_group is 1-based and 0
 // means "Not related".
@@ -31,7 +44,13 @@ function Mark({ ok, label }: { ok: boolean; label: string }) {
   );
 }
 
-function FamilyCard({ family }: { family: RootFamilyResult }) {
+// relearnStatus is what a Relearn feedback card says about its family.
+function relearnStatus(family: RootFamilyResult, isTarget: boolean): string {
+  if (!isTarget) return "Companion — not counted.";
+  return family.correct ? "Relearned — cleared for this session." : "Comes back later this session.";
+}
+
+function FamilyCard({ family, relearn }: { family: RootFamilyResult; relearn?: { isTarget: boolean } }) {
   const [excluded, setExcluded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -152,18 +171,24 @@ function FamilyCard({ family }: { family: RootFamilyResult }) {
         })}
       </VStack>
 
-      <Box display="flex" alignItems="center" justifyContent="space-between" gap={2} mt={3} flexWrap="wrap">
-        <Text fontSize="xs" color="fg.muted">
-          {excluded
-            ? "Excluded — this root family won't be quizzed."
-            : family.nextReviewDate
-              ? `Next review: ${family.nextReviewDate}`
-              : "Due again next session"}
+      {relearn ? (
+        <Text fontSize="xs" color="fg.muted" mt={3} data-testid="relearn-family-status">
+          {relearnStatus(family, relearn.isTarget)}
         </Text>
-        <Button size="xs" variant="outline" disabled={busy} onClick={toggleExclude}>
-          {busy ? <Spinner size="xs" /> : excluded ? "Resume" : "Exclude from quiz"}
-        </Button>
-      </Box>
+      ) : (
+        <Box display="flex" alignItems="center" justifyContent="space-between" gap={2} mt={3} flexWrap="wrap">
+          <Text fontSize="xs" color="fg.muted">
+            {excluded
+              ? "Excluded — this root family won't be quizzed."
+              : family.nextReviewDate
+                ? `Next review: ${family.nextReviewDate}`
+                : "Due again next session"}
+          </Text>
+          <Button size="xs" variant="outline" disabled={busy} onClick={toggleExclude}>
+            {busy ? <Spinner size="xs" /> : excluded ? "Resume" : "Exclude from quiz"}
+          </Button>
+        </Box>
+      )}
       {error && (
         <Text role="alert" color="red.fg" fontSize="sm" mt={1}>
           {error}
@@ -173,11 +198,22 @@ function FamilyCard({ family }: { family: RootFamilyResult }) {
   );
 }
 
-export default function RootFamilyFeedback({ result }: { result: SubmitRootFamilyRoundResponse }) {
+export default function RootFamilyFeedback({
+  result,
+  relearnTargets,
+}: {
+  result: RootFamilyRoundResult;
+  relearnTargets?: RootFamilyKey[];
+}) {
+  const targetIds = new Set((relearnTargets ?? []).map(rootFamilyKeyId));
   return (
     <VStack align="stretch" gap={3}>
       {result.families.map((f) => (
-        <FamilyCard key={`${f.key?.notebookId}|${f.key?.origin}|${f.key?.language}|${f.key?.sense}`} family={f} />
+        <FamilyCard
+          key={rootFamilyKeyId(f.key)}
+          family={f}
+          relearn={relearnTargets ? { isTarget: targetIds.has(rootFamilyKeyId(f.key)) } : undefined}
+        />
       ))}
       {result.lookAlikes.length > 0 && (
         <Box p={4} bg="panel" borderWidth="1px" borderColor="border" borderRadius="lg">

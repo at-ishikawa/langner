@@ -142,6 +142,8 @@ export type {
   RootFamilyMemberResult,
   RootFamilyLookAlikeResult,
   SubmitRootFamilyRoundResponse,
+  RelearnRootFamilyRound,
+  SubmitRelearnRootFamilyRoundResponse,
 } from "@/gen-protos/api/v1/quiz_pb";
 
 export { QuizType } from "@/gen-protos/api/v1/quiz_pb";

@@ -82,7 +82,7 @@ const response = {
 function renderCard(onNext = vi.fn()) {
   render(
     <ChakraProvider value={defaultSystem}>
-      <RootFamilyRoundCard round={round} isLast={false} onNext={onNext} />
+      <RootFamilyRoundCard round={round} nextLabel="Next round" onNext={onNext} />
     </ChakraProvider>,
   );
   return onNext;

@@ -3,11 +3,12 @@
 import { useRouter } from "next/navigation";
 import { Box, Button, Heading, Text, VStack } from "@chakra-ui/react";
 import { PageShell } from "@/components/PageShell";
-import { useRelearnStore } from "@/store/relearnStore";
+import { relearnCountLabel, useRelearnStore } from "@/store/relearnStore";
 
 export default function RelearnCompletePage() {
   const router = useRouter();
   const clearedCount = useRelearnStore((s) => s.clearedCount);
+  const clearedFamilies = useRelearnStore((s) => s.clearedFamilies);
   const totalAnswers = useRelearnStore((s) => s.totalAnswers);
   const reset = useRelearnStore((s) => s.reset);
 
@@ -26,11 +27,11 @@ export default function RelearnCompletePage() {
         <Text fontSize="3xl">✅</Text>
         <Heading size="md" mt={2}>Relearn complete</Heading>
         <Text fontSize="sm" mt={2}>
-          You cleared {clearedCount} {clearedCount === 1 ? "word" : "words"}.
+          You cleared {relearnCountLabel(clearedCount, clearedFamilies)}.
         </Text>
         <Text fontSize="xs" color="fg.muted" mt={1}>
           Total answers: {totalAnswers}
-          {totalAnswers > clearedCount ? " (some came around more than once)" : ""}
+          {totalAnswers > clearedCount + clearedFamilies ? " (some came around more than once)" : ""}
         </Text>
         <Text fontSize="xs" color="fg.muted" mt={3}>
           Nothing was saved to your history or schedule.

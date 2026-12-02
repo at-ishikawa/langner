@@ -6,7 +6,8 @@ import { useRelearnStore } from "@/store/relearnStore";
 import type { RelearnCard } from "@/lib/client";
 
 const startRelearnQuiz = vi.fn();
-vi.mock("@/lib/client", () => ({
+vi.mock("@/lib/client", async () => ({
+  messageForActionError: (await vi.importActual<typeof import("@/lib/client")>("@/lib/client")).messageForActionError,
   quizClient: {
     startRelearnQuiz: (...args: unknown[]) => startRelearnQuiz(...args),
   },
