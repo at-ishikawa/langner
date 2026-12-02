@@ -136,7 +136,7 @@ export default function RelearnSessionPage() {
   // (rootFamilyRetry → completeRootFamilyRound) until each is right; the key
   // includes attempt so a re-queued round remounts fresh.
   if (front.kind === "roots") {
-    const { round, targets, attempt } = front.roots;
+    const { round, targets, notebookNames, attempt } = front.roots;
     return (
       <QuizScaffold label={relearnLabel} progress={relearnProgress}>
         <Box pb={8}>
@@ -147,6 +147,7 @@ export default function RelearnSessionPage() {
             key={`${targets.map(rootFamilyKeyId).join(",")} #${attempt}`}
             round={round}
             relearnTargets={targets}
+            relearnNotebookNames={notebookNames}
             nextLabel="Continue"
             onNext={(result) => {
               const targetIds = new Set(targets.map(rootFamilyKeyId));

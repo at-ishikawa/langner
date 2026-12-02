@@ -31,6 +31,7 @@ function item(families: RootFamilyKey[], targets: RootFamilyKey[], lookAlikes: s
   return {
     round: { families, words, hasNotRelatedGroup: lookAlikes.length > 0 } as unknown as RootFamilyRound,
     targets,
+    notebookNames: { nb: "Invented Roots" },
     attempt: 0,
   };
 }
@@ -65,6 +66,7 @@ describe("rootFamilyRetry", () => {
     expect(retry?.round.words).toEqual(["glorbify", "glorpish", "glorbin"]);
     expect(retry?.round.hasNotRelatedGroup).toBe(true);
     expect(retry?.attempt).toBe(1);
+    expect(retry?.notebookNames).toEqual({ nb: "Invented Roots" });
   });
 
   it("drops right targets but keeps companions", () => {
@@ -92,7 +94,7 @@ describe("completeRootFamilyRound", () => {
   beforeEach(() => useRelearnStore.getState().reset());
 
   const serverRound = (it: RelearnRootFamilyItem) =>
-    ({ round: it.round, targets: it.targets }) as unknown as RelearnRootFamilyRound;
+    ({ round: it.round, targets: it.targets, notebookNames: it.notebookNames }) as unknown as RelearnRootFamilyRound;
 
   it("seeds root-family rounds after the word screens", () => {
     useRelearnStore.getState().seedQueue([{ entry: "a" } as RelearnCard], [serverRound(item([glorb, vexan], [glorb]))]);

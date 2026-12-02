@@ -40,6 +40,7 @@ const missedRound = {
     hasNotRelatedGroup: true,
   },
   targets: [glorb],
+  notebookNames: { nb: "Invented Roots" },
 } as unknown as RelearnRootFamilyRound;
 
 function response(glorbCorrect: boolean) {
@@ -156,6 +157,26 @@ describe("Relearn session — root families", () => {
     expect(useRelearnStore.getState().totalAnswers).toBe(2);
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/quiz/relearn/complete"));
     expect(excludeRootFamily).not.toHaveBeenCalled();
+  });
+
+  it("names the notebook of a companion borrowed from another notebook", async () => {
+    // vexanare now comes from another notebook the learner has played.
+    const borrowed = { ...vexan, notebookId: "other-nb" };
+    const round = {
+      ...missedRound,
+      round: { ...missedRound.round, families: [glorb, borrowed] },
+      notebookNames: { nb: "Invented Roots", "other-nb": "Invented Verbs" },
+    } as unknown as RelearnRootFamilyRound;
+    useRelearnStore.getState().reset();
+    useRelearnStore.getState().seedQueue([], [round]);
+    const res = response(true);
+    res.families[1].key = borrowed;
+    submitRelearnRootFamilyRound.mockResolvedValueOnce(res);
+    renderPage();
+    await playRound();
+    expect(screen.getByText("Companion from Invented Verbs — not counted.")).toBeInTheDocument();
+    expect(screen.getByText("Relearned — cleared for this session.")).toBeInTheDocument();
+    expect(screen.queryByText("Companion — not counted.")).not.toBeInTheDocument();
   });
 
   it("a failed check shows the coded error and keeps the round", async () => {

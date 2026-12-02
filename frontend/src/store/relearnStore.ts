@@ -97,6 +97,9 @@ export interface RelearnOriginGroup {
 export interface RelearnRootFamilyItem {
   round: RootFamilyRound;
   targets: RootFamilyKey[];
+  // notebookNames names the notebook of every family in the round (a
+  // companion may come from another notebook).
+  notebookNames: Record<string, string>;
   attempt: number;
 }
 
@@ -111,8 +114,10 @@ export type RelearnItem =
 // targets and the companions with their words, and the look-alikes of the kept
 // families; the targets answered right drop out — unless that would leave a
 // single family with nothing to sort against, in which case every family stays
-// (the right ones now as companions). The round's words are reused, so the
-// server resolves it exactly like the original.
+// (the right ones now as companions) — the original round, whose companions
+// already came from the server's companion pool, so it stays sortable. The
+// round's words are reused, so the server resolves it exactly like the
+// original.
 export function rootFamilyRetry(
   item: RelearnRootFamilyItem,
   result: { families: RootFamilyResult[]; lookAlikes: RootFamilyLookAlikeResult[] },
@@ -143,6 +148,7 @@ export function rootFamilyRetry(
   return {
     round: { ...item.round, families: kept.families, words: kept.words, hasNotRelatedGroup: kept.hasLookAlikes },
     targets: item.targets.filter((k) => wrong.has(rootFamilyKeyId(k))),
+    notebookNames: item.notebookNames,
     attempt: item.attempt + 1,
   };
 }
@@ -228,7 +234,9 @@ const initialState = {
 // follow the word screens.
 function rootFamilyItems(rounds: RelearnRootFamilyRound[]): RelearnItem[] {
   return rounds.flatMap((r) =>
-    r.round ? [{ kind: "roots" as const, roots: { round: r.round, targets: r.targets, attempt: 0 } }] : [],
+    r.round
+      ? [{ kind: "roots" as const, roots: { round: r.round, targets: r.targets, notebookNames: r.notebookNames, attempt: 0 } }]
+      : [],
   );
 }
 

@@ -54,11 +54,12 @@ interface Props {
   nextLabel: string;
   onNext: (result: RootFamilyRoundResult) => void;
   // relearnTargets marks a Relearn round: the families being relearned (the
-  // others are companions).
+  // others are companions). relearnNotebookNames names the round's notebooks.
   relearnTargets?: RootFamilyKey[];
+  relearnNotebookNames?: Record<string, string>;
 }
 
-export default function RootFamilyRoundCard({ round, nextLabel, onNext, relearnTargets }: Props) {
+export default function RootFamilyRoundCard({ round, nextLabel, onNext, relearnTargets, relearnNotebookNames }: Props) {
   const groupCount = round.families.length;
   // placement maps a word to its group index (NOT_RELATED for "Not related");
   // an unplaced word has no entry.
@@ -190,7 +191,7 @@ export default function RootFamilyRoundCard({ round, nextLabel, onNext, relearnT
   if (step === "feedback" && result) {
     return (
       <VStack align="stretch" gap={4}>
-        <RootFamilyFeedback result={result} relearnTargets={relearnTargets} />
+        <RootFamilyFeedback result={result} relearnTargets={relearnTargets} relearnNotebookNames={relearnNotebookNames} />
         <Button colorPalette="brand" w="full" onClick={() => onNext(result)}>
           {nextLabel}
         </Button>

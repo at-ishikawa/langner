@@ -44,13 +44,23 @@ function Mark({ ok, label }: { ok: boolean; label: string }) {
   );
 }
 
+// RelearnFamilyRole is a family's part in a Relearn round: a target, or a
+// companion — from another notebook than the targets (borrowedFrom names it)
+// or from theirs.
+interface RelearnFamilyRole {
+  isTarget: boolean;
+  borrowedFrom?: string;
+}
+
 // relearnStatus is what a Relearn feedback card says about its family.
-function relearnStatus(family: RootFamilyResult, isTarget: boolean): string {
-  if (!isTarget) return "Companion — not counted.";
+function relearnStatus(family: RootFamilyResult, role: RelearnFamilyRole): string {
+  if (!role.isTarget) {
+    return role.borrowedFrom ? `Companion from ${role.borrowedFrom} — not counted.` : "Companion — not counted.";
+  }
   return family.correct ? "Relearned — cleared for this session." : "Comes back later this session.";
 }
 
-function FamilyCard({ family, relearn }: { family: RootFamilyResult; relearn?: { isTarget: boolean } }) {
+function FamilyCard({ family, relearn }: { family: RootFamilyResult; relearn?: RelearnFamilyRole }) {
   const [excluded, setExcluded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -173,7 +183,7 @@ function FamilyCard({ family, relearn }: { family: RootFamilyResult; relearn?: {
 
       {relearn ? (
         <Text fontSize="xs" color="fg.muted" mt={3} data-testid="relearn-family-status">
-          {relearnStatus(family, relearn.isTarget)}
+          {relearnStatus(family, relearn)}
         </Text>
       ) : (
         <Box display="flex" alignItems="center" justifyContent="space-between" gap={2} mt={3} flexWrap="wrap">
@@ -201,18 +211,27 @@ function FamilyCard({ family, relearn }: { family: RootFamilyResult; relearn?: {
 export default function RootFamilyFeedback({
   result,
   relearnTargets,
+  relearnNotebookNames = {},
 }: {
   result: RootFamilyRoundResult;
   relearnTargets?: RootFamilyKey[];
+  relearnNotebookNames?: Record<string, string>;
 }) {
   const targetIds = new Set((relearnTargets ?? []).map(rootFamilyKeyId));
+  const targetNotebooks = new Set((relearnTargets ?? []).map((k) => k.notebookId));
+  const role = (f: RootFamilyResult): RelearnFamilyRole => {
+    const notebookId = f.key?.notebookId ?? "";
+    if (targetIds.has(rootFamilyKeyId(f.key))) return { isTarget: true };
+    if (targetNotebooks.has(notebookId)) return { isTarget: false };
+    return { isTarget: false, borrowedFrom: relearnNotebookNames[notebookId] || notebookId };
+  };
   return (
     <VStack align="stretch" gap={3}>
       {result.families.map((f) => (
         <FamilyCard
           key={rootFamilyKeyId(f.key)}
           family={f}
-          relearn={relearnTargets ? { isTarget: targetIds.has(rootFamilyKeyId(f.key)) } : undefined}
+          relearn={relearnTargets ? role(f) : undefined}
         />
       ))}
       {result.lookAlikes.length > 0 && (
