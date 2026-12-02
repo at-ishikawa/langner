@@ -36,7 +36,10 @@ import (
 // It asserts that a word due in both directions is asked only once (Standard),
 // that the combined count equals the number of cards the session asks, and that
 // each answer's log lands under its own quiz type (notebook for Standard,
-// reverse for Reverse) with nothing written under the other.
+// reverse for Reverse) with nothing written under the other. Mark as
+// incorrect / Undo on the Reverse answer, sent with its own quiz type and
+// attempt id the way the session's result cards send them, rewrite exactly that
+// attempt and leave the same word's Standard attempt alone.
 func TestCombinedSession_LivePostgres_Integration(t *testing.T) {
 	dsn := os.Getenv("LANGNER_INTEGRATION_DB_URL")
 	if dsn == "" {
@@ -120,10 +123,12 @@ func TestCombinedSession_LivePostgres_Integration(t *testing.T) {
 		}
 	}
 	require.NotZero(t, rainCheckID)
-	_, err = h.BatchSubmitAnswers(ctx, connect.NewRequest(&apiv1.BatchSubmitAnswersRequest{
+	seedRes, err := h.BatchSubmitAnswers(ctx, connect.NewRequest(&apiv1.BatchSubmitAnswersRequest{
 		Answers: []*apiv1.SubmitAnswerRequest{{NoteId: rainCheckID, Answer: "to postpone an invitation", ResponseTimeMs: 2000, NotebookName: "two-way"}},
 	}))
 	require.NoError(t, err)
+	rainCheckStandardAttempt := seedRes.Msg.GetResponses()[0].GetAttemptId()
+	require.NotZero(t, rainCheckStandardAttempt)
 
 	// The combined session.
 	standard := startStandard()
@@ -180,4 +185,51 @@ func TestCombinedSession_LivePostgres_Integration(t *testing.T) {
 		"to gradually collect a large amount of something",
 	}, nextMeanings)
 	assert.Equal(t, int32(3), combinedCount())
+
+	// Mark as incorrect / Undo on the Reverse answer of "take a rain check",
+	// whose Standard attempt (the seed) shares its note.
+	type attemptRow struct {
+		QuizType string `db:"quiz_type"`
+		Status   string `db:"status"`
+	}
+	attempt := func(id int64) attemptRow {
+		var row attemptRow
+		require.NoError(t, db.GetContext(ctx, &row, `SELECT quiz_type, status FROM learning_logs WHERE id = $1`, id))
+		return row
+	}
+	revAttempt := rr.GetAttemptId()
+	require.NotZero(t, revAttempt)
+	for _, r := range stdRes.Msg.GetResponses() {
+		require.NotZero(t, r.GetAttemptId())
+		require.NotEqual(t, revAttempt, r.GetAttemptId())
+	}
+	standardBefore := attempt(rainCheckStandardAttempt)
+	assert.Equal(t, attemptRow{QuizType: string(notebook.QuizTypeReverse), Status: "understood"}, attempt(revAttempt))
+
+	markIncorrect := false
+	// The Reverse attempt sent as Standard is refused and changes nothing.
+	_, err = h.OverrideAnswer(ctx, connect.NewRequest(&apiv1.OverrideAnswerRequest{
+		NoteId: reverse[0].GetNoteId(), SenseId: rr.GetSenseId(), QuizType: apiv1.QuizType_QUIZ_TYPE_STANDARD,
+		LearnedAt: rr.GetLearnedAt(), AttemptId: revAttempt, MarkCorrect: &markIncorrect,
+	}))
+	require.Error(t, err)
+	assert.Equal(t, "understood", attempt(revAttempt).Status)
+
+	overrideRes, err := h.OverrideAnswer(ctx, connect.NewRequest(&apiv1.OverrideAnswerRequest{
+		NoteId: reverse[0].GetNoteId(), SenseId: rr.GetSenseId(), QuizType: apiv1.QuizType_QUIZ_TYPE_REVERSE,
+		LearnedAt: rr.GetLearnedAt(), AttemptId: revAttempt, MarkCorrect: &markIncorrect,
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "misunderstood", attempt(revAttempt).Status)
+	assert.Equal(t, standardBefore, attempt(rainCheckStandardAttempt), "the Standard attempt of the same word is untouched")
+
+	_, err = h.UndoOverrideAnswer(ctx, connect.NewRequest(&apiv1.UndoOverrideAnswerRequest{
+		NoteId: reverse[0].GetNoteId(), SenseId: rr.GetSenseId(), QuizType: apiv1.QuizType_QUIZ_TYPE_REVERSE,
+		LearnedAt: rr.GetLearnedAt(), AttemptId: revAttempt,
+		OriginalQuality: overrideRes.Msg.GetOriginalQuality(), OriginalStatus: overrideRes.Msg.GetOriginalStatus(),
+		OriginalIntervalDays: overrideRes.Msg.GetOriginalIntervalDays(),
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "understood", attempt(revAttempt).Status)
+	assert.Equal(t, standardBefore, attempt(rainCheckStandardAttempt))
 }
