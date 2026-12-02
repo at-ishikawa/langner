@@ -4,13 +4,16 @@ import (
 	"context"
 	"sort"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
+	"github.com/at-ishikawa/langner/internal/bootstrap"
 	"github.com/at-ishikawa/langner/internal/dbseed"
+	"github.com/at-ishikawa/langner/internal/learning"
 )
 
 // Root families missed in the Roots quiz are re-drilled in Relearn, end to
@@ -126,5 +129,73 @@ func TestRelearnRootFamily_RealConfig_PG_Integration(t *testing.T) {
 		_, err := f.h.SubmitRelearnRootFamilyRound(userCtx(userID), connect.NewRequest(relearnRequest(answer(t, held.GetRound(), false))))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "(Error RLN-103)")
+	})
+}
+
+// A lone missed family — roots-untyped's ducere: the only quizzable root of
+// its notebook, no look-alikes — borrows its companion from ANOTHER notebook
+// the user has played the Roots quiz on; with none played it can't be
+// drilled and is counted, not dropped.
+func TestRelearnRootFamily_CrossNotebookCompanion_RealConfig_PG_Integration(t *testing.T) {
+	f := setupRootFamilyFixture(t)
+	userID, err := dbseed.SeedUser(context.Background(), f.db, "relearn-root-family-borrow", "")
+	require.NoError(t, err)
+
+	// The miss is recorded through the Roots quiz's own write path (the
+	// repository CreateLogs). The Roots quiz itself can only build ducere a
+	// round when it is started together with another notebook; seeding it
+	// directly keeps every other notebook unplayed.
+	repo := bootstrap.BuildStateRepositories(f.cfg.Notebooks, f.cfg.Quiz, f.db).RootFamily
+	ducere := learning.RootFamilyKey{NotebookID: "roots-untyped", Origin: "ducere", Language: "Latin"}
+	require.NoError(t, repo.CreateLogs(context.Background(), []learning.RootFamilyLog{{
+		UserID: userID, Key: ducere, Status: "misunderstood", Quality: 1, IntervalDays: 1, LearnedAt: time.Now().Add(-time.Hour),
+	}}))
+
+	t.Run("no other notebook played: counted as undrillable", func(t *testing.T) {
+		res := relearnStart(t, f.h, userID)
+		assert.Empty(t, res.GetRootFamilyRounds(), "visible but unplayed notebooks lend no companion")
+		assert.Equal(t, int32(1), res.GetUndrillableRootFamilies())
+	})
+
+	// Play the Roots quiz on root-families-demo (all right, so nothing there
+	// is missed): it becomes a notebook the user has played.
+	for _, round := range f.start(t, f.h, userID) {
+		_, err := f.h.SubmitRootFamilyRound(userCtx(userID), connect.NewRequest(answer(t, round, false)))
+		require.NoError(t, err)
+	}
+
+	t.Run("a played notebook lends the companion, named in the round", func(t *testing.T) {
+		res := relearnStart(t, f.h, userID)
+		assert.Zero(t, res.GetUndrillableRootFamilies())
+		require.Len(t, res.GetRootFamilyRounds(), 1)
+		r := res.GetRootFamilyRounds()[0]
+		require.Len(t, r.GetTargets(), 1)
+		assert.Equal(t, "ducere", r.GetTargets()[0].GetOrigin())
+		families := r.GetRound().GetFamilies()
+		require.Len(t, families, 2)
+		assert.Equal(t, "roots-untyped", families[0].GetNotebookId())
+		assert.Equal(t, rootFamilyNotebook, families[1].GetNotebookId(), "the companion comes from the played notebook, not an unplayed one")
+		assert.Equal(t, "Root Families (demo)", r.GetNotebookNames()[rootFamilyNotebook])
+		assert.Equal(t, "Untyped roots (demo)", r.GetNotebookNames()["roots-untyped"])
+
+		// A fresh server instance re-resolves the cross-notebook companion,
+		// grades both families and writes nothing.
+		logsBefore := f.count(t, `SELECT count(*) FROM root_family_logs`)
+		_, fresh := f.newHandler()
+		graded, err := fresh.SubmitRelearnRootFamilyRound(userCtx(userID), connect.NewRequest(relearnRequest(answer(t, r.GetRound(), false))))
+		require.NoError(t, err)
+		require.Len(t, graded.Msg.GetFamilies(), 2)
+		for _, fr := range graded.Msg.GetFamilies() {
+			assert.True(t, fr.GetCorrect(), fr.GetOrigin())
+		}
+		assert.Equal(t, logsBefore, f.count(t, `SELECT count(*) FROM root_family_logs`))
+
+		// A companion that doesn't resolve fails fast with a code.
+		bad := relearnRequest(answer(t, r.GetRound(), false))
+		bad.Families[1] = &apiv1.RootFamilyKey{NotebookId: "no-such-notebook", Origin: families[1].GetOrigin(), Language: families[1].GetLanguage()}
+		_, err = fresh.SubmitRelearnRootFamilyRound(userCtx(userID), connect.NewRequest(bad))
+		require.Error(t, err)
+		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+		assert.Contains(t, err.Error(), "(Error RFQ-103)")
 	})
 }

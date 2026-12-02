@@ -46,10 +46,13 @@ var rootFamilyAnswerKey = map[string]string{
 	"plimtic": "plimtor", "plimtomania": "plimtor",
 	"skarvid": "skarvus", "unskarvable": "skarvus",
 	"glorbin": "", "vexanthe": "",
+	// examples/definitions/roots-untyped: the lone root of its notebook.
+	"ductile": "ducere", "abduct": "ducere", "subduct": "ducere",
 }
 
 var rootFamilyMeanings = map[string]string{
 	"glorbare": "to shine", "vexanare": "to carry", "plimtor": "to fear", "skarvus": "to be afraid",
+	"ducere": "to lead",
 }
 
 type rootFamilyFixture struct {
