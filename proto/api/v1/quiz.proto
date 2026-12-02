@@ -65,6 +65,11 @@ service QuizService {
   rpc StartRelearnQuiz(StartRelearnQuizRequest) returns (StartRelearnQuizResponse);
   rpc SubmitRelearnAnswer(SubmitRelearnAnswerRequest) returns (SubmitRelearnAnswerResponse);
   rpc BatchSubmitRelearnAnswers(BatchSubmitRelearnAnswersRequest) returns (BatchSubmitRelearnAnswersResponse);
+  // SubmitRelearnRootFamilyRound grades a Relearn root-family round (one of
+  // StartRelearnQuizResponse.root_family_rounds) with the Roots quiz's own
+  // grading and writes NOTHING: no root family log, no word log. A round none
+  // of whose families is still recently missed is RLN-103.
+  rpc SubmitRelearnRootFamilyRound(SubmitRelearnRootFamilyRoundRequest) returns (SubmitRelearnRootFamilyRoundResponse);
 
   // Grammar Quiz — corrects grammar mistakes annotated in journal notebooks.
   // Each card shows a sentence with an incorrect span; the user types the fix,
@@ -88,7 +93,8 @@ service QuizService {
   // groups plus a "Not related" group for look-alike decoys), then name each
   // family's root meaning. Graded and scheduled PER ROOT FAMILY, keyed by
   // (notebook, origin, language, sense); it never reads or writes a word's
-  // Standard/Reverse history and is not part of Relearn. Every failure is a
+  // Standard/Reverse history. Families answered wrong are re-drilled in
+  // Relearn (SubmitRelearnRootFamilyRound). Every failure is a
   // coded error ("... (Error RFQ-1xx)"). Rounds are re-resolved from the
   // notebooks on submit (no server session).
   rpc GetRootFamilyOptions(GetRootFamilyOptionsRequest) returns (GetRootFamilyOptionsResponse);
@@ -588,6 +594,37 @@ message StartRelearnQuizRequest {
 
 message StartRelearnQuizResponse {
   repeated RelearnCard cards = 1;
+  // root_family_rounds re-drill the root families whose newest Roots quiz
+  // result inside the window is wrong (not excluded).
+  repeated RelearnRootFamilyRound root_family_rounds = 2;
+  // undrillable_root_families counts missed root families no round could be
+  // built for (no look-alikes and no other root family in their notebook).
+  int32 undrillable_root_families = 3;
+}
+
+// RelearnRootFamilyRound is a Roots quiz round in Relearn. targets are the
+// round's families being relearned; its other families are companions that
+// keep the sort meaningful — graded and shown, but not counted.
+message RelearnRootFamilyRound {
+  RootFamilyRound round = 1;
+  repeated RootFamilyKey targets = 2;
+}
+
+// SubmitRelearnRootFamilyRoundRequest is a sorted Relearn root-family round,
+// shaped like SubmitRootFamilyRoundRequest.
+message SubmitRelearnRootFamilyRoundRequest {
+  repeated RootFamilyKey families = 1 [
+    (buf.validate.field).repeated.min_items = 1
+  ];
+  repeated RootFamilyGroup groups = 2;
+  repeated string not_related = 3;
+}
+
+// SubmitRelearnRootFamilyRoundResponse is the graded round. Nothing is saved,
+// so learned_at / next_review_date of every family are empty.
+message SubmitRelearnRootFamilyRoundResponse {
+  repeated RootFamilyResult families = 1;
+  repeated RootFamilyLookAlikeResult look_alikes = 2;
 }
 
 message RelearnCard {

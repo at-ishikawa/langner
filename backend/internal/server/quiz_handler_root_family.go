@@ -38,7 +38,7 @@ func rootFamilyError(ctx context.Context, summary string, err error, attrs ...an
 	}
 	status := connect.CodeInternal
 	switch apperr.CodeOf(err) {
-	case apperr.RootFamilyNotFound, apperr.RootFamilyNotebookNotFound, apperr.RootFamilyNotExcluded:
+	case apperr.RootFamilyNotFound, apperr.RootFamilyNotebookNotFound, apperr.RootFamilyNotExcluded, apperr.RelearnRootFamilyGone:
 		status = connect.CodeNotFound
 	case apperr.RootFamilyWordNotInRound, apperr.RootFamilyInvalidSubmission:
 		status = connect.CodeInvalidArgument
@@ -90,11 +90,7 @@ func (h *QuizHandler) StartRootFamilyQuiz(ctx context.Context, req *connect.Requ
 	}
 	res := &apiv1.StartRootFamilyQuizResponse{}
 	for _, r := range rounds {
-		pr := &apiv1.RootFamilyRound{Words: r.Words, HasNotRelatedGroup: r.HasLookAlikes}
-		for _, k := range r.Families {
-			pr.Families = append(pr.Families, rootFamilyKeyToProto(k))
-		}
-		res.Rounds = append(res.Rounds, pr)
+		res.Rounds = append(res.Rounds, rootFamilyRoundToProto(r))
 	}
 	return connect.NewResponse(res), nil
 }
@@ -105,22 +101,36 @@ func (h *QuizHandler) SubmitRootFamilyRound(ctx context.Context, req *connect.Re
 		return nil, err
 	}
 	userID, _ := auth.UserIDFromContext(ctx)
-	sub := quiz.RootFamilySubmission{NotRelated: req.Msg.GetNotRelated()}
-	for _, k := range req.Msg.GetFamilies() {
-		sub.Families = append(sub.Families, rootFamilyKeyFromProto(k))
-	}
-	for _, g := range req.Msg.GetGroups() {
-		sub.Groups = append(sub.Groups, quiz.RootFamilyGroup{Words: g.GetWords(), Meaning: g.GetMeaning()})
-	}
+	sub := rootFamilySubmissionFromProto(req.Msg.GetFamilies(), req.Msg.GetGroups(), req.Msg.GetNotRelated())
 	result, err := h.svc.SubmitRootFamilyRound(ctx, userID, sub)
 	if err != nil {
-		var keys []string
-		for _, k := range sub.Families {
-			keys = append(keys, k.Canonical())
-		}
-		return nil, rootFamilyError(ctx, msgRootFamilyRoundFailed, err, "families", keys)
+		return nil, rootFamilyError(ctx, msgRootFamilyRoundFailed, err, "families", rootFamilyKeyStrings(sub.Families))
 	}
-	res := &apiv1.SubmitRootFamilyRoundResponse{}
+	families, lookAlikes := rootFamilyRoundResultToProto(result)
+	return connect.NewResponse(&apiv1.SubmitRootFamilyRoundResponse{Families: families, LookAlikes: lookAlikes}), nil
+}
+
+func rootFamilySubmissionFromProto(keys []*apiv1.RootFamilyKey, groups []*apiv1.RootFamilyGroup, notRelated []string) quiz.RootFamilySubmission {
+	sub := quiz.RootFamilySubmission{NotRelated: notRelated}
+	for _, k := range keys {
+		sub.Families = append(sub.Families, rootFamilyKeyFromProto(k))
+	}
+	for _, g := range groups {
+		sub.Groups = append(sub.Groups, quiz.RootFamilyGroup{Words: g.GetWords(), Meaning: g.GetMeaning()})
+	}
+	return sub
+}
+
+func rootFamilyKeyStrings(keys []learning.RootFamilyKey) []string {
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = k.Canonical()
+	}
+	return out
+}
+
+func rootFamilyRoundResultToProto(result quiz.RootFamilyRoundResult) ([]*apiv1.RootFamilyResult, []*apiv1.RootFamilyLookAlikeResult) {
+	var families []*apiv1.RootFamilyResult
 	for _, r := range result.Families {
 		pr := &apiv1.RootFamilyResult{
 			Key:             rootFamilyKeyToProto(r.Family.Key),
@@ -144,14 +154,23 @@ func (h *QuizHandler) SubmitRootFamilyRound(ctx context.Context, req *connect.Re
 				Word: m.Word, Meaning: m.Meaning, InRound: m.InRound, PlacedCorrectly: m.PlacedCorrectly, PlacedGroup: int32(m.PlacedGroup + 1),
 			})
 		}
-		res.Families = append(res.Families, pr)
+		families = append(families, pr)
 	}
+	var lookAlikes []*apiv1.RootFamilyLookAlikeResult
 	for _, la := range result.LookAlikes {
-		res.LookAlikes = append(res.LookAlikes, &apiv1.RootFamilyLookAlikeResult{
+		lookAlikes = append(lookAlikes, &apiv1.RootFamilyLookAlikeResult{
 			Word: la.Word, Note: la.Note, LooksLike: la.LooksLike, PlacedCorrectly: la.PlacedCorrectly, PlacedGroup: int32(la.PlacedGroup + 1),
 		})
 	}
-	return connect.NewResponse(res), nil
+	return families, lookAlikes
+}
+
+func rootFamilyRoundToProto(r quiz.RootFamilyRound) *apiv1.RootFamilyRound {
+	pr := &apiv1.RootFamilyRound{Words: r.Words, HasNotRelatedGroup: r.HasLookAlikes}
+	for _, k := range r.Families {
+		pr.Families = append(pr.Families, rootFamilyKeyToProto(k))
+	}
+	return pr
 }
 
 // ExcludeRootFamily stops quizzing one family.

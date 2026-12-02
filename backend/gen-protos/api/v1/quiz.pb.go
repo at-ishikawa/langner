@@ -3046,10 +3046,16 @@ func (x *StartRelearnQuizRequest) GetWindowHours() int32 {
 }
 
 type StartRelearnQuizResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Cards         []*RelearnCard         `protobuf:"bytes,1,rep,name=cards,proto3" json:"cards,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Cards []*RelearnCard         `protobuf:"bytes,1,rep,name=cards,proto3" json:"cards,omitempty"`
+	// root_family_rounds re-drill the root families whose newest Roots quiz
+	// result inside the window is wrong (not excluded).
+	RootFamilyRounds []*RelearnRootFamilyRound `protobuf:"bytes,2,rep,name=root_family_rounds,json=rootFamilyRounds,proto3" json:"root_family_rounds,omitempty"`
+	// undrillable_root_families counts missed root families no round could be
+	// built for (no look-alikes and no other root family in their notebook).
+	UndrillableRootFamilies int32 `protobuf:"varint,3,opt,name=undrillable_root_families,json=undrillableRootFamilies,proto3" json:"undrillable_root_families,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *StartRelearnQuizResponse) Reset() {
@@ -3085,6 +3091,191 @@ func (*StartRelearnQuizResponse) Descriptor() ([]byte, []int) {
 func (x *StartRelearnQuizResponse) GetCards() []*RelearnCard {
 	if x != nil {
 		return x.Cards
+	}
+	return nil
+}
+
+func (x *StartRelearnQuizResponse) GetRootFamilyRounds() []*RelearnRootFamilyRound {
+	if x != nil {
+		return x.RootFamilyRounds
+	}
+	return nil
+}
+
+func (x *StartRelearnQuizResponse) GetUndrillableRootFamilies() int32 {
+	if x != nil {
+		return x.UndrillableRootFamilies
+	}
+	return 0
+}
+
+// RelearnRootFamilyRound is a Roots quiz round in Relearn. targets are the
+// round's families being relearned; its other families are companions that
+// keep the sort meaningful — graded and shown, but not counted.
+type RelearnRootFamilyRound struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Round         *RootFamilyRound       `protobuf:"bytes,1,opt,name=round,proto3" json:"round,omitempty"`
+	Targets       []*RootFamilyKey       `protobuf:"bytes,2,rep,name=targets,proto3" json:"targets,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RelearnRootFamilyRound) Reset() {
+	*x = RelearnRootFamilyRound{}
+	mi := &file_api_v1_quiz_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RelearnRootFamilyRound) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RelearnRootFamilyRound) ProtoMessage() {}
+
+func (x *RelearnRootFamilyRound) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_quiz_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RelearnRootFamilyRound.ProtoReflect.Descriptor instead.
+func (*RelearnRootFamilyRound) Descriptor() ([]byte, []int) {
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *RelearnRootFamilyRound) GetRound() *RootFamilyRound {
+	if x != nil {
+		return x.Round
+	}
+	return nil
+}
+
+func (x *RelearnRootFamilyRound) GetTargets() []*RootFamilyKey {
+	if x != nil {
+		return x.Targets
+	}
+	return nil
+}
+
+// SubmitRelearnRootFamilyRoundRequest is a sorted Relearn root-family round,
+// shaped like SubmitRootFamilyRoundRequest.
+type SubmitRelearnRootFamilyRoundRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Families      []*RootFamilyKey       `protobuf:"bytes,1,rep,name=families,proto3" json:"families,omitempty"`
+	Groups        []*RootFamilyGroup     `protobuf:"bytes,2,rep,name=groups,proto3" json:"groups,omitempty"`
+	NotRelated    []string               `protobuf:"bytes,3,rep,name=not_related,json=notRelated,proto3" json:"not_related,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubmitRelearnRootFamilyRoundRequest) Reset() {
+	*x = SubmitRelearnRootFamilyRoundRequest{}
+	mi := &file_api_v1_quiz_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubmitRelearnRootFamilyRoundRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubmitRelearnRootFamilyRoundRequest) ProtoMessage() {}
+
+func (x *SubmitRelearnRootFamilyRoundRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_quiz_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubmitRelearnRootFamilyRoundRequest.ProtoReflect.Descriptor instead.
+func (*SubmitRelearnRootFamilyRoundRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *SubmitRelearnRootFamilyRoundRequest) GetFamilies() []*RootFamilyKey {
+	if x != nil {
+		return x.Families
+	}
+	return nil
+}
+
+func (x *SubmitRelearnRootFamilyRoundRequest) GetGroups() []*RootFamilyGroup {
+	if x != nil {
+		return x.Groups
+	}
+	return nil
+}
+
+func (x *SubmitRelearnRootFamilyRoundRequest) GetNotRelated() []string {
+	if x != nil {
+		return x.NotRelated
+	}
+	return nil
+}
+
+// SubmitRelearnRootFamilyRoundResponse is the graded round. Nothing is saved,
+// so learned_at / next_review_date of every family are empty.
+type SubmitRelearnRootFamilyRoundResponse struct {
+	state         protoimpl.MessageState       `protogen:"open.v1"`
+	Families      []*RootFamilyResult          `protobuf:"bytes,1,rep,name=families,proto3" json:"families,omitempty"`
+	LookAlikes    []*RootFamilyLookAlikeResult `protobuf:"bytes,2,rep,name=look_alikes,json=lookAlikes,proto3" json:"look_alikes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubmitRelearnRootFamilyRoundResponse) Reset() {
+	*x = SubmitRelearnRootFamilyRoundResponse{}
+	mi := &file_api_v1_quiz_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubmitRelearnRootFamilyRoundResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubmitRelearnRootFamilyRoundResponse) ProtoMessage() {}
+
+func (x *SubmitRelearnRootFamilyRoundResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_quiz_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubmitRelearnRootFamilyRoundResponse.ProtoReflect.Descriptor instead.
+func (*SubmitRelearnRootFamilyRoundResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *SubmitRelearnRootFamilyRoundResponse) GetFamilies() []*RootFamilyResult {
+	if x != nil {
+		return x.Families
+	}
+	return nil
+}
+
+func (x *SubmitRelearnRootFamilyRoundResponse) GetLookAlikes() []*RootFamilyLookAlikeResult {
+	if x != nil {
+		return x.LookAlikes
 	}
 	return nil
 }
@@ -3156,7 +3347,7 @@ type RelearnCard struct {
 
 func (x *RelearnCard) Reset() {
 	*x = RelearnCard{}
-	mi := &file_api_v1_quiz_proto_msgTypes[40]
+	mi := &file_api_v1_quiz_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3168,7 +3359,7 @@ func (x *RelearnCard) String() string {
 func (*RelearnCard) ProtoMessage() {}
 
 func (x *RelearnCard) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[40]
+	mi := &file_api_v1_quiz_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3181,7 +3372,7 @@ func (x *RelearnCard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelearnCard.ProtoReflect.Descriptor instead.
 func (*RelearnCard) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{40}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *RelearnCard) GetNoteId() int64 {
@@ -3301,7 +3492,7 @@ type OriginFamilyMember struct {
 
 func (x *OriginFamilyMember) Reset() {
 	*x = OriginFamilyMember{}
-	mi := &file_api_v1_quiz_proto_msgTypes[41]
+	mi := &file_api_v1_quiz_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3313,7 +3504,7 @@ func (x *OriginFamilyMember) String() string {
 func (*OriginFamilyMember) ProtoMessage() {}
 
 func (x *OriginFamilyMember) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[41]
+	mi := &file_api_v1_quiz_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3326,7 +3517,7 @@ func (x *OriginFamilyMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OriginFamilyMember.ProtoReflect.Descriptor instead.
 func (*OriginFamilyMember) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{41}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *OriginFamilyMember) GetWord() string {
@@ -3356,7 +3547,7 @@ type SubmitRelearnAnswerRequest struct {
 
 func (x *SubmitRelearnAnswerRequest) Reset() {
 	*x = SubmitRelearnAnswerRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[42]
+	mi := &file_api_v1_quiz_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3368,7 +3559,7 @@ func (x *SubmitRelearnAnswerRequest) String() string {
 func (*SubmitRelearnAnswerRequest) ProtoMessage() {}
 
 func (x *SubmitRelearnAnswerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[42]
+	mi := &file_api_v1_quiz_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3381,7 +3572,7 @@ func (x *SubmitRelearnAnswerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitRelearnAnswerRequest.ProtoReflect.Descriptor instead.
 func (*SubmitRelearnAnswerRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{42}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *SubmitRelearnAnswerRequest) GetNoteId() int64 {
@@ -3447,7 +3638,7 @@ type SubmitRelearnAnswerResponse struct {
 
 func (x *SubmitRelearnAnswerResponse) Reset() {
 	*x = SubmitRelearnAnswerResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[43]
+	mi := &file_api_v1_quiz_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3459,7 +3650,7 @@ func (x *SubmitRelearnAnswerResponse) String() string {
 func (*SubmitRelearnAnswerResponse) ProtoMessage() {}
 
 func (x *SubmitRelearnAnswerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[43]
+	mi := &file_api_v1_quiz_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3472,7 +3663,7 @@ func (x *SubmitRelearnAnswerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitRelearnAnswerResponse.ProtoReflect.Descriptor instead.
 func (*SubmitRelearnAnswerResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{43}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *SubmitRelearnAnswerResponse) GetCorrect() bool {
@@ -3567,7 +3758,7 @@ type RelearnContextScene struct {
 
 func (x *RelearnContextScene) Reset() {
 	*x = RelearnContextScene{}
-	mi := &file_api_v1_quiz_proto_msgTypes[44]
+	mi := &file_api_v1_quiz_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3579,7 +3770,7 @@ func (x *RelearnContextScene) String() string {
 func (*RelearnContextScene) ProtoMessage() {}
 
 func (x *RelearnContextScene) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[44]
+	mi := &file_api_v1_quiz_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3592,7 +3783,7 @@ func (x *RelearnContextScene) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelearnContextScene.ProtoReflect.Descriptor instead.
 func (*RelearnContextScene) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{44}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *RelearnContextScene) GetNotebookName() string {
@@ -3633,7 +3824,7 @@ type RelearnConversationLine struct {
 
 func (x *RelearnConversationLine) Reset() {
 	*x = RelearnConversationLine{}
-	mi := &file_api_v1_quiz_proto_msgTypes[45]
+	mi := &file_api_v1_quiz_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3645,7 +3836,7 @@ func (x *RelearnConversationLine) String() string {
 func (*RelearnConversationLine) ProtoMessage() {}
 
 func (x *RelearnConversationLine) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[45]
+	mi := &file_api_v1_quiz_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3658,7 +3849,7 @@ func (x *RelearnConversationLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelearnConversationLine.ProtoReflect.Descriptor instead.
 func (*RelearnConversationLine) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{45}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *RelearnConversationLine) GetSpeaker() string {
@@ -3684,7 +3875,7 @@ type BatchSubmitRelearnAnswersRequest struct {
 
 func (x *BatchSubmitRelearnAnswersRequest) Reset() {
 	*x = BatchSubmitRelearnAnswersRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[46]
+	mi := &file_api_v1_quiz_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3696,7 +3887,7 @@ func (x *BatchSubmitRelearnAnswersRequest) String() string {
 func (*BatchSubmitRelearnAnswersRequest) ProtoMessage() {}
 
 func (x *BatchSubmitRelearnAnswersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[46]
+	mi := &file_api_v1_quiz_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3709,7 +3900,7 @@ func (x *BatchSubmitRelearnAnswersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchSubmitRelearnAnswersRequest.ProtoReflect.Descriptor instead.
 func (*BatchSubmitRelearnAnswersRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{46}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *BatchSubmitRelearnAnswersRequest) GetAnswers() []*SubmitRelearnAnswerRequest {
@@ -3728,7 +3919,7 @@ type BatchSubmitRelearnAnswersResponse struct {
 
 func (x *BatchSubmitRelearnAnswersResponse) Reset() {
 	*x = BatchSubmitRelearnAnswersResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[47]
+	mi := &file_api_v1_quiz_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3740,7 +3931,7 @@ func (x *BatchSubmitRelearnAnswersResponse) String() string {
 func (*BatchSubmitRelearnAnswersResponse) ProtoMessage() {}
 
 func (x *BatchSubmitRelearnAnswersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[47]
+	mi := &file_api_v1_quiz_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3753,7 +3944,7 @@ func (x *BatchSubmitRelearnAnswersResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use BatchSubmitRelearnAnswersResponse.ProtoReflect.Descriptor instead.
 func (*BatchSubmitRelearnAnswersResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{47}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *BatchSubmitRelearnAnswersResponse) GetResponses() []*SubmitRelearnAnswerResponse {
@@ -3777,7 +3968,7 @@ type StartGrammarQuizRequest struct {
 
 func (x *StartGrammarQuizRequest) Reset() {
 	*x = StartGrammarQuizRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[48]
+	mi := &file_api_v1_quiz_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3789,7 +3980,7 @@ func (x *StartGrammarQuizRequest) String() string {
 func (*StartGrammarQuizRequest) ProtoMessage() {}
 
 func (x *StartGrammarQuizRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[48]
+	mi := &file_api_v1_quiz_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3802,7 +3993,7 @@ func (x *StartGrammarQuizRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartGrammarQuizRequest.ProtoReflect.Descriptor instead.
 func (*StartGrammarQuizRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{48}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *StartGrammarQuizRequest) GetNotebookIds() []string {
@@ -3835,7 +4026,7 @@ type StartGrammarQuizResponse struct {
 
 func (x *StartGrammarQuizResponse) Reset() {
 	*x = StartGrammarQuizResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[49]
+	mi := &file_api_v1_quiz_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3847,7 +4038,7 @@ func (x *StartGrammarQuizResponse) String() string {
 func (*StartGrammarQuizResponse) ProtoMessage() {}
 
 func (x *StartGrammarQuizResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[49]
+	mi := &file_api_v1_quiz_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3860,7 +4051,7 @@ func (x *StartGrammarQuizResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartGrammarQuizResponse.ProtoReflect.Descriptor instead.
 func (*StartGrammarQuizResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{49}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *StartGrammarQuizResponse) GetPosts() []*GrammarPostCard {
@@ -3886,7 +4077,7 @@ type GrammarPostCard struct {
 
 func (x *GrammarPostCard) Reset() {
 	*x = GrammarPostCard{}
-	mi := &file_api_v1_quiz_proto_msgTypes[50]
+	mi := &file_api_v1_quiz_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3898,7 +4089,7 @@ func (x *GrammarPostCard) String() string {
 func (*GrammarPostCard) ProtoMessage() {}
 
 func (x *GrammarPostCard) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[50]
+	mi := &file_api_v1_quiz_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3911,7 +4102,7 @@ func (x *GrammarPostCard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrammarPostCard.ProtoReflect.Descriptor instead.
 func (*GrammarPostCard) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{50}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *GrammarPostCard) GetNotebookId() string {
@@ -3966,7 +4157,7 @@ type GrammarBlank struct {
 
 func (x *GrammarBlank) Reset() {
 	*x = GrammarBlank{}
-	mi := &file_api_v1_quiz_proto_msgTypes[51]
+	mi := &file_api_v1_quiz_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3978,7 +4169,7 @@ func (x *GrammarBlank) String() string {
 func (*GrammarBlank) ProtoMessage() {}
 
 func (x *GrammarBlank) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[51]
+	mi := &file_api_v1_quiz_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3991,7 +4182,7 @@ func (x *GrammarBlank) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrammarBlank.ProtoReflect.Descriptor instead.
 func (*GrammarBlank) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{51}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *GrammarBlank) GetNoteId() int64 {
@@ -4046,7 +4237,7 @@ type SubmitGrammarPostRequest struct {
 
 func (x *SubmitGrammarPostRequest) Reset() {
 	*x = SubmitGrammarPostRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[52]
+	mi := &file_api_v1_quiz_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4058,7 +4249,7 @@ func (x *SubmitGrammarPostRequest) String() string {
 func (*SubmitGrammarPostRequest) ProtoMessage() {}
 
 func (x *SubmitGrammarPostRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[52]
+	mi := &file_api_v1_quiz_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4071,7 +4262,7 @@ func (x *SubmitGrammarPostRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitGrammarPostRequest.ProtoReflect.Descriptor instead.
 func (*SubmitGrammarPostRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{52}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *SubmitGrammarPostRequest) GetAnswers() []*GrammarBlankAnswer {
@@ -4093,7 +4284,7 @@ type GrammarBlankAnswer struct {
 
 func (x *GrammarBlankAnswer) Reset() {
 	*x = GrammarBlankAnswer{}
-	mi := &file_api_v1_quiz_proto_msgTypes[53]
+	mi := &file_api_v1_quiz_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4105,7 +4296,7 @@ func (x *GrammarBlankAnswer) String() string {
 func (*GrammarBlankAnswer) ProtoMessage() {}
 
 func (x *GrammarBlankAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[53]
+	mi := &file_api_v1_quiz_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4118,7 +4309,7 @@ func (x *GrammarBlankAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrammarBlankAnswer.ProtoReflect.Descriptor instead.
 func (*GrammarBlankAnswer) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{53}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *GrammarBlankAnswer) GetNoteId() int64 {
@@ -4158,7 +4349,7 @@ type SubmitGrammarPostResponse struct {
 
 func (x *SubmitGrammarPostResponse) Reset() {
 	*x = SubmitGrammarPostResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[54]
+	mi := &file_api_v1_quiz_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4170,7 +4361,7 @@ func (x *SubmitGrammarPostResponse) String() string {
 func (*SubmitGrammarPostResponse) ProtoMessage() {}
 
 func (x *SubmitGrammarPostResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[54]
+	mi := &file_api_v1_quiz_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4183,7 +4374,7 @@ func (x *SubmitGrammarPostResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitGrammarPostResponse.ProtoReflect.Descriptor instead.
 func (*SubmitGrammarPostResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{54}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *SubmitGrammarPostResponse) GetResults() []*GrammarBlankResult {
@@ -4219,7 +4410,7 @@ type GrammarBlankResult struct {
 
 func (x *GrammarBlankResult) Reset() {
 	*x = GrammarBlankResult{}
-	mi := &file_api_v1_quiz_proto_msgTypes[55]
+	mi := &file_api_v1_quiz_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4231,7 +4422,7 @@ func (x *GrammarBlankResult) String() string {
 func (*GrammarBlankResult) ProtoMessage() {}
 
 func (x *GrammarBlankResult) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[55]
+	mi := &file_api_v1_quiz_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4244,7 +4435,7 @@ func (x *GrammarBlankResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrammarBlankResult.ProtoReflect.Descriptor instead.
 func (*GrammarBlankResult) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{55}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *GrammarBlankResult) GetNoteId() int64 {
@@ -4346,7 +4537,7 @@ type ListGrammarMistakesRequest struct {
 
 func (x *ListGrammarMistakesRequest) Reset() {
 	*x = ListGrammarMistakesRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[56]
+	mi := &file_api_v1_quiz_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4358,7 +4549,7 @@ func (x *ListGrammarMistakesRequest) String() string {
 func (*ListGrammarMistakesRequest) ProtoMessage() {}
 
 func (x *ListGrammarMistakesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[56]
+	mi := &file_api_v1_quiz_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4371,7 +4562,7 @@ func (x *ListGrammarMistakesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGrammarMistakesRequest.ProtoReflect.Descriptor instead.
 func (*ListGrammarMistakesRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{56}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ListGrammarMistakesRequest) GetNotebookId() string {
@@ -4397,7 +4588,7 @@ type ListGrammarMistakesResponse struct {
 
 func (x *ListGrammarMistakesResponse) Reset() {
 	*x = ListGrammarMistakesResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[57]
+	mi := &file_api_v1_quiz_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4409,7 +4600,7 @@ func (x *ListGrammarMistakesResponse) String() string {
 func (*ListGrammarMistakesResponse) ProtoMessage() {}
 
 func (x *ListGrammarMistakesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[57]
+	mi := &file_api_v1_quiz_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4422,7 +4613,7 @@ func (x *ListGrammarMistakesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGrammarMistakesResponse.ProtoReflect.Descriptor instead.
 func (*ListGrammarMistakesResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{57}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *ListGrammarMistakesResponse) GetMistakes() []*GrammarMistake {
@@ -4461,7 +4652,7 @@ type GrammarMistake struct {
 
 func (x *GrammarMistake) Reset() {
 	*x = GrammarMistake{}
-	mi := &file_api_v1_quiz_proto_msgTypes[58]
+	mi := &file_api_v1_quiz_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4473,7 +4664,7 @@ func (x *GrammarMistake) String() string {
 func (*GrammarMistake) ProtoMessage() {}
 
 func (x *GrammarMistake) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[58]
+	mi := &file_api_v1_quiz_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4486,7 +4677,7 @@ func (x *GrammarMistake) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrammarMistake.ProtoReflect.Descriptor instead.
 func (*GrammarMistake) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{58}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *GrammarMistake) GetSenseId() string {
@@ -4562,7 +4753,7 @@ type ExcludeGrammarMistakeRequest struct {
 
 func (x *ExcludeGrammarMistakeRequest) Reset() {
 	*x = ExcludeGrammarMistakeRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[59]
+	mi := &file_api_v1_quiz_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4574,7 +4765,7 @@ func (x *ExcludeGrammarMistakeRequest) String() string {
 func (*ExcludeGrammarMistakeRequest) ProtoMessage() {}
 
 func (x *ExcludeGrammarMistakeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[59]
+	mi := &file_api_v1_quiz_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4587,7 +4778,7 @@ func (x *ExcludeGrammarMistakeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExcludeGrammarMistakeRequest.ProtoReflect.Descriptor instead.
 func (*ExcludeGrammarMistakeRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{59}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ExcludeGrammarMistakeRequest) GetNotebookId() string {
@@ -4612,7 +4803,7 @@ type ExcludeGrammarMistakeResponse struct {
 
 func (x *ExcludeGrammarMistakeResponse) Reset() {
 	*x = ExcludeGrammarMistakeResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[60]
+	mi := &file_api_v1_quiz_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4624,7 +4815,7 @@ func (x *ExcludeGrammarMistakeResponse) String() string {
 func (*ExcludeGrammarMistakeResponse) ProtoMessage() {}
 
 func (x *ExcludeGrammarMistakeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[60]
+	mi := &file_api_v1_quiz_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4637,7 +4828,7 @@ func (x *ExcludeGrammarMistakeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExcludeGrammarMistakeResponse.ProtoReflect.Descriptor instead.
 func (*ExcludeGrammarMistakeResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{60}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{63}
 }
 
 type ResumeGrammarMistakeRequest struct {
@@ -4650,7 +4841,7 @@ type ResumeGrammarMistakeRequest struct {
 
 func (x *ResumeGrammarMistakeRequest) Reset() {
 	*x = ResumeGrammarMistakeRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[61]
+	mi := &file_api_v1_quiz_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4662,7 +4853,7 @@ func (x *ResumeGrammarMistakeRequest) String() string {
 func (*ResumeGrammarMistakeRequest) ProtoMessage() {}
 
 func (x *ResumeGrammarMistakeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[61]
+	mi := &file_api_v1_quiz_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4675,7 +4866,7 @@ func (x *ResumeGrammarMistakeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeGrammarMistakeRequest.ProtoReflect.Descriptor instead.
 func (*ResumeGrammarMistakeRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{61}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *ResumeGrammarMistakeRequest) GetNotebookId() string {
@@ -4700,7 +4891,7 @@ type ResumeGrammarMistakeResponse struct {
 
 func (x *ResumeGrammarMistakeResponse) Reset() {
 	*x = ResumeGrammarMistakeResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[62]
+	mi := &file_api_v1_quiz_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4712,7 +4903,7 @@ func (x *ResumeGrammarMistakeResponse) String() string {
 func (*ResumeGrammarMistakeResponse) ProtoMessage() {}
 
 func (x *ResumeGrammarMistakeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[62]
+	mi := &file_api_v1_quiz_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4725,7 +4916,7 @@ func (x *ResumeGrammarMistakeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeGrammarMistakeResponse.ProtoReflect.Descriptor instead.
 func (*ResumeGrammarMistakeResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{62}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{65}
 }
 
 type ExcludeEtymologyWordRequest struct {
@@ -4744,7 +4935,7 @@ type ExcludeEtymologyWordRequest struct {
 
 func (x *ExcludeEtymologyWordRequest) Reset() {
 	*x = ExcludeEtymologyWordRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[63]
+	mi := &file_api_v1_quiz_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4756,7 +4947,7 @@ func (x *ExcludeEtymologyWordRequest) String() string {
 func (*ExcludeEtymologyWordRequest) ProtoMessage() {}
 
 func (x *ExcludeEtymologyWordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[63]
+	mi := &file_api_v1_quiz_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4769,7 +4960,7 @@ func (x *ExcludeEtymologyWordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExcludeEtymologyWordRequest.ProtoReflect.Descriptor instead.
 func (*ExcludeEtymologyWordRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{63}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *ExcludeEtymologyWordRequest) GetNotebookId() string {
@@ -4794,7 +4985,7 @@ type ExcludeEtymologyWordResponse struct {
 
 func (x *ExcludeEtymologyWordResponse) Reset() {
 	*x = ExcludeEtymologyWordResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[64]
+	mi := &file_api_v1_quiz_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4806,7 +4997,7 @@ func (x *ExcludeEtymologyWordResponse) String() string {
 func (*ExcludeEtymologyWordResponse) ProtoMessage() {}
 
 func (x *ExcludeEtymologyWordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[64]
+	mi := &file_api_v1_quiz_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4819,7 +5010,7 @@ func (x *ExcludeEtymologyWordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExcludeEtymologyWordResponse.ProtoReflect.Descriptor instead.
 func (*ExcludeEtymologyWordResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{64}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{67}
 }
 
 type ResumeEtymologyWordRequest struct {
@@ -4832,7 +5023,7 @@ type ResumeEtymologyWordRequest struct {
 
 func (x *ResumeEtymologyWordRequest) Reset() {
 	*x = ResumeEtymologyWordRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[65]
+	mi := &file_api_v1_quiz_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4844,7 +5035,7 @@ func (x *ResumeEtymologyWordRequest) String() string {
 func (*ResumeEtymologyWordRequest) ProtoMessage() {}
 
 func (x *ResumeEtymologyWordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[65]
+	mi := &file_api_v1_quiz_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4857,7 +5048,7 @@ func (x *ResumeEtymologyWordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeEtymologyWordRequest.ProtoReflect.Descriptor instead.
 func (*ResumeEtymologyWordRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{65}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *ResumeEtymologyWordRequest) GetNotebookId() string {
@@ -4882,7 +5073,7 @@ type ResumeEtymologyWordResponse struct {
 
 func (x *ResumeEtymologyWordResponse) Reset() {
 	*x = ResumeEtymologyWordResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[66]
+	mi := &file_api_v1_quiz_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4894,7 +5085,7 @@ func (x *ResumeEtymologyWordResponse) String() string {
 func (*ResumeEtymologyWordResponse) ProtoMessage() {}
 
 func (x *ResumeEtymologyWordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[66]
+	mi := &file_api_v1_quiz_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4907,7 +5098,7 @@ func (x *ResumeEtymologyWordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeEtymologyWordResponse.ProtoReflect.Descriptor instead.
 func (*ResumeEtymologyWordResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{66}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{69}
 }
 
 // RootFamilyKey identifies one root family: a root origin of an etymology
@@ -4924,7 +5115,7 @@ type RootFamilyKey struct {
 
 func (x *RootFamilyKey) Reset() {
 	*x = RootFamilyKey{}
-	mi := &file_api_v1_quiz_proto_msgTypes[67]
+	mi := &file_api_v1_quiz_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4936,7 +5127,7 @@ func (x *RootFamilyKey) String() string {
 func (*RootFamilyKey) ProtoMessage() {}
 
 func (x *RootFamilyKey) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[67]
+	mi := &file_api_v1_quiz_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4949,7 +5140,7 @@ func (x *RootFamilyKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootFamilyKey.ProtoReflect.Descriptor instead.
 func (*RootFamilyKey) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{67}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *RootFamilyKey) GetNotebookId() string {
@@ -4988,7 +5179,7 @@ type GetRootFamilyOptionsRequest struct {
 
 func (x *GetRootFamilyOptionsRequest) Reset() {
 	*x = GetRootFamilyOptionsRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[68]
+	mi := &file_api_v1_quiz_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5000,7 +5191,7 @@ func (x *GetRootFamilyOptionsRequest) String() string {
 func (*GetRootFamilyOptionsRequest) ProtoMessage() {}
 
 func (x *GetRootFamilyOptionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[68]
+	mi := &file_api_v1_quiz_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5013,7 +5204,7 @@ func (x *GetRootFamilyOptionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRootFamilyOptionsRequest.ProtoReflect.Descriptor instead.
 func (*GetRootFamilyOptionsRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{68}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{71}
 }
 
 type GetRootFamilyOptionsResponse struct {
@@ -5027,7 +5218,7 @@ type GetRootFamilyOptionsResponse struct {
 
 func (x *GetRootFamilyOptionsResponse) Reset() {
 	*x = GetRootFamilyOptionsResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[69]
+	mi := &file_api_v1_quiz_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5039,7 +5230,7 @@ func (x *GetRootFamilyOptionsResponse) String() string {
 func (*GetRootFamilyOptionsResponse) ProtoMessage() {}
 
 func (x *GetRootFamilyOptionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[69]
+	mi := &file_api_v1_quiz_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5052,7 +5243,7 @@ func (x *GetRootFamilyOptionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRootFamilyOptionsResponse.ProtoReflect.Descriptor instead.
 func (*GetRootFamilyOptionsResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{69}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *GetRootFamilyOptionsResponse) GetNotebooks() []*RootFamilyNotebook {
@@ -5082,7 +5273,7 @@ type RootFamilyNotebook struct {
 
 func (x *RootFamilyNotebook) Reset() {
 	*x = RootFamilyNotebook{}
-	mi := &file_api_v1_quiz_proto_msgTypes[70]
+	mi := &file_api_v1_quiz_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5094,7 +5285,7 @@ func (x *RootFamilyNotebook) String() string {
 func (*RootFamilyNotebook) ProtoMessage() {}
 
 func (x *RootFamilyNotebook) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[70]
+	mi := &file_api_v1_quiz_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5107,7 +5298,7 @@ func (x *RootFamilyNotebook) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootFamilyNotebook.ProtoReflect.Descriptor instead.
 func (*RootFamilyNotebook) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{70}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *RootFamilyNotebook) GetNotebookId() string {
@@ -5150,7 +5341,7 @@ type RootFamilySummary struct {
 
 func (x *RootFamilySummary) Reset() {
 	*x = RootFamilySummary{}
-	mi := &file_api_v1_quiz_proto_msgTypes[71]
+	mi := &file_api_v1_quiz_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5162,7 +5353,7 @@ func (x *RootFamilySummary) String() string {
 func (*RootFamilySummary) ProtoMessage() {}
 
 func (x *RootFamilySummary) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[71]
+	mi := &file_api_v1_quiz_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5175,7 +5366,7 @@ func (x *RootFamilySummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootFamilySummary.ProtoReflect.Descriptor instead.
 func (*RootFamilySummary) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{71}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *RootFamilySummary) GetKey() *RootFamilyKey {
@@ -5215,7 +5406,7 @@ type StartRootFamilyQuizRequest struct {
 
 func (x *StartRootFamilyQuizRequest) Reset() {
 	*x = StartRootFamilyQuizRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[72]
+	mi := &file_api_v1_quiz_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5227,7 +5418,7 @@ func (x *StartRootFamilyQuizRequest) String() string {
 func (*StartRootFamilyQuizRequest) ProtoMessage() {}
 
 func (x *StartRootFamilyQuizRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[72]
+	mi := &file_api_v1_quiz_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5240,7 +5431,7 @@ func (x *StartRootFamilyQuizRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartRootFamilyQuizRequest.ProtoReflect.Descriptor instead.
 func (*StartRootFamilyQuizRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{72}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *StartRootFamilyQuizRequest) GetNotebookIds() []string {
@@ -5259,7 +5450,7 @@ type StartRootFamilyQuizResponse struct {
 
 func (x *StartRootFamilyQuizResponse) Reset() {
 	*x = StartRootFamilyQuizResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[73]
+	mi := &file_api_v1_quiz_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5271,7 +5462,7 @@ func (x *StartRootFamilyQuizResponse) String() string {
 func (*StartRootFamilyQuizResponse) ProtoMessage() {}
 
 func (x *StartRootFamilyQuizResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[73]
+	mi := &file_api_v1_quiz_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5284,7 +5475,7 @@ func (x *StartRootFamilyQuizResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartRootFamilyQuizResponse.ProtoReflect.Descriptor instead.
 func (*StartRootFamilyQuizResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{73}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *StartRootFamilyQuizResponse) GetRounds() []*RootFamilyRound {
@@ -5309,7 +5500,7 @@ type RootFamilyRound struct {
 
 func (x *RootFamilyRound) Reset() {
 	*x = RootFamilyRound{}
-	mi := &file_api_v1_quiz_proto_msgTypes[74]
+	mi := &file_api_v1_quiz_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5321,7 +5512,7 @@ func (x *RootFamilyRound) String() string {
 func (*RootFamilyRound) ProtoMessage() {}
 
 func (x *RootFamilyRound) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[74]
+	mi := &file_api_v1_quiz_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5334,7 +5525,7 @@ func (x *RootFamilyRound) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootFamilyRound.ProtoReflect.Descriptor instead.
 func (*RootFamilyRound) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{74}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *RootFamilyRound) GetFamilies() []*RootFamilyKey {
@@ -5371,7 +5562,7 @@ type SubmitRootFamilyRoundRequest struct {
 
 func (x *SubmitRootFamilyRoundRequest) Reset() {
 	*x = SubmitRootFamilyRoundRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[75]
+	mi := &file_api_v1_quiz_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5383,7 +5574,7 @@ func (x *SubmitRootFamilyRoundRequest) String() string {
 func (*SubmitRootFamilyRoundRequest) ProtoMessage() {}
 
 func (x *SubmitRootFamilyRoundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[75]
+	mi := &file_api_v1_quiz_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5396,7 +5587,7 @@ func (x *SubmitRootFamilyRoundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitRootFamilyRoundRequest.ProtoReflect.Descriptor instead.
 func (*SubmitRootFamilyRoundRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{75}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *SubmitRootFamilyRoundRequest) GetFamilies() []*RootFamilyKey {
@@ -5431,7 +5622,7 @@ type RootFamilyGroup struct {
 
 func (x *RootFamilyGroup) Reset() {
 	*x = RootFamilyGroup{}
-	mi := &file_api_v1_quiz_proto_msgTypes[76]
+	mi := &file_api_v1_quiz_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5443,7 +5634,7 @@ func (x *RootFamilyGroup) String() string {
 func (*RootFamilyGroup) ProtoMessage() {}
 
 func (x *RootFamilyGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[76]
+	mi := &file_api_v1_quiz_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5456,7 +5647,7 @@ func (x *RootFamilyGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootFamilyGroup.ProtoReflect.Descriptor instead.
 func (*RootFamilyGroup) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{76}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *RootFamilyGroup) GetWords() []string {
@@ -5483,7 +5674,7 @@ type SubmitRootFamilyRoundResponse struct {
 
 func (x *SubmitRootFamilyRoundResponse) Reset() {
 	*x = SubmitRootFamilyRoundResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[77]
+	mi := &file_api_v1_quiz_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5495,7 +5686,7 @@ func (x *SubmitRootFamilyRoundResponse) String() string {
 func (*SubmitRootFamilyRoundResponse) ProtoMessage() {}
 
 func (x *SubmitRootFamilyRoundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[77]
+	mi := &file_api_v1_quiz_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5508,7 +5699,7 @@ func (x *SubmitRootFamilyRoundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitRootFamilyRoundResponse.ProtoReflect.Descriptor instead.
 func (*SubmitRootFamilyRoundResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{77}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *SubmitRootFamilyRoundResponse) GetFamilies() []*RootFamilyResult {
@@ -5553,7 +5744,7 @@ type RootFamilyResult struct {
 
 func (x *RootFamilyResult) Reset() {
 	*x = RootFamilyResult{}
-	mi := &file_api_v1_quiz_proto_msgTypes[78]
+	mi := &file_api_v1_quiz_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5565,7 +5756,7 @@ func (x *RootFamilyResult) String() string {
 func (*RootFamilyResult) ProtoMessage() {}
 
 func (x *RootFamilyResult) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[78]
+	mi := &file_api_v1_quiz_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5578,7 +5769,7 @@ func (x *RootFamilyResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootFamilyResult.ProtoReflect.Descriptor instead.
 func (*RootFamilyResult) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{78}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *RootFamilyResult) GetKey() *RootFamilyKey {
@@ -5708,7 +5899,7 @@ type RootFamilyMemberResult struct {
 
 func (x *RootFamilyMemberResult) Reset() {
 	*x = RootFamilyMemberResult{}
-	mi := &file_api_v1_quiz_proto_msgTypes[79]
+	mi := &file_api_v1_quiz_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5720,7 +5911,7 @@ func (x *RootFamilyMemberResult) String() string {
 func (*RootFamilyMemberResult) ProtoMessage() {}
 
 func (x *RootFamilyMemberResult) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[79]
+	mi := &file_api_v1_quiz_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5733,7 +5924,7 @@ func (x *RootFamilyMemberResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootFamilyMemberResult.ProtoReflect.Descriptor instead.
 func (*RootFamilyMemberResult) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{79}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *RootFamilyMemberResult) GetWord() string {
@@ -5787,7 +5978,7 @@ type RootFamilyLookAlikeResult struct {
 
 func (x *RootFamilyLookAlikeResult) Reset() {
 	*x = RootFamilyLookAlikeResult{}
-	mi := &file_api_v1_quiz_proto_msgTypes[80]
+	mi := &file_api_v1_quiz_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5799,7 +5990,7 @@ func (x *RootFamilyLookAlikeResult) String() string {
 func (*RootFamilyLookAlikeResult) ProtoMessage() {}
 
 func (x *RootFamilyLookAlikeResult) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[80]
+	mi := &file_api_v1_quiz_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5812,7 +6003,7 @@ func (x *RootFamilyLookAlikeResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootFamilyLookAlikeResult.ProtoReflect.Descriptor instead.
 func (*RootFamilyLookAlikeResult) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{80}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *RootFamilyLookAlikeResult) GetWord() string {
@@ -5859,7 +6050,7 @@ type ExcludeRootFamilyRequest struct {
 
 func (x *ExcludeRootFamilyRequest) Reset() {
 	*x = ExcludeRootFamilyRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[81]
+	mi := &file_api_v1_quiz_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5871,7 +6062,7 @@ func (x *ExcludeRootFamilyRequest) String() string {
 func (*ExcludeRootFamilyRequest) ProtoMessage() {}
 
 func (x *ExcludeRootFamilyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[81]
+	mi := &file_api_v1_quiz_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5884,7 +6075,7 @@ func (x *ExcludeRootFamilyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExcludeRootFamilyRequest.ProtoReflect.Descriptor instead.
 func (*ExcludeRootFamilyRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{81}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *ExcludeRootFamilyRequest) GetKey() *RootFamilyKey {
@@ -5902,7 +6093,7 @@ type ExcludeRootFamilyResponse struct {
 
 func (x *ExcludeRootFamilyResponse) Reset() {
 	*x = ExcludeRootFamilyResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[82]
+	mi := &file_api_v1_quiz_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5914,7 +6105,7 @@ func (x *ExcludeRootFamilyResponse) String() string {
 func (*ExcludeRootFamilyResponse) ProtoMessage() {}
 
 func (x *ExcludeRootFamilyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[82]
+	mi := &file_api_v1_quiz_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5927,7 +6118,7 @@ func (x *ExcludeRootFamilyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExcludeRootFamilyResponse.ProtoReflect.Descriptor instead.
 func (*ExcludeRootFamilyResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{82}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{85}
 }
 
 type ResumeRootFamilyRequest struct {
@@ -5939,7 +6130,7 @@ type ResumeRootFamilyRequest struct {
 
 func (x *ResumeRootFamilyRequest) Reset() {
 	*x = ResumeRootFamilyRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[83]
+	mi := &file_api_v1_quiz_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5951,7 +6142,7 @@ func (x *ResumeRootFamilyRequest) String() string {
 func (*ResumeRootFamilyRequest) ProtoMessage() {}
 
 func (x *ResumeRootFamilyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[83]
+	mi := &file_api_v1_quiz_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5964,7 +6155,7 @@ func (x *ResumeRootFamilyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeRootFamilyRequest.ProtoReflect.Descriptor instead.
 func (*ResumeRootFamilyRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{83}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *ResumeRootFamilyRequest) GetKey() *RootFamilyKey {
@@ -5982,7 +6173,7 @@ type ResumeRootFamilyResponse struct {
 
 func (x *ResumeRootFamilyResponse) Reset() {
 	*x = ResumeRootFamilyResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[84]
+	mi := &file_api_v1_quiz_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5994,7 +6185,7 @@ func (x *ResumeRootFamilyResponse) String() string {
 func (*ResumeRootFamilyResponse) ProtoMessage() {}
 
 func (x *ResumeRootFamilyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[84]
+	mi := &file_api_v1_quiz_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6007,7 +6198,7 @@ func (x *ResumeRootFamilyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeRootFamilyResponse.ProtoReflect.Descriptor instead.
 func (*ResumeRootFamilyResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{84}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{87}
 }
 
 var File_api_v1_quiz_proto protoreflect.FileDescriptor
@@ -6272,9 +6463,23 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x04type\x18\x03 \x01(\tR\x04type\"H\n" +
 	"\x17StartRelearnQuizRequest\x12-\n" +
 	"\fwindow_hours\x18\x01 \x01(\x05B\n" +
-	"\xbaH\a\x1a\x05\x18\xa8\x01(\x00R\vwindowHours\"E\n" +
+	"\xbaH\a\x1a\x05\x18\xa8\x01(\x00R\vwindowHours\"\xcf\x01\n" +
 	"\x18StartRelearnQuizResponse\x12)\n" +
-	"\x05cards\x18\x01 \x03(\v2\x13.api.v1.RelearnCardR\x05cards\"\xc7\x04\n" +
+	"\x05cards\x18\x01 \x03(\v2\x13.api.v1.RelearnCardR\x05cards\x12L\n" +
+	"\x12root_family_rounds\x18\x02 \x03(\v2\x1e.api.v1.RelearnRootFamilyRoundR\x10rootFamilyRounds\x12:\n" +
+	"\x19undrillable_root_families\x18\x03 \x01(\x05R\x17undrillableRootFamilies\"x\n" +
+	"\x16RelearnRootFamilyRound\x12-\n" +
+	"\x05round\x18\x01 \x01(\v2\x17.api.v1.RootFamilyRoundR\x05round\x12/\n" +
+	"\atargets\x18\x02 \x03(\v2\x15.api.v1.RootFamilyKeyR\atargets\"\xb4\x01\n" +
+	"#SubmitRelearnRootFamilyRoundRequest\x12;\n" +
+	"\bfamilies\x18\x01 \x03(\v2\x15.api.v1.RootFamilyKeyB\b\xbaH\x05\x92\x01\x02\b\x01R\bfamilies\x12/\n" +
+	"\x06groups\x18\x02 \x03(\v2\x17.api.v1.RootFamilyGroupR\x06groups\x12\x1f\n" +
+	"\vnot_related\x18\x03 \x03(\tR\n" +
+	"notRelated\"\xa0\x01\n" +
+	"$SubmitRelearnRootFamilyRoundResponse\x124\n" +
+	"\bfamilies\x18\x01 \x03(\v2\x18.api.v1.RootFamilyResultR\bfamilies\x12B\n" +
+	"\vlook_alikes\x18\x02 \x03(\v2!.api.v1.RootFamilyLookAlikeResultR\n" +
+	"lookAlikes\"\xc7\x04\n" +
 	"\vRelearnCard\x12\x17\n" +
 	"\anote_id\x18\x01 \x01(\x03R\x06noteId\x12\x14\n" +
 	"\x05entry\x18\x02 \x01(\tR\x05entry\x12:\n" +
@@ -6506,7 +6711,7 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x12QUIZ_TYPE_FREEFORM\x10\x03\x12\x1e\n" +
 	"\x1aQUIZ_TYPE_ETYMOLOGY_ORIGIN\x10\x04\x12\x15\n" +
 	"\x11QUIZ_TYPE_RELEARN\x10\a\x12\x15\n" +
-	"\x11QUIZ_TYPE_GRAMMAR\x10\b\"\x04\b\x05\x10\x05\"\x04\b\x06\x10\x062\x80\x14\n" +
+	"\x11QUIZ_TYPE_GRAMMAR\x10\b\"\x04\b\x05\x10\x05\"\x04\b\x06\x10\x062\xfb\x14\n" +
 	"\vQuizService\x12O\n" +
 	"\x0eGetQuizOptions\x12\x1d.api.v1.GetQuizOptionsRequest\x1a\x1e.api.v1.GetQuizOptionsResponse\x12@\n" +
 	"\tStartQuiz\x12\x18.api.v1.StartQuizRequest\x1a\x19.api.v1.StartQuizResponse\x12I\n" +
@@ -6526,7 +6731,8 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x13ResumeEtymologyWord\x12\".api.v1.ResumeEtymologyWordRequest\x1a#.api.v1.ResumeEtymologyWordResponse\x12U\n" +
 	"\x10StartRelearnQuiz\x12\x1f.api.v1.StartRelearnQuizRequest\x1a .api.v1.StartRelearnQuizResponse\x12^\n" +
 	"\x13SubmitRelearnAnswer\x12\".api.v1.SubmitRelearnAnswerRequest\x1a#.api.v1.SubmitRelearnAnswerResponse\x12p\n" +
-	"\x19BatchSubmitRelearnAnswers\x12(.api.v1.BatchSubmitRelearnAnswersRequest\x1a).api.v1.BatchSubmitRelearnAnswersResponse\x12U\n" +
+	"\x19BatchSubmitRelearnAnswers\x12(.api.v1.BatchSubmitRelearnAnswersRequest\x1a).api.v1.BatchSubmitRelearnAnswersResponse\x12y\n" +
+	"\x1cSubmitRelearnRootFamilyRound\x12+.api.v1.SubmitRelearnRootFamilyRoundRequest\x1a,.api.v1.SubmitRelearnRootFamilyRoundResponse\x12U\n" +
 	"\x10StartGrammarQuiz\x12\x1f.api.v1.StartGrammarQuizRequest\x1a .api.v1.StartGrammarQuizResponse\x12X\n" +
 	"\x11SubmitGrammarPost\x12 .api.v1.SubmitGrammarPostRequest\x1a!.api.v1.SubmitGrammarPostResponse\x12^\n" +
 	"\x13ListGrammarMistakes\x12\".api.v1.ListGrammarMistakesRequest\x1a#.api.v1.ListGrammarMistakesResponse\x12d\n" +
@@ -6551,97 +6757,100 @@ func file_api_v1_quiz_proto_rawDescGZIP() []byte {
 }
 
 var file_api_v1_quiz_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_api_v1_quiz_proto_msgTypes = make([]protoimpl.MessageInfo, 86)
+var file_api_v1_quiz_proto_msgTypes = make([]protoimpl.MessageInfo, 89)
 var file_api_v1_quiz_proto_goTypes = []any{
-	(QuizType)(0),                             // 0: api.v1.QuizType
-	(GraphPrompt_Shape)(0),                    // 1: api.v1.GraphPrompt.Shape
-	(GraphNode_Kind)(0),                       // 2: api.v1.GraphNode.Kind
-	(*GetQuizOptionsRequest)(nil),             // 3: api.v1.GetQuizOptionsRequest
-	(*GetQuizOptionsResponse)(nil),            // 4: api.v1.GetQuizOptionsResponse
-	(*NotebookSummary)(nil),                   // 5: api.v1.NotebookSummary
-	(*NotebookSectionSummary)(nil),            // 6: api.v1.NotebookSectionSummary
-	(*NotebookSection)(nil),                   // 7: api.v1.NotebookSection
-	(*StartQuizRequest)(nil),                  // 8: api.v1.StartQuizRequest
-	(*StartQuizResponse)(nil),                 // 9: api.v1.StartQuizResponse
-	(*Flashcard)(nil),                         // 10: api.v1.Flashcard
-	(*Example)(nil),                           // 11: api.v1.Example
-	(*WordDetail)(nil),                        // 12: api.v1.WordDetail
-	(*WordOriginPart)(nil),                    // 13: api.v1.WordOriginPart
-	(*SubmitAnswerRequest)(nil),               // 14: api.v1.SubmitAnswerRequest
-	(*SubmitAnswerResponse)(nil),              // 15: api.v1.SubmitAnswerResponse
-	(*BatchSubmitAnswersRequest)(nil),         // 16: api.v1.BatchSubmitAnswersRequest
-	(*BatchSubmitAnswersResponse)(nil),        // 17: api.v1.BatchSubmitAnswersResponse
-	(*StartReverseQuizRequest)(nil),           // 18: api.v1.StartReverseQuizRequest
-	(*StartReverseQuizResponse)(nil),          // 19: api.v1.StartReverseQuizResponse
-	(*ReverseFlashcard)(nil),                  // 20: api.v1.ReverseFlashcard
-	(*ContextSentence)(nil),                   // 21: api.v1.ContextSentence
-	(*SubmitReverseAnswerRequest)(nil),        // 22: api.v1.SubmitReverseAnswerRequest
-	(*SubmitReverseAnswerResponse)(nil),       // 23: api.v1.SubmitReverseAnswerResponse
-	(*BatchSubmitReverseAnswersRequest)(nil),  // 24: api.v1.BatchSubmitReverseAnswersRequest
-	(*BatchSubmitReverseAnswersResponse)(nil), // 25: api.v1.BatchSubmitReverseAnswersResponse
-	(*StartFreeformQuizRequest)(nil),          // 26: api.v1.StartFreeformQuizRequest
-	(*StartFreeformQuizResponse)(nil),         // 27: api.v1.StartFreeformQuizResponse
-	(*SubmitFreeformAnswerRequest)(nil),       // 28: api.v1.SubmitFreeformAnswerRequest
-	(*SubmitFreeformAnswerResponse)(nil),      // 29: api.v1.SubmitFreeformAnswerResponse
-	(*OverrideAnswerRequest)(nil),             // 30: api.v1.OverrideAnswerRequest
-	(*OverrideAnswerResponse)(nil),            // 31: api.v1.OverrideAnswerResponse
-	(*UndoOverrideAnswerRequest)(nil),         // 32: api.v1.UndoOverrideAnswerRequest
-	(*UndoOverrideAnswerResponse)(nil),        // 33: api.v1.UndoOverrideAnswerResponse
-	(*SkipWordRequest)(nil),                   // 34: api.v1.SkipWordRequest
-	(*SkipWordResponse)(nil),                  // 35: api.v1.SkipWordResponse
-	(*ResumeWordRequest)(nil),                 // 36: api.v1.ResumeWordRequest
-	(*ResumeWordResponse)(nil),                // 37: api.v1.ResumeWordResponse
-	(*GraphPrompt)(nil),                       // 38: api.v1.GraphPrompt
-	(*GraphNode)(nil),                         // 39: api.v1.GraphNode
-	(*GraphEdge)(nil),                         // 40: api.v1.GraphEdge
-	(*StartRelearnQuizRequest)(nil),           // 41: api.v1.StartRelearnQuizRequest
-	(*StartRelearnQuizResponse)(nil),          // 42: api.v1.StartRelearnQuizResponse
-	(*RelearnCard)(nil),                       // 43: api.v1.RelearnCard
-	(*OriginFamilyMember)(nil),                // 44: api.v1.OriginFamilyMember
-	(*SubmitRelearnAnswerRequest)(nil),        // 45: api.v1.SubmitRelearnAnswerRequest
-	(*SubmitRelearnAnswerResponse)(nil),       // 46: api.v1.SubmitRelearnAnswerResponse
-	(*RelearnContextScene)(nil),               // 47: api.v1.RelearnContextScene
-	(*RelearnConversationLine)(nil),           // 48: api.v1.RelearnConversationLine
-	(*BatchSubmitRelearnAnswersRequest)(nil),  // 49: api.v1.BatchSubmitRelearnAnswersRequest
-	(*BatchSubmitRelearnAnswersResponse)(nil), // 50: api.v1.BatchSubmitRelearnAnswersResponse
-	(*StartGrammarQuizRequest)(nil),           // 51: api.v1.StartGrammarQuizRequest
-	(*StartGrammarQuizResponse)(nil),          // 52: api.v1.StartGrammarQuizResponse
-	(*GrammarPostCard)(nil),                   // 53: api.v1.GrammarPostCard
-	(*GrammarBlank)(nil),                      // 54: api.v1.GrammarBlank
-	(*SubmitGrammarPostRequest)(nil),          // 55: api.v1.SubmitGrammarPostRequest
-	(*GrammarBlankAnswer)(nil),                // 56: api.v1.GrammarBlankAnswer
-	(*SubmitGrammarPostResponse)(nil),         // 57: api.v1.SubmitGrammarPostResponse
-	(*GrammarBlankResult)(nil),                // 58: api.v1.GrammarBlankResult
-	(*ListGrammarMistakesRequest)(nil),        // 59: api.v1.ListGrammarMistakesRequest
-	(*ListGrammarMistakesResponse)(nil),       // 60: api.v1.ListGrammarMistakesResponse
-	(*GrammarMistake)(nil),                    // 61: api.v1.GrammarMistake
-	(*ExcludeGrammarMistakeRequest)(nil),      // 62: api.v1.ExcludeGrammarMistakeRequest
-	(*ExcludeGrammarMistakeResponse)(nil),     // 63: api.v1.ExcludeGrammarMistakeResponse
-	(*ResumeGrammarMistakeRequest)(nil),       // 64: api.v1.ResumeGrammarMistakeRequest
-	(*ResumeGrammarMistakeResponse)(nil),      // 65: api.v1.ResumeGrammarMistakeResponse
-	(*ExcludeEtymologyWordRequest)(nil),       // 66: api.v1.ExcludeEtymologyWordRequest
-	(*ExcludeEtymologyWordResponse)(nil),      // 67: api.v1.ExcludeEtymologyWordResponse
-	(*ResumeEtymologyWordRequest)(nil),        // 68: api.v1.ResumeEtymologyWordRequest
-	(*ResumeEtymologyWordResponse)(nil),       // 69: api.v1.ResumeEtymologyWordResponse
-	(*RootFamilyKey)(nil),                     // 70: api.v1.RootFamilyKey
-	(*GetRootFamilyOptionsRequest)(nil),       // 71: api.v1.GetRootFamilyOptionsRequest
-	(*GetRootFamilyOptionsResponse)(nil),      // 72: api.v1.GetRootFamilyOptionsResponse
-	(*RootFamilyNotebook)(nil),                // 73: api.v1.RootFamilyNotebook
-	(*RootFamilySummary)(nil),                 // 74: api.v1.RootFamilySummary
-	(*StartRootFamilyQuizRequest)(nil),        // 75: api.v1.StartRootFamilyQuizRequest
-	(*StartRootFamilyQuizResponse)(nil),       // 76: api.v1.StartRootFamilyQuizResponse
-	(*RootFamilyRound)(nil),                   // 77: api.v1.RootFamilyRound
-	(*SubmitRootFamilyRoundRequest)(nil),      // 78: api.v1.SubmitRootFamilyRoundRequest
-	(*RootFamilyGroup)(nil),                   // 79: api.v1.RootFamilyGroup
-	(*SubmitRootFamilyRoundResponse)(nil),     // 80: api.v1.SubmitRootFamilyRoundResponse
-	(*RootFamilyResult)(nil),                  // 81: api.v1.RootFamilyResult
-	(*RootFamilyMemberResult)(nil),            // 82: api.v1.RootFamilyMemberResult
-	(*RootFamilyLookAlikeResult)(nil),         // 83: api.v1.RootFamilyLookAlikeResult
-	(*ExcludeRootFamilyRequest)(nil),          // 84: api.v1.ExcludeRootFamilyRequest
-	(*ExcludeRootFamilyResponse)(nil),         // 85: api.v1.ExcludeRootFamilyResponse
-	(*ResumeRootFamilyRequest)(nil),           // 86: api.v1.ResumeRootFamilyRequest
-	(*ResumeRootFamilyResponse)(nil),          // 87: api.v1.ResumeRootFamilyResponse
-	nil,                                       // 88: api.v1.StartFreeformQuizResponse.ExpressionNextReviewDateEntry
+	(QuizType)(0),                                // 0: api.v1.QuizType
+	(GraphPrompt_Shape)(0),                       // 1: api.v1.GraphPrompt.Shape
+	(GraphNode_Kind)(0),                          // 2: api.v1.GraphNode.Kind
+	(*GetQuizOptionsRequest)(nil),                // 3: api.v1.GetQuizOptionsRequest
+	(*GetQuizOptionsResponse)(nil),               // 4: api.v1.GetQuizOptionsResponse
+	(*NotebookSummary)(nil),                      // 5: api.v1.NotebookSummary
+	(*NotebookSectionSummary)(nil),               // 6: api.v1.NotebookSectionSummary
+	(*NotebookSection)(nil),                      // 7: api.v1.NotebookSection
+	(*StartQuizRequest)(nil),                     // 8: api.v1.StartQuizRequest
+	(*StartQuizResponse)(nil),                    // 9: api.v1.StartQuizResponse
+	(*Flashcard)(nil),                            // 10: api.v1.Flashcard
+	(*Example)(nil),                              // 11: api.v1.Example
+	(*WordDetail)(nil),                           // 12: api.v1.WordDetail
+	(*WordOriginPart)(nil),                       // 13: api.v1.WordOriginPart
+	(*SubmitAnswerRequest)(nil),                  // 14: api.v1.SubmitAnswerRequest
+	(*SubmitAnswerResponse)(nil),                 // 15: api.v1.SubmitAnswerResponse
+	(*BatchSubmitAnswersRequest)(nil),            // 16: api.v1.BatchSubmitAnswersRequest
+	(*BatchSubmitAnswersResponse)(nil),           // 17: api.v1.BatchSubmitAnswersResponse
+	(*StartReverseQuizRequest)(nil),              // 18: api.v1.StartReverseQuizRequest
+	(*StartReverseQuizResponse)(nil),             // 19: api.v1.StartReverseQuizResponse
+	(*ReverseFlashcard)(nil),                     // 20: api.v1.ReverseFlashcard
+	(*ContextSentence)(nil),                      // 21: api.v1.ContextSentence
+	(*SubmitReverseAnswerRequest)(nil),           // 22: api.v1.SubmitReverseAnswerRequest
+	(*SubmitReverseAnswerResponse)(nil),          // 23: api.v1.SubmitReverseAnswerResponse
+	(*BatchSubmitReverseAnswersRequest)(nil),     // 24: api.v1.BatchSubmitReverseAnswersRequest
+	(*BatchSubmitReverseAnswersResponse)(nil),    // 25: api.v1.BatchSubmitReverseAnswersResponse
+	(*StartFreeformQuizRequest)(nil),             // 26: api.v1.StartFreeformQuizRequest
+	(*StartFreeformQuizResponse)(nil),            // 27: api.v1.StartFreeformQuizResponse
+	(*SubmitFreeformAnswerRequest)(nil),          // 28: api.v1.SubmitFreeformAnswerRequest
+	(*SubmitFreeformAnswerResponse)(nil),         // 29: api.v1.SubmitFreeformAnswerResponse
+	(*OverrideAnswerRequest)(nil),                // 30: api.v1.OverrideAnswerRequest
+	(*OverrideAnswerResponse)(nil),               // 31: api.v1.OverrideAnswerResponse
+	(*UndoOverrideAnswerRequest)(nil),            // 32: api.v1.UndoOverrideAnswerRequest
+	(*UndoOverrideAnswerResponse)(nil),           // 33: api.v1.UndoOverrideAnswerResponse
+	(*SkipWordRequest)(nil),                      // 34: api.v1.SkipWordRequest
+	(*SkipWordResponse)(nil),                     // 35: api.v1.SkipWordResponse
+	(*ResumeWordRequest)(nil),                    // 36: api.v1.ResumeWordRequest
+	(*ResumeWordResponse)(nil),                   // 37: api.v1.ResumeWordResponse
+	(*GraphPrompt)(nil),                          // 38: api.v1.GraphPrompt
+	(*GraphNode)(nil),                            // 39: api.v1.GraphNode
+	(*GraphEdge)(nil),                            // 40: api.v1.GraphEdge
+	(*StartRelearnQuizRequest)(nil),              // 41: api.v1.StartRelearnQuizRequest
+	(*StartRelearnQuizResponse)(nil),             // 42: api.v1.StartRelearnQuizResponse
+	(*RelearnRootFamilyRound)(nil),               // 43: api.v1.RelearnRootFamilyRound
+	(*SubmitRelearnRootFamilyRoundRequest)(nil),  // 44: api.v1.SubmitRelearnRootFamilyRoundRequest
+	(*SubmitRelearnRootFamilyRoundResponse)(nil), // 45: api.v1.SubmitRelearnRootFamilyRoundResponse
+	(*RelearnCard)(nil),                          // 46: api.v1.RelearnCard
+	(*OriginFamilyMember)(nil),                   // 47: api.v1.OriginFamilyMember
+	(*SubmitRelearnAnswerRequest)(nil),           // 48: api.v1.SubmitRelearnAnswerRequest
+	(*SubmitRelearnAnswerResponse)(nil),          // 49: api.v1.SubmitRelearnAnswerResponse
+	(*RelearnContextScene)(nil),                  // 50: api.v1.RelearnContextScene
+	(*RelearnConversationLine)(nil),              // 51: api.v1.RelearnConversationLine
+	(*BatchSubmitRelearnAnswersRequest)(nil),     // 52: api.v1.BatchSubmitRelearnAnswersRequest
+	(*BatchSubmitRelearnAnswersResponse)(nil),    // 53: api.v1.BatchSubmitRelearnAnswersResponse
+	(*StartGrammarQuizRequest)(nil),              // 54: api.v1.StartGrammarQuizRequest
+	(*StartGrammarQuizResponse)(nil),             // 55: api.v1.StartGrammarQuizResponse
+	(*GrammarPostCard)(nil),                      // 56: api.v1.GrammarPostCard
+	(*GrammarBlank)(nil),                         // 57: api.v1.GrammarBlank
+	(*SubmitGrammarPostRequest)(nil),             // 58: api.v1.SubmitGrammarPostRequest
+	(*GrammarBlankAnswer)(nil),                   // 59: api.v1.GrammarBlankAnswer
+	(*SubmitGrammarPostResponse)(nil),            // 60: api.v1.SubmitGrammarPostResponse
+	(*GrammarBlankResult)(nil),                   // 61: api.v1.GrammarBlankResult
+	(*ListGrammarMistakesRequest)(nil),           // 62: api.v1.ListGrammarMistakesRequest
+	(*ListGrammarMistakesResponse)(nil),          // 63: api.v1.ListGrammarMistakesResponse
+	(*GrammarMistake)(nil),                       // 64: api.v1.GrammarMistake
+	(*ExcludeGrammarMistakeRequest)(nil),         // 65: api.v1.ExcludeGrammarMistakeRequest
+	(*ExcludeGrammarMistakeResponse)(nil),        // 66: api.v1.ExcludeGrammarMistakeResponse
+	(*ResumeGrammarMistakeRequest)(nil),          // 67: api.v1.ResumeGrammarMistakeRequest
+	(*ResumeGrammarMistakeResponse)(nil),         // 68: api.v1.ResumeGrammarMistakeResponse
+	(*ExcludeEtymologyWordRequest)(nil),          // 69: api.v1.ExcludeEtymologyWordRequest
+	(*ExcludeEtymologyWordResponse)(nil),         // 70: api.v1.ExcludeEtymologyWordResponse
+	(*ResumeEtymologyWordRequest)(nil),           // 71: api.v1.ResumeEtymologyWordRequest
+	(*ResumeEtymologyWordResponse)(nil),          // 72: api.v1.ResumeEtymologyWordResponse
+	(*RootFamilyKey)(nil),                        // 73: api.v1.RootFamilyKey
+	(*GetRootFamilyOptionsRequest)(nil),          // 74: api.v1.GetRootFamilyOptionsRequest
+	(*GetRootFamilyOptionsResponse)(nil),         // 75: api.v1.GetRootFamilyOptionsResponse
+	(*RootFamilyNotebook)(nil),                   // 76: api.v1.RootFamilyNotebook
+	(*RootFamilySummary)(nil),                    // 77: api.v1.RootFamilySummary
+	(*StartRootFamilyQuizRequest)(nil),           // 78: api.v1.StartRootFamilyQuizRequest
+	(*StartRootFamilyQuizResponse)(nil),          // 79: api.v1.StartRootFamilyQuizResponse
+	(*RootFamilyRound)(nil),                      // 80: api.v1.RootFamilyRound
+	(*SubmitRootFamilyRoundRequest)(nil),         // 81: api.v1.SubmitRootFamilyRoundRequest
+	(*RootFamilyGroup)(nil),                      // 82: api.v1.RootFamilyGroup
+	(*SubmitRootFamilyRoundResponse)(nil),        // 83: api.v1.SubmitRootFamilyRoundResponse
+	(*RootFamilyResult)(nil),                     // 84: api.v1.RootFamilyResult
+	(*RootFamilyMemberResult)(nil),               // 85: api.v1.RootFamilyMemberResult
+	(*RootFamilyLookAlikeResult)(nil),            // 86: api.v1.RootFamilyLookAlikeResult
+	(*ExcludeRootFamilyRequest)(nil),             // 87: api.v1.ExcludeRootFamilyRequest
+	(*ExcludeRootFamilyResponse)(nil),            // 88: api.v1.ExcludeRootFamilyResponse
+	(*ResumeRootFamilyRequest)(nil),              // 89: api.v1.ResumeRootFamilyRequest
+	(*ResumeRootFamilyResponse)(nil),             // 90: api.v1.ResumeRootFamilyResponse
+	nil,                                          // 91: api.v1.StartFreeformQuizResponse.ExpressionNextReviewDateEntry
 }
 var file_api_v1_quiz_proto_depIdxs = []int32{
 	5,  // 0: api.v1.GetQuizOptionsResponse.notebooks:type_name -> api.v1.NotebookSummary
@@ -6659,7 +6868,7 @@ var file_api_v1_quiz_proto_depIdxs = []int32{
 	12, // 12: api.v1.SubmitReverseAnswerResponse.word_detail:type_name -> api.v1.WordDetail
 	22, // 13: api.v1.BatchSubmitReverseAnswersRequest.answers:type_name -> api.v1.SubmitReverseAnswerRequest
 	23, // 14: api.v1.BatchSubmitReverseAnswersResponse.responses:type_name -> api.v1.SubmitReverseAnswerResponse
-	88, // 15: api.v1.StartFreeformQuizResponse.expression_next_review_date:type_name -> api.v1.StartFreeformQuizResponse.ExpressionNextReviewDateEntry
+	91, // 15: api.v1.StartFreeformQuizResponse.expression_next_review_date:type_name -> api.v1.StartFreeformQuizResponse.ExpressionNextReviewDateEntry
 	12, // 16: api.v1.SubmitFreeformAnswerResponse.word_detail:type_name -> api.v1.WordDetail
 	0,  // 17: api.v1.OverrideAnswerRequest.quiz_type:type_name -> api.v1.QuizType
 	0,  // 18: api.v1.UndoOverrideAnswerRequest.quiz_type:type_name -> api.v1.QuizType
@@ -6669,97 +6878,106 @@ var file_api_v1_quiz_proto_depIdxs = []int32{
 	39, // 22: api.v1.GraphPrompt.nodes:type_name -> api.v1.GraphNode
 	40, // 23: api.v1.GraphPrompt.edges:type_name -> api.v1.GraphEdge
 	2,  // 24: api.v1.GraphNode.kind:type_name -> api.v1.GraphNode.Kind
-	43, // 25: api.v1.StartRelearnQuizResponse.cards:type_name -> api.v1.RelearnCard
-	0,  // 26: api.v1.RelearnCard.source_quiz_type:type_name -> api.v1.QuizType
-	11, // 27: api.v1.RelearnCard.examples:type_name -> api.v1.Example
-	21, // 28: api.v1.RelearnCard.contexts:type_name -> api.v1.ContextSentence
-	0,  // 29: api.v1.RelearnCard.origin_direction:type_name -> api.v1.QuizType
-	44, // 30: api.v1.RelearnCard.related_words:type_name -> api.v1.OriginFamilyMember
-	12, // 31: api.v1.SubmitRelearnAnswerResponse.word_detail:type_name -> api.v1.WordDetail
-	47, // 32: api.v1.SubmitRelearnAnswerResponse.context_scenes:type_name -> api.v1.RelearnContextScene
-	48, // 33: api.v1.RelearnContextScene.conversations:type_name -> api.v1.RelearnConversationLine
-	45, // 34: api.v1.BatchSubmitRelearnAnswersRequest.answers:type_name -> api.v1.SubmitRelearnAnswerRequest
-	46, // 35: api.v1.BatchSubmitRelearnAnswersResponse.responses:type_name -> api.v1.SubmitRelearnAnswerResponse
-	7,  // 36: api.v1.StartGrammarQuizRequest.notebook_sections:type_name -> api.v1.NotebookSection
-	53, // 37: api.v1.StartGrammarQuizResponse.posts:type_name -> api.v1.GrammarPostCard
-	54, // 38: api.v1.GrammarPostCard.blanks:type_name -> api.v1.GrammarBlank
-	56, // 39: api.v1.SubmitGrammarPostRequest.answers:type_name -> api.v1.GrammarBlankAnswer
-	58, // 40: api.v1.SubmitGrammarPostResponse.results:type_name -> api.v1.GrammarBlankResult
-	61, // 41: api.v1.ListGrammarMistakesResponse.mistakes:type_name -> api.v1.GrammarMistake
-	73, // 42: api.v1.GetRootFamilyOptionsResponse.notebooks:type_name -> api.v1.RootFamilyNotebook
-	74, // 43: api.v1.GetRootFamilyOptionsResponse.excluded_families:type_name -> api.v1.RootFamilySummary
-	70, // 44: api.v1.RootFamilySummary.key:type_name -> api.v1.RootFamilyKey
-	77, // 45: api.v1.StartRootFamilyQuizResponse.rounds:type_name -> api.v1.RootFamilyRound
-	70, // 46: api.v1.RootFamilyRound.families:type_name -> api.v1.RootFamilyKey
-	70, // 47: api.v1.SubmitRootFamilyRoundRequest.families:type_name -> api.v1.RootFamilyKey
-	79, // 48: api.v1.SubmitRootFamilyRoundRequest.groups:type_name -> api.v1.RootFamilyGroup
-	81, // 49: api.v1.SubmitRootFamilyRoundResponse.families:type_name -> api.v1.RootFamilyResult
-	83, // 50: api.v1.SubmitRootFamilyRoundResponse.look_alikes:type_name -> api.v1.RootFamilyLookAlikeResult
-	70, // 51: api.v1.RootFamilyResult.key:type_name -> api.v1.RootFamilyKey
-	82, // 52: api.v1.RootFamilyResult.members:type_name -> api.v1.RootFamilyMemberResult
-	70, // 53: api.v1.ExcludeRootFamilyRequest.key:type_name -> api.v1.RootFamilyKey
-	70, // 54: api.v1.ResumeRootFamilyRequest.key:type_name -> api.v1.RootFamilyKey
-	3,  // 55: api.v1.QuizService.GetQuizOptions:input_type -> api.v1.GetQuizOptionsRequest
-	8,  // 56: api.v1.QuizService.StartQuiz:input_type -> api.v1.StartQuizRequest
-	14, // 57: api.v1.QuizService.SubmitAnswer:input_type -> api.v1.SubmitAnswerRequest
-	16, // 58: api.v1.QuizService.BatchSubmitAnswers:input_type -> api.v1.BatchSubmitAnswersRequest
-	18, // 59: api.v1.QuizService.StartReverseQuiz:input_type -> api.v1.StartReverseQuizRequest
-	22, // 60: api.v1.QuizService.SubmitReverseAnswer:input_type -> api.v1.SubmitReverseAnswerRequest
-	24, // 61: api.v1.QuizService.BatchSubmitReverseAnswers:input_type -> api.v1.BatchSubmitReverseAnswersRequest
-	26, // 62: api.v1.QuizService.StartFreeformQuiz:input_type -> api.v1.StartFreeformQuizRequest
-	28, // 63: api.v1.QuizService.SubmitFreeformAnswer:input_type -> api.v1.SubmitFreeformAnswerRequest
-	30, // 64: api.v1.QuizService.OverrideAnswer:input_type -> api.v1.OverrideAnswerRequest
-	32, // 65: api.v1.QuizService.UndoOverrideAnswer:input_type -> api.v1.UndoOverrideAnswerRequest
-	34, // 66: api.v1.QuizService.SkipWord:input_type -> api.v1.SkipWordRequest
-	36, // 67: api.v1.QuizService.ResumeWord:input_type -> api.v1.ResumeWordRequest
-	66, // 68: api.v1.QuizService.ExcludeEtymologyWord:input_type -> api.v1.ExcludeEtymologyWordRequest
-	68, // 69: api.v1.QuizService.ResumeEtymologyWord:input_type -> api.v1.ResumeEtymologyWordRequest
-	41, // 70: api.v1.QuizService.StartRelearnQuiz:input_type -> api.v1.StartRelearnQuizRequest
-	45, // 71: api.v1.QuizService.SubmitRelearnAnswer:input_type -> api.v1.SubmitRelearnAnswerRequest
-	49, // 72: api.v1.QuizService.BatchSubmitRelearnAnswers:input_type -> api.v1.BatchSubmitRelearnAnswersRequest
-	51, // 73: api.v1.QuizService.StartGrammarQuiz:input_type -> api.v1.StartGrammarQuizRequest
-	55, // 74: api.v1.QuizService.SubmitGrammarPost:input_type -> api.v1.SubmitGrammarPostRequest
-	59, // 75: api.v1.QuizService.ListGrammarMistakes:input_type -> api.v1.ListGrammarMistakesRequest
-	62, // 76: api.v1.QuizService.ExcludeGrammarMistake:input_type -> api.v1.ExcludeGrammarMistakeRequest
-	64, // 77: api.v1.QuizService.ResumeGrammarMistake:input_type -> api.v1.ResumeGrammarMistakeRequest
-	71, // 78: api.v1.QuizService.GetRootFamilyOptions:input_type -> api.v1.GetRootFamilyOptionsRequest
-	75, // 79: api.v1.QuizService.StartRootFamilyQuiz:input_type -> api.v1.StartRootFamilyQuizRequest
-	78, // 80: api.v1.QuizService.SubmitRootFamilyRound:input_type -> api.v1.SubmitRootFamilyRoundRequest
-	84, // 81: api.v1.QuizService.ExcludeRootFamily:input_type -> api.v1.ExcludeRootFamilyRequest
-	86, // 82: api.v1.QuizService.ResumeRootFamily:input_type -> api.v1.ResumeRootFamilyRequest
-	4,  // 83: api.v1.QuizService.GetQuizOptions:output_type -> api.v1.GetQuizOptionsResponse
-	9,  // 84: api.v1.QuizService.StartQuiz:output_type -> api.v1.StartQuizResponse
-	15, // 85: api.v1.QuizService.SubmitAnswer:output_type -> api.v1.SubmitAnswerResponse
-	17, // 86: api.v1.QuizService.BatchSubmitAnswers:output_type -> api.v1.BatchSubmitAnswersResponse
-	19, // 87: api.v1.QuizService.StartReverseQuiz:output_type -> api.v1.StartReverseQuizResponse
-	23, // 88: api.v1.QuizService.SubmitReverseAnswer:output_type -> api.v1.SubmitReverseAnswerResponse
-	25, // 89: api.v1.QuizService.BatchSubmitReverseAnswers:output_type -> api.v1.BatchSubmitReverseAnswersResponse
-	27, // 90: api.v1.QuizService.StartFreeformQuiz:output_type -> api.v1.StartFreeformQuizResponse
-	29, // 91: api.v1.QuizService.SubmitFreeformAnswer:output_type -> api.v1.SubmitFreeformAnswerResponse
-	31, // 92: api.v1.QuizService.OverrideAnswer:output_type -> api.v1.OverrideAnswerResponse
-	33, // 93: api.v1.QuizService.UndoOverrideAnswer:output_type -> api.v1.UndoOverrideAnswerResponse
-	35, // 94: api.v1.QuizService.SkipWord:output_type -> api.v1.SkipWordResponse
-	37, // 95: api.v1.QuizService.ResumeWord:output_type -> api.v1.ResumeWordResponse
-	67, // 96: api.v1.QuizService.ExcludeEtymologyWord:output_type -> api.v1.ExcludeEtymologyWordResponse
-	69, // 97: api.v1.QuizService.ResumeEtymologyWord:output_type -> api.v1.ResumeEtymologyWordResponse
-	42, // 98: api.v1.QuizService.StartRelearnQuiz:output_type -> api.v1.StartRelearnQuizResponse
-	46, // 99: api.v1.QuizService.SubmitRelearnAnswer:output_type -> api.v1.SubmitRelearnAnswerResponse
-	50, // 100: api.v1.QuizService.BatchSubmitRelearnAnswers:output_type -> api.v1.BatchSubmitRelearnAnswersResponse
-	52, // 101: api.v1.QuizService.StartGrammarQuiz:output_type -> api.v1.StartGrammarQuizResponse
-	57, // 102: api.v1.QuizService.SubmitGrammarPost:output_type -> api.v1.SubmitGrammarPostResponse
-	60, // 103: api.v1.QuizService.ListGrammarMistakes:output_type -> api.v1.ListGrammarMistakesResponse
-	63, // 104: api.v1.QuizService.ExcludeGrammarMistake:output_type -> api.v1.ExcludeGrammarMistakeResponse
-	65, // 105: api.v1.QuizService.ResumeGrammarMistake:output_type -> api.v1.ResumeGrammarMistakeResponse
-	72, // 106: api.v1.QuizService.GetRootFamilyOptions:output_type -> api.v1.GetRootFamilyOptionsResponse
-	76, // 107: api.v1.QuizService.StartRootFamilyQuiz:output_type -> api.v1.StartRootFamilyQuizResponse
-	80, // 108: api.v1.QuizService.SubmitRootFamilyRound:output_type -> api.v1.SubmitRootFamilyRoundResponse
-	85, // 109: api.v1.QuizService.ExcludeRootFamily:output_type -> api.v1.ExcludeRootFamilyResponse
-	87, // 110: api.v1.QuizService.ResumeRootFamily:output_type -> api.v1.ResumeRootFamilyResponse
-	83, // [83:111] is the sub-list for method output_type
-	55, // [55:83] is the sub-list for method input_type
-	55, // [55:55] is the sub-list for extension type_name
-	55, // [55:55] is the sub-list for extension extendee
-	0,  // [0:55] is the sub-list for field type_name
+	46, // 25: api.v1.StartRelearnQuizResponse.cards:type_name -> api.v1.RelearnCard
+	43, // 26: api.v1.StartRelearnQuizResponse.root_family_rounds:type_name -> api.v1.RelearnRootFamilyRound
+	80, // 27: api.v1.RelearnRootFamilyRound.round:type_name -> api.v1.RootFamilyRound
+	73, // 28: api.v1.RelearnRootFamilyRound.targets:type_name -> api.v1.RootFamilyKey
+	73, // 29: api.v1.SubmitRelearnRootFamilyRoundRequest.families:type_name -> api.v1.RootFamilyKey
+	82, // 30: api.v1.SubmitRelearnRootFamilyRoundRequest.groups:type_name -> api.v1.RootFamilyGroup
+	84, // 31: api.v1.SubmitRelearnRootFamilyRoundResponse.families:type_name -> api.v1.RootFamilyResult
+	86, // 32: api.v1.SubmitRelearnRootFamilyRoundResponse.look_alikes:type_name -> api.v1.RootFamilyLookAlikeResult
+	0,  // 33: api.v1.RelearnCard.source_quiz_type:type_name -> api.v1.QuizType
+	11, // 34: api.v1.RelearnCard.examples:type_name -> api.v1.Example
+	21, // 35: api.v1.RelearnCard.contexts:type_name -> api.v1.ContextSentence
+	0,  // 36: api.v1.RelearnCard.origin_direction:type_name -> api.v1.QuizType
+	47, // 37: api.v1.RelearnCard.related_words:type_name -> api.v1.OriginFamilyMember
+	12, // 38: api.v1.SubmitRelearnAnswerResponse.word_detail:type_name -> api.v1.WordDetail
+	50, // 39: api.v1.SubmitRelearnAnswerResponse.context_scenes:type_name -> api.v1.RelearnContextScene
+	51, // 40: api.v1.RelearnContextScene.conversations:type_name -> api.v1.RelearnConversationLine
+	48, // 41: api.v1.BatchSubmitRelearnAnswersRequest.answers:type_name -> api.v1.SubmitRelearnAnswerRequest
+	49, // 42: api.v1.BatchSubmitRelearnAnswersResponse.responses:type_name -> api.v1.SubmitRelearnAnswerResponse
+	7,  // 43: api.v1.StartGrammarQuizRequest.notebook_sections:type_name -> api.v1.NotebookSection
+	56, // 44: api.v1.StartGrammarQuizResponse.posts:type_name -> api.v1.GrammarPostCard
+	57, // 45: api.v1.GrammarPostCard.blanks:type_name -> api.v1.GrammarBlank
+	59, // 46: api.v1.SubmitGrammarPostRequest.answers:type_name -> api.v1.GrammarBlankAnswer
+	61, // 47: api.v1.SubmitGrammarPostResponse.results:type_name -> api.v1.GrammarBlankResult
+	64, // 48: api.v1.ListGrammarMistakesResponse.mistakes:type_name -> api.v1.GrammarMistake
+	76, // 49: api.v1.GetRootFamilyOptionsResponse.notebooks:type_name -> api.v1.RootFamilyNotebook
+	77, // 50: api.v1.GetRootFamilyOptionsResponse.excluded_families:type_name -> api.v1.RootFamilySummary
+	73, // 51: api.v1.RootFamilySummary.key:type_name -> api.v1.RootFamilyKey
+	80, // 52: api.v1.StartRootFamilyQuizResponse.rounds:type_name -> api.v1.RootFamilyRound
+	73, // 53: api.v1.RootFamilyRound.families:type_name -> api.v1.RootFamilyKey
+	73, // 54: api.v1.SubmitRootFamilyRoundRequest.families:type_name -> api.v1.RootFamilyKey
+	82, // 55: api.v1.SubmitRootFamilyRoundRequest.groups:type_name -> api.v1.RootFamilyGroup
+	84, // 56: api.v1.SubmitRootFamilyRoundResponse.families:type_name -> api.v1.RootFamilyResult
+	86, // 57: api.v1.SubmitRootFamilyRoundResponse.look_alikes:type_name -> api.v1.RootFamilyLookAlikeResult
+	73, // 58: api.v1.RootFamilyResult.key:type_name -> api.v1.RootFamilyKey
+	85, // 59: api.v1.RootFamilyResult.members:type_name -> api.v1.RootFamilyMemberResult
+	73, // 60: api.v1.ExcludeRootFamilyRequest.key:type_name -> api.v1.RootFamilyKey
+	73, // 61: api.v1.ResumeRootFamilyRequest.key:type_name -> api.v1.RootFamilyKey
+	3,  // 62: api.v1.QuizService.GetQuizOptions:input_type -> api.v1.GetQuizOptionsRequest
+	8,  // 63: api.v1.QuizService.StartQuiz:input_type -> api.v1.StartQuizRequest
+	14, // 64: api.v1.QuizService.SubmitAnswer:input_type -> api.v1.SubmitAnswerRequest
+	16, // 65: api.v1.QuizService.BatchSubmitAnswers:input_type -> api.v1.BatchSubmitAnswersRequest
+	18, // 66: api.v1.QuizService.StartReverseQuiz:input_type -> api.v1.StartReverseQuizRequest
+	22, // 67: api.v1.QuizService.SubmitReverseAnswer:input_type -> api.v1.SubmitReverseAnswerRequest
+	24, // 68: api.v1.QuizService.BatchSubmitReverseAnswers:input_type -> api.v1.BatchSubmitReverseAnswersRequest
+	26, // 69: api.v1.QuizService.StartFreeformQuiz:input_type -> api.v1.StartFreeformQuizRequest
+	28, // 70: api.v1.QuizService.SubmitFreeformAnswer:input_type -> api.v1.SubmitFreeformAnswerRequest
+	30, // 71: api.v1.QuizService.OverrideAnswer:input_type -> api.v1.OverrideAnswerRequest
+	32, // 72: api.v1.QuizService.UndoOverrideAnswer:input_type -> api.v1.UndoOverrideAnswerRequest
+	34, // 73: api.v1.QuizService.SkipWord:input_type -> api.v1.SkipWordRequest
+	36, // 74: api.v1.QuizService.ResumeWord:input_type -> api.v1.ResumeWordRequest
+	69, // 75: api.v1.QuizService.ExcludeEtymologyWord:input_type -> api.v1.ExcludeEtymologyWordRequest
+	71, // 76: api.v1.QuizService.ResumeEtymologyWord:input_type -> api.v1.ResumeEtymologyWordRequest
+	41, // 77: api.v1.QuizService.StartRelearnQuiz:input_type -> api.v1.StartRelearnQuizRequest
+	48, // 78: api.v1.QuizService.SubmitRelearnAnswer:input_type -> api.v1.SubmitRelearnAnswerRequest
+	52, // 79: api.v1.QuizService.BatchSubmitRelearnAnswers:input_type -> api.v1.BatchSubmitRelearnAnswersRequest
+	44, // 80: api.v1.QuizService.SubmitRelearnRootFamilyRound:input_type -> api.v1.SubmitRelearnRootFamilyRoundRequest
+	54, // 81: api.v1.QuizService.StartGrammarQuiz:input_type -> api.v1.StartGrammarQuizRequest
+	58, // 82: api.v1.QuizService.SubmitGrammarPost:input_type -> api.v1.SubmitGrammarPostRequest
+	62, // 83: api.v1.QuizService.ListGrammarMistakes:input_type -> api.v1.ListGrammarMistakesRequest
+	65, // 84: api.v1.QuizService.ExcludeGrammarMistake:input_type -> api.v1.ExcludeGrammarMistakeRequest
+	67, // 85: api.v1.QuizService.ResumeGrammarMistake:input_type -> api.v1.ResumeGrammarMistakeRequest
+	74, // 86: api.v1.QuizService.GetRootFamilyOptions:input_type -> api.v1.GetRootFamilyOptionsRequest
+	78, // 87: api.v1.QuizService.StartRootFamilyQuiz:input_type -> api.v1.StartRootFamilyQuizRequest
+	81, // 88: api.v1.QuizService.SubmitRootFamilyRound:input_type -> api.v1.SubmitRootFamilyRoundRequest
+	87, // 89: api.v1.QuizService.ExcludeRootFamily:input_type -> api.v1.ExcludeRootFamilyRequest
+	89, // 90: api.v1.QuizService.ResumeRootFamily:input_type -> api.v1.ResumeRootFamilyRequest
+	4,  // 91: api.v1.QuizService.GetQuizOptions:output_type -> api.v1.GetQuizOptionsResponse
+	9,  // 92: api.v1.QuizService.StartQuiz:output_type -> api.v1.StartQuizResponse
+	15, // 93: api.v1.QuizService.SubmitAnswer:output_type -> api.v1.SubmitAnswerResponse
+	17, // 94: api.v1.QuizService.BatchSubmitAnswers:output_type -> api.v1.BatchSubmitAnswersResponse
+	19, // 95: api.v1.QuizService.StartReverseQuiz:output_type -> api.v1.StartReverseQuizResponse
+	23, // 96: api.v1.QuizService.SubmitReverseAnswer:output_type -> api.v1.SubmitReverseAnswerResponse
+	25, // 97: api.v1.QuizService.BatchSubmitReverseAnswers:output_type -> api.v1.BatchSubmitReverseAnswersResponse
+	27, // 98: api.v1.QuizService.StartFreeformQuiz:output_type -> api.v1.StartFreeformQuizResponse
+	29, // 99: api.v1.QuizService.SubmitFreeformAnswer:output_type -> api.v1.SubmitFreeformAnswerResponse
+	31, // 100: api.v1.QuizService.OverrideAnswer:output_type -> api.v1.OverrideAnswerResponse
+	33, // 101: api.v1.QuizService.UndoOverrideAnswer:output_type -> api.v1.UndoOverrideAnswerResponse
+	35, // 102: api.v1.QuizService.SkipWord:output_type -> api.v1.SkipWordResponse
+	37, // 103: api.v1.QuizService.ResumeWord:output_type -> api.v1.ResumeWordResponse
+	70, // 104: api.v1.QuizService.ExcludeEtymologyWord:output_type -> api.v1.ExcludeEtymologyWordResponse
+	72, // 105: api.v1.QuizService.ResumeEtymologyWord:output_type -> api.v1.ResumeEtymologyWordResponse
+	42, // 106: api.v1.QuizService.StartRelearnQuiz:output_type -> api.v1.StartRelearnQuizResponse
+	49, // 107: api.v1.QuizService.SubmitRelearnAnswer:output_type -> api.v1.SubmitRelearnAnswerResponse
+	53, // 108: api.v1.QuizService.BatchSubmitRelearnAnswers:output_type -> api.v1.BatchSubmitRelearnAnswersResponse
+	45, // 109: api.v1.QuizService.SubmitRelearnRootFamilyRound:output_type -> api.v1.SubmitRelearnRootFamilyRoundResponse
+	55, // 110: api.v1.QuizService.StartGrammarQuiz:output_type -> api.v1.StartGrammarQuizResponse
+	60, // 111: api.v1.QuizService.SubmitGrammarPost:output_type -> api.v1.SubmitGrammarPostResponse
+	63, // 112: api.v1.QuizService.ListGrammarMistakes:output_type -> api.v1.ListGrammarMistakesResponse
+	66, // 113: api.v1.QuizService.ExcludeGrammarMistake:output_type -> api.v1.ExcludeGrammarMistakeResponse
+	68, // 114: api.v1.QuizService.ResumeGrammarMistake:output_type -> api.v1.ResumeGrammarMistakeResponse
+	75, // 115: api.v1.QuizService.GetRootFamilyOptions:output_type -> api.v1.GetRootFamilyOptionsResponse
+	79, // 116: api.v1.QuizService.StartRootFamilyQuiz:output_type -> api.v1.StartRootFamilyQuizResponse
+	83, // 117: api.v1.QuizService.SubmitRootFamilyRound:output_type -> api.v1.SubmitRootFamilyRoundResponse
+	88, // 118: api.v1.QuizService.ExcludeRootFamily:output_type -> api.v1.ExcludeRootFamilyResponse
+	90, // 119: api.v1.QuizService.ResumeRootFamily:output_type -> api.v1.ResumeRootFamilyResponse
+	91, // [91:120] is the sub-list for method output_type
+	62, // [62:91] is the sub-list for method input_type
+	62, // [62:62] is the sub-list for extension type_name
+	62, // [62:62] is the sub-list for extension extendee
+	0,  // [0:62] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_quiz_proto_init() }
@@ -6775,7 +6993,7 @@ func file_api_v1_quiz_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_quiz_proto_rawDesc), len(file_api_v1_quiz_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   86,
+			NumMessages:   89,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

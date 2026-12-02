@@ -84,6 +84,9 @@ const (
 	// QuizServiceBatchSubmitRelearnAnswersProcedure is the fully-qualified name of the QuizService's
 	// BatchSubmitRelearnAnswers RPC.
 	QuizServiceBatchSubmitRelearnAnswersProcedure = "/api.v1.QuizService/BatchSubmitRelearnAnswers"
+	// QuizServiceSubmitRelearnRootFamilyRoundProcedure is the fully-qualified name of the QuizService's
+	// SubmitRelearnRootFamilyRound RPC.
+	QuizServiceSubmitRelearnRootFamilyRoundProcedure = "/api.v1.QuizService/SubmitRelearnRootFamilyRound"
 	// QuizServiceStartGrammarQuizProcedure is the fully-qualified name of the QuizService's
 	// StartGrammarQuiz RPC.
 	QuizServiceStartGrammarQuizProcedure = "/api.v1.QuizService/StartGrammarQuiz"
@@ -151,6 +154,11 @@ type QuizServiceClient interface {
 	StartRelearnQuiz(context.Context, *connect.Request[v1.StartRelearnQuizRequest]) (*connect.Response[v1.StartRelearnQuizResponse], error)
 	SubmitRelearnAnswer(context.Context, *connect.Request[v1.SubmitRelearnAnswerRequest]) (*connect.Response[v1.SubmitRelearnAnswerResponse], error)
 	BatchSubmitRelearnAnswers(context.Context, *connect.Request[v1.BatchSubmitRelearnAnswersRequest]) (*connect.Response[v1.BatchSubmitRelearnAnswersResponse], error)
+	// SubmitRelearnRootFamilyRound grades a Relearn root-family round (one of
+	// StartRelearnQuizResponse.root_family_rounds) with the Roots quiz's own
+	// grading and writes NOTHING: no root family log, no word log. A round none
+	// of whose families is still recently missed is RLN-103.
+	SubmitRelearnRootFamilyRound(context.Context, *connect.Request[v1.SubmitRelearnRootFamilyRoundRequest]) (*connect.Response[v1.SubmitRelearnRootFamilyRoundResponse], error)
 	// Grammar Quiz — corrects grammar mistakes annotated in journal notebooks.
 	// Each card shows a sentence with an incorrect span; the user types the fix,
 	// which is AI-graded and recorded in the notebook's learning history keyed by
@@ -171,7 +179,8 @@ type QuizServiceClient interface {
 	// groups plus a "Not related" group for look-alike decoys), then name each
 	// family's root meaning. Graded and scheduled PER ROOT FAMILY, keyed by
 	// (notebook, origin, language, sense); it never reads or writes a word's
-	// Standard/Reverse history and is not part of Relearn. Every failure is a
+	// Standard/Reverse history. Families answered wrong are re-drilled in
+	// Relearn (SubmitRelearnRootFamilyRound). Every failure is a
 	// coded error ("... (Error RFQ-1xx)"). Rounds are re-resolved from the
 	// notebooks on submit (no server session).
 	GetRootFamilyOptions(context.Context, *connect.Request[v1.GetRootFamilyOptionsRequest]) (*connect.Response[v1.GetRootFamilyOptionsResponse], error)
@@ -302,6 +311,12 @@ func NewQuizServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(quizServiceMethods.ByName("BatchSubmitRelearnAnswers")),
 			connect.WithClientOptions(opts...),
 		),
+		submitRelearnRootFamilyRound: connect.NewClient[v1.SubmitRelearnRootFamilyRoundRequest, v1.SubmitRelearnRootFamilyRoundResponse](
+			httpClient,
+			baseURL+QuizServiceSubmitRelearnRootFamilyRoundProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("SubmitRelearnRootFamilyRound")),
+			connect.WithClientOptions(opts...),
+		),
 		startGrammarQuiz: connect.NewClient[v1.StartGrammarQuizRequest, v1.StartGrammarQuizResponse](
 			httpClient,
 			baseURL+QuizServiceStartGrammarQuizProcedure,
@@ -367,34 +382,35 @@ func NewQuizServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // quizServiceClient implements QuizServiceClient.
 type quizServiceClient struct {
-	getQuizOptions            *connect.Client[v1.GetQuizOptionsRequest, v1.GetQuizOptionsResponse]
-	startQuiz                 *connect.Client[v1.StartQuizRequest, v1.StartQuizResponse]
-	submitAnswer              *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
-	batchSubmitAnswers        *connect.Client[v1.BatchSubmitAnswersRequest, v1.BatchSubmitAnswersResponse]
-	startReverseQuiz          *connect.Client[v1.StartReverseQuizRequest, v1.StartReverseQuizResponse]
-	submitReverseAnswer       *connect.Client[v1.SubmitReverseAnswerRequest, v1.SubmitReverseAnswerResponse]
-	batchSubmitReverseAnswers *connect.Client[v1.BatchSubmitReverseAnswersRequest, v1.BatchSubmitReverseAnswersResponse]
-	startFreeformQuiz         *connect.Client[v1.StartFreeformQuizRequest, v1.StartFreeformQuizResponse]
-	submitFreeformAnswer      *connect.Client[v1.SubmitFreeformAnswerRequest, v1.SubmitFreeformAnswerResponse]
-	overrideAnswer            *connect.Client[v1.OverrideAnswerRequest, v1.OverrideAnswerResponse]
-	undoOverrideAnswer        *connect.Client[v1.UndoOverrideAnswerRequest, v1.UndoOverrideAnswerResponse]
-	skipWord                  *connect.Client[v1.SkipWordRequest, v1.SkipWordResponse]
-	resumeWord                *connect.Client[v1.ResumeWordRequest, v1.ResumeWordResponse]
-	excludeEtymologyWord      *connect.Client[v1.ExcludeEtymologyWordRequest, v1.ExcludeEtymologyWordResponse]
-	resumeEtymologyWord       *connect.Client[v1.ResumeEtymologyWordRequest, v1.ResumeEtymologyWordResponse]
-	startRelearnQuiz          *connect.Client[v1.StartRelearnQuizRequest, v1.StartRelearnQuizResponse]
-	submitRelearnAnswer       *connect.Client[v1.SubmitRelearnAnswerRequest, v1.SubmitRelearnAnswerResponse]
-	batchSubmitRelearnAnswers *connect.Client[v1.BatchSubmitRelearnAnswersRequest, v1.BatchSubmitRelearnAnswersResponse]
-	startGrammarQuiz          *connect.Client[v1.StartGrammarQuizRequest, v1.StartGrammarQuizResponse]
-	submitGrammarPost         *connect.Client[v1.SubmitGrammarPostRequest, v1.SubmitGrammarPostResponse]
-	listGrammarMistakes       *connect.Client[v1.ListGrammarMistakesRequest, v1.ListGrammarMistakesResponse]
-	excludeGrammarMistake     *connect.Client[v1.ExcludeGrammarMistakeRequest, v1.ExcludeGrammarMistakeResponse]
-	resumeGrammarMistake      *connect.Client[v1.ResumeGrammarMistakeRequest, v1.ResumeGrammarMistakeResponse]
-	getRootFamilyOptions      *connect.Client[v1.GetRootFamilyOptionsRequest, v1.GetRootFamilyOptionsResponse]
-	startRootFamilyQuiz       *connect.Client[v1.StartRootFamilyQuizRequest, v1.StartRootFamilyQuizResponse]
-	submitRootFamilyRound     *connect.Client[v1.SubmitRootFamilyRoundRequest, v1.SubmitRootFamilyRoundResponse]
-	excludeRootFamily         *connect.Client[v1.ExcludeRootFamilyRequest, v1.ExcludeRootFamilyResponse]
-	resumeRootFamily          *connect.Client[v1.ResumeRootFamilyRequest, v1.ResumeRootFamilyResponse]
+	getQuizOptions               *connect.Client[v1.GetQuizOptionsRequest, v1.GetQuizOptionsResponse]
+	startQuiz                    *connect.Client[v1.StartQuizRequest, v1.StartQuizResponse]
+	submitAnswer                 *connect.Client[v1.SubmitAnswerRequest, v1.SubmitAnswerResponse]
+	batchSubmitAnswers           *connect.Client[v1.BatchSubmitAnswersRequest, v1.BatchSubmitAnswersResponse]
+	startReverseQuiz             *connect.Client[v1.StartReverseQuizRequest, v1.StartReverseQuizResponse]
+	submitReverseAnswer          *connect.Client[v1.SubmitReverseAnswerRequest, v1.SubmitReverseAnswerResponse]
+	batchSubmitReverseAnswers    *connect.Client[v1.BatchSubmitReverseAnswersRequest, v1.BatchSubmitReverseAnswersResponse]
+	startFreeformQuiz            *connect.Client[v1.StartFreeformQuizRequest, v1.StartFreeformQuizResponse]
+	submitFreeformAnswer         *connect.Client[v1.SubmitFreeformAnswerRequest, v1.SubmitFreeformAnswerResponse]
+	overrideAnswer               *connect.Client[v1.OverrideAnswerRequest, v1.OverrideAnswerResponse]
+	undoOverrideAnswer           *connect.Client[v1.UndoOverrideAnswerRequest, v1.UndoOverrideAnswerResponse]
+	skipWord                     *connect.Client[v1.SkipWordRequest, v1.SkipWordResponse]
+	resumeWord                   *connect.Client[v1.ResumeWordRequest, v1.ResumeWordResponse]
+	excludeEtymologyWord         *connect.Client[v1.ExcludeEtymologyWordRequest, v1.ExcludeEtymologyWordResponse]
+	resumeEtymologyWord          *connect.Client[v1.ResumeEtymologyWordRequest, v1.ResumeEtymologyWordResponse]
+	startRelearnQuiz             *connect.Client[v1.StartRelearnQuizRequest, v1.StartRelearnQuizResponse]
+	submitRelearnAnswer          *connect.Client[v1.SubmitRelearnAnswerRequest, v1.SubmitRelearnAnswerResponse]
+	batchSubmitRelearnAnswers    *connect.Client[v1.BatchSubmitRelearnAnswersRequest, v1.BatchSubmitRelearnAnswersResponse]
+	submitRelearnRootFamilyRound *connect.Client[v1.SubmitRelearnRootFamilyRoundRequest, v1.SubmitRelearnRootFamilyRoundResponse]
+	startGrammarQuiz             *connect.Client[v1.StartGrammarQuizRequest, v1.StartGrammarQuizResponse]
+	submitGrammarPost            *connect.Client[v1.SubmitGrammarPostRequest, v1.SubmitGrammarPostResponse]
+	listGrammarMistakes          *connect.Client[v1.ListGrammarMistakesRequest, v1.ListGrammarMistakesResponse]
+	excludeGrammarMistake        *connect.Client[v1.ExcludeGrammarMistakeRequest, v1.ExcludeGrammarMistakeResponse]
+	resumeGrammarMistake         *connect.Client[v1.ResumeGrammarMistakeRequest, v1.ResumeGrammarMistakeResponse]
+	getRootFamilyOptions         *connect.Client[v1.GetRootFamilyOptionsRequest, v1.GetRootFamilyOptionsResponse]
+	startRootFamilyQuiz          *connect.Client[v1.StartRootFamilyQuizRequest, v1.StartRootFamilyQuizResponse]
+	submitRootFamilyRound        *connect.Client[v1.SubmitRootFamilyRoundRequest, v1.SubmitRootFamilyRoundResponse]
+	excludeRootFamily            *connect.Client[v1.ExcludeRootFamilyRequest, v1.ExcludeRootFamilyResponse]
+	resumeRootFamily             *connect.Client[v1.ResumeRootFamilyRequest, v1.ResumeRootFamilyResponse]
 }
 
 // GetQuizOptions calls api.v1.QuizService.GetQuizOptions.
@@ -487,6 +503,11 @@ func (c *quizServiceClient) BatchSubmitRelearnAnswers(ctx context.Context, req *
 	return c.batchSubmitRelearnAnswers.CallUnary(ctx, req)
 }
 
+// SubmitRelearnRootFamilyRound calls api.v1.QuizService.SubmitRelearnRootFamilyRound.
+func (c *quizServiceClient) SubmitRelearnRootFamilyRound(ctx context.Context, req *connect.Request[v1.SubmitRelearnRootFamilyRoundRequest]) (*connect.Response[v1.SubmitRelearnRootFamilyRoundResponse], error) {
+	return c.submitRelearnRootFamilyRound.CallUnary(ctx, req)
+}
+
 // StartGrammarQuiz calls api.v1.QuizService.StartGrammarQuiz.
 func (c *quizServiceClient) StartGrammarQuiz(ctx context.Context, req *connect.Request[v1.StartGrammarQuizRequest]) (*connect.Response[v1.StartGrammarQuizResponse], error) {
 	return c.startGrammarQuiz.CallUnary(ctx, req)
@@ -572,6 +593,11 @@ type QuizServiceHandler interface {
 	StartRelearnQuiz(context.Context, *connect.Request[v1.StartRelearnQuizRequest]) (*connect.Response[v1.StartRelearnQuizResponse], error)
 	SubmitRelearnAnswer(context.Context, *connect.Request[v1.SubmitRelearnAnswerRequest]) (*connect.Response[v1.SubmitRelearnAnswerResponse], error)
 	BatchSubmitRelearnAnswers(context.Context, *connect.Request[v1.BatchSubmitRelearnAnswersRequest]) (*connect.Response[v1.BatchSubmitRelearnAnswersResponse], error)
+	// SubmitRelearnRootFamilyRound grades a Relearn root-family round (one of
+	// StartRelearnQuizResponse.root_family_rounds) with the Roots quiz's own
+	// grading and writes NOTHING: no root family log, no word log. A round none
+	// of whose families is still recently missed is RLN-103.
+	SubmitRelearnRootFamilyRound(context.Context, *connect.Request[v1.SubmitRelearnRootFamilyRoundRequest]) (*connect.Response[v1.SubmitRelearnRootFamilyRoundResponse], error)
 	// Grammar Quiz — corrects grammar mistakes annotated in journal notebooks.
 	// Each card shows a sentence with an incorrect span; the user types the fix,
 	// which is AI-graded and recorded in the notebook's learning history keyed by
@@ -592,7 +618,8 @@ type QuizServiceHandler interface {
 	// groups plus a "Not related" group for look-alike decoys), then name each
 	// family's root meaning. Graded and scheduled PER ROOT FAMILY, keyed by
 	// (notebook, origin, language, sense); it never reads or writes a word's
-	// Standard/Reverse history and is not part of Relearn. Every failure is a
+	// Standard/Reverse history. Families answered wrong are re-drilled in
+	// Relearn (SubmitRelearnRootFamilyRound). Every failure is a
 	// coded error ("... (Error RFQ-1xx)"). Rounds are re-resolved from the
 	// notebooks on submit (no server session).
 	GetRootFamilyOptions(context.Context, *connect.Request[v1.GetRootFamilyOptionsRequest]) (*connect.Response[v1.GetRootFamilyOptionsResponse], error)
@@ -719,6 +746,12 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(quizServiceMethods.ByName("BatchSubmitRelearnAnswers")),
 		connect.WithHandlerOptions(opts...),
 	)
+	quizServiceSubmitRelearnRootFamilyRoundHandler := connect.NewUnaryHandler(
+		QuizServiceSubmitRelearnRootFamilyRoundProcedure,
+		svc.SubmitRelearnRootFamilyRound,
+		connect.WithSchema(quizServiceMethods.ByName("SubmitRelearnRootFamilyRound")),
+		connect.WithHandlerOptions(opts...),
+	)
 	quizServiceStartGrammarQuizHandler := connect.NewUnaryHandler(
 		QuizServiceStartGrammarQuizProcedure,
 		svc.StartGrammarQuiz,
@@ -817,6 +850,8 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 			quizServiceSubmitRelearnAnswerHandler.ServeHTTP(w, r)
 		case QuizServiceBatchSubmitRelearnAnswersProcedure:
 			quizServiceBatchSubmitRelearnAnswersHandler.ServeHTTP(w, r)
+		case QuizServiceSubmitRelearnRootFamilyRoundProcedure:
+			quizServiceSubmitRelearnRootFamilyRoundHandler.ServeHTTP(w, r)
 		case QuizServiceStartGrammarQuizProcedure:
 			quizServiceStartGrammarQuizHandler.ServeHTTP(w, r)
 		case QuizServiceSubmitGrammarPostProcedure:
@@ -916,6 +951,10 @@ func (UnimplementedQuizServiceHandler) SubmitRelearnAnswer(context.Context, *con
 
 func (UnimplementedQuizServiceHandler) BatchSubmitRelearnAnswers(context.Context, *connect.Request[v1.BatchSubmitRelearnAnswersRequest]) (*connect.Response[v1.BatchSubmitRelearnAnswersResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.BatchSubmitRelearnAnswers is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) SubmitRelearnRootFamilyRound(context.Context, *connect.Request[v1.SubmitRelearnRootFamilyRoundRequest]) (*connect.Response[v1.SubmitRelearnRootFamilyRoundResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.SubmitRelearnRootFamilyRound is not implemented"))
 }
 
 func (UnimplementedQuizServiceHandler) StartGrammarQuiz(context.Context, *connect.Request[v1.StartGrammarQuizRequest]) (*connect.Response[v1.StartGrammarQuizResponse], error) {
