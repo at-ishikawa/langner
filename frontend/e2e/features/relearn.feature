@@ -97,3 +97,39 @@ Feature: Relearn Quiz
     Then the grammar relearn feedback shows "the John" is incorrect and not excluded
     And the grammar relearn post has no Exclude control
     And I capture a desktop screenshot "relearn-grammar-feedback"
+
+  # A root family missed in the Roots quiz comes back in Relearn as a Roots
+  # round (sort, then name each root). Relearn saves nothing and has no
+  # Exclude; a family named wrong again re-queues later in the same session,
+  # and the session ends only once it is answered correctly. The round pairs
+  # the missed root (scribo) with a companion (dico) so there is something to
+  # sort against.
+  Scenario: Relearn a root family missed in the Roots quiz
+    Given I use a phone-width screen
+    And I am on the Quiz page
+    When I open the Roots tab
+    And I select the "Word Stems" notebook
+    And I start the quiz
+    And I sort the root family words
+    And I go on to name the groups
+    And I name the root of the group with "describe" as "wrong on purpose"
+    And I name the root of the group with "dictate" as "say"
+    And I check the root family answers
+    Then the root family "scribo" is named incorrectly
+    When I finish the root family session
+
+    When I open the Relearn Quiz
+    Then I see "1 root family" to relearn
+    When I start the relearn session
+    And I reach the root family relearn round
+    Then the page does not scroll sideways
+    When I answer the root family relearn round naming "scribo" wrong
+    Then the root family "scribo" comes back later in the session
+    And the root family relearn feedback has no Exclude control
+    When I continue past the root family relearn feedback
+    And I reach the root family relearn round
+    And I answer the root family relearn round correctly
+    Then the root family "scribo" is relearned
+    When I continue past the root family relearn feedback
+    And I clear every remaining relearn card
+    Then I should be on the Relearn Complete page

@@ -73,6 +73,10 @@ Then("the root family {string} is sorted and named correctly", async ({ page }, 
   await expect(card.getByText("✓ Meaning")).toBeVisible();
 });
 
+Then("the root family {string} is named incorrectly", async ({ page }, origin: string) => {
+  await expect(familyCard(page, origin).getByText("✗ Meaning")).toBeVisible();
+});
+
 Then("the feedback lists the words {string}", async ({ page }, words: string) => {
   for (const word of words.split(",").map((w) => w.trim())) {
     await expect(page.getByTestId("root-family-feedback").getByText(word, { exact: true })).toBeVisible();

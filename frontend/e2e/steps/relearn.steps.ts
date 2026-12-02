@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
+import { isRootFamilyRound, solveRootFamilyRound } from "../support/rootFamilyRound";
 
 const { When, Then } = createBdd();
 
@@ -62,11 +63,19 @@ When("I clear every remaining relearn card", async ({ page }) => {
       () =>
         location.pathname.includes("/quiz/relearn/complete") ||
         !!document.querySelector('[data-testid="relearn-grammar-post"]') ||
-        !!document.querySelector('[data-testid="relearn-prompt"]'),
+        !!document.querySelector('[data-testid="relearn-prompt"]') ||
+        !!document.querySelector('[aria-label="Words to sort"]'),
       undefined,
       { timeout: 15000 },
     );
     if (page.url().includes("/quiz/relearn/complete")) break;
+
+    // A root-family round: sort and name it correctly, then continue.
+    if (await isRootFamilyRound(page)) {
+      await solveRootFamilyRound(page);
+      await next.click();
+      continue;
+    }
 
     if (await grammarPost.isVisible().catch(() => false)) {
       // Reveal every still-open blank (unanswered → incorrect, persisting
@@ -275,4 +284,60 @@ Then(
 Then("I should be on the Relearn Complete page", async ({ page }) => {
   await expect(page).toHaveURL(/\/quiz\/relearn\/complete/);
   await expect(page.getByRole("heading", { name: "Relearn complete" })).toBeVisible();
+});
+
+// Moves past every other screen until a root-family round is at the front:
+// a single card is passed with "Don't Know" and a grammar post via "See
+// answers"; both only re-queue at the back (Relearn saves nothing).
+When("I reach the root family relearn round", async ({ page }) => {
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  for (let i = 0; i < 50; i++) {
+    await page.waitForFunction(
+      () =>
+        !!document.querySelector('[data-testid="relearn-grammar-post"]') ||
+        !!document.querySelector('[data-testid="relearn-prompt"]') ||
+        !!document.querySelector('[aria-label="Words to sort"]'),
+      undefined,
+      { timeout: 15000 },
+    );
+    if (await isRootFamilyRound(page)) return;
+    if (await page.getByTestId("relearn-grammar-post").isVisible().catch(() => false)) {
+      await page.getByRole("button", { name: /See answers/ }).click();
+      await page.getByTestId("relearn-grammar-next").click();
+      continue;
+    }
+    await page.getByRole("button", { name: /Don.t Know/i }).click();
+    await next.click();
+  }
+  throw new Error("no root family round in the Relearn session");
+});
+
+Then("I see {string} to relearn", async ({ page }, what: string) => {
+  await expect(page.getByText(new RegExp(`${what} to relearn`))).toBeVisible();
+});
+
+When("I answer the root family relearn round naming {string} wrong", async ({ page }, root: string) => {
+  await solveRootFamilyRound(page, root);
+});
+
+When("I answer the root family relearn round correctly", async ({ page }) => {
+  await solveRootFamilyRound(page);
+});
+
+Then("the root family {string} comes back later in the session", async ({ page }, origin: string) => {
+  const card = page.getByTestId("root-family-feedback").filter({ hasText: origin });
+  await expect(card.getByText("Comes back later this session.")).toBeVisible();
+});
+
+Then("the root family {string} is relearned", async ({ page }, origin: string) => {
+  const card = page.getByTestId("root-family-feedback").filter({ hasText: origin });
+  await expect(card.getByText("Relearned — cleared for this session.")).toBeVisible();
+});
+
+Then("the root family relearn feedback has no Exclude control", async ({ page }) => {
+  await expect(page.getByRole("button", { name: /Exclude/ })).toHaveCount(0);
+});
+
+When("I continue past the root family relearn feedback", async ({ page }) => {
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
 });
