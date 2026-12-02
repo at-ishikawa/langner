@@ -3052,7 +3052,8 @@ type StartRelearnQuizResponse struct {
 	// result inside the window is wrong (not excluded).
 	RootFamilyRounds []*RelearnRootFamilyRound `protobuf:"bytes,2,rep,name=root_family_rounds,json=rootFamilyRounds,proto3" json:"root_family_rounds,omitempty"`
 	// undrillable_root_families counts missed root families no round could be
-	// built for (no look-alikes and no other root family in their notebook).
+	// built for (no look-alikes and no other root family in their notebook or
+	// in any other notebook the user has played the Roots quiz on).
 	UndrillableRootFamilies int32 `protobuf:"varint,3,opt,name=undrillable_root_families,json=undrillableRootFamilies,proto3" json:"undrillable_root_families,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
@@ -3111,11 +3112,15 @@ func (x *StartRelearnQuizResponse) GetUndrillableRootFamilies() int32 {
 
 // RelearnRootFamilyRound is a Roots quiz round in Relearn. targets are the
 // round's families being relearned; its other families are companions that
-// keep the sort meaningful — graded and shown, but not counted.
+// keep the sort meaningful — graded and shown, but not counted. A companion
+// may come from another notebook the user has played the Roots quiz on.
 type RelearnRootFamilyRound struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Round         *RootFamilyRound       `protobuf:"bytes,1,opt,name=round,proto3" json:"round,omitempty"`
-	Targets       []*RootFamilyKey       `protobuf:"bytes,2,rep,name=targets,proto3" json:"targets,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Round   *RootFamilyRound       `protobuf:"bytes,1,opt,name=round,proto3" json:"round,omitempty"`
+	Targets []*RootFamilyKey       `protobuf:"bytes,2,rep,name=targets,proto3" json:"targets,omitempty"`
+	// notebook_names maps the notebook id of every family in the round to its
+	// display name.
+	NotebookNames map[string]string `protobuf:"bytes,3,rep,name=notebook_names,json=notebookNames,proto3" json:"notebook_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3160,6 +3165,13 @@ func (x *RelearnRootFamilyRound) GetRound() *RootFamilyRound {
 func (x *RelearnRootFamilyRound) GetTargets() []*RootFamilyKey {
 	if x != nil {
 		return x.Targets
+	}
+	return nil
+}
+
+func (x *RelearnRootFamilyRound) GetNotebookNames() map[string]string {
+	if x != nil {
+		return x.NotebookNames
 	}
 	return nil
 }
@@ -6467,10 +6479,14 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x18StartRelearnQuizResponse\x12)\n" +
 	"\x05cards\x18\x01 \x03(\v2\x13.api.v1.RelearnCardR\x05cards\x12L\n" +
 	"\x12root_family_rounds\x18\x02 \x03(\v2\x1e.api.v1.RelearnRootFamilyRoundR\x10rootFamilyRounds\x12:\n" +
-	"\x19undrillable_root_families\x18\x03 \x01(\x05R\x17undrillableRootFamilies\"x\n" +
+	"\x19undrillable_root_families\x18\x03 \x01(\x05R\x17undrillableRootFamilies\"\x94\x02\n" +
 	"\x16RelearnRootFamilyRound\x12-\n" +
 	"\x05round\x18\x01 \x01(\v2\x17.api.v1.RootFamilyRoundR\x05round\x12/\n" +
-	"\atargets\x18\x02 \x03(\v2\x15.api.v1.RootFamilyKeyR\atargets\"\xb4\x01\n" +
+	"\atargets\x18\x02 \x03(\v2\x15.api.v1.RootFamilyKeyR\atargets\x12X\n" +
+	"\x0enotebook_names\x18\x03 \x03(\v21.api.v1.RelearnRootFamilyRound.NotebookNamesEntryR\rnotebookNames\x1a@\n" +
+	"\x12NotebookNamesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb4\x01\n" +
 	"#SubmitRelearnRootFamilyRoundRequest\x12;\n" +
 	"\bfamilies\x18\x01 \x03(\v2\x15.api.v1.RootFamilyKeyB\b\xbaH\x05\x92\x01\x02\b\x01R\bfamilies\x12/\n" +
 	"\x06groups\x18\x02 \x03(\v2\x17.api.v1.RootFamilyGroupR\x06groups\x12\x1f\n" +
@@ -6757,7 +6773,7 @@ func file_api_v1_quiz_proto_rawDescGZIP() []byte {
 }
 
 var file_api_v1_quiz_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_api_v1_quiz_proto_msgTypes = make([]protoimpl.MessageInfo, 89)
+var file_api_v1_quiz_proto_msgTypes = make([]protoimpl.MessageInfo, 90)
 var file_api_v1_quiz_proto_goTypes = []any{
 	(QuizType)(0),                                // 0: api.v1.QuizType
 	(GraphPrompt_Shape)(0),                       // 1: api.v1.GraphPrompt.Shape
@@ -6851,6 +6867,7 @@ var file_api_v1_quiz_proto_goTypes = []any{
 	(*ResumeRootFamilyRequest)(nil),              // 89: api.v1.ResumeRootFamilyRequest
 	(*ResumeRootFamilyResponse)(nil),             // 90: api.v1.ResumeRootFamilyResponse
 	nil,                                          // 91: api.v1.StartFreeformQuizResponse.ExpressionNextReviewDateEntry
+	nil,                                          // 92: api.v1.RelearnRootFamilyRound.NotebookNamesEntry
 }
 var file_api_v1_quiz_proto_depIdxs = []int32{
 	5,  // 0: api.v1.GetQuizOptionsResponse.notebooks:type_name -> api.v1.NotebookSummary
@@ -6882,102 +6899,103 @@ var file_api_v1_quiz_proto_depIdxs = []int32{
 	43, // 26: api.v1.StartRelearnQuizResponse.root_family_rounds:type_name -> api.v1.RelearnRootFamilyRound
 	80, // 27: api.v1.RelearnRootFamilyRound.round:type_name -> api.v1.RootFamilyRound
 	73, // 28: api.v1.RelearnRootFamilyRound.targets:type_name -> api.v1.RootFamilyKey
-	73, // 29: api.v1.SubmitRelearnRootFamilyRoundRequest.families:type_name -> api.v1.RootFamilyKey
-	82, // 30: api.v1.SubmitRelearnRootFamilyRoundRequest.groups:type_name -> api.v1.RootFamilyGroup
-	84, // 31: api.v1.SubmitRelearnRootFamilyRoundResponse.families:type_name -> api.v1.RootFamilyResult
-	86, // 32: api.v1.SubmitRelearnRootFamilyRoundResponse.look_alikes:type_name -> api.v1.RootFamilyLookAlikeResult
-	0,  // 33: api.v1.RelearnCard.source_quiz_type:type_name -> api.v1.QuizType
-	11, // 34: api.v1.RelearnCard.examples:type_name -> api.v1.Example
-	21, // 35: api.v1.RelearnCard.contexts:type_name -> api.v1.ContextSentence
-	0,  // 36: api.v1.RelearnCard.origin_direction:type_name -> api.v1.QuizType
-	47, // 37: api.v1.RelearnCard.related_words:type_name -> api.v1.OriginFamilyMember
-	12, // 38: api.v1.SubmitRelearnAnswerResponse.word_detail:type_name -> api.v1.WordDetail
-	50, // 39: api.v1.SubmitRelearnAnswerResponse.context_scenes:type_name -> api.v1.RelearnContextScene
-	51, // 40: api.v1.RelearnContextScene.conversations:type_name -> api.v1.RelearnConversationLine
-	48, // 41: api.v1.BatchSubmitRelearnAnswersRequest.answers:type_name -> api.v1.SubmitRelearnAnswerRequest
-	49, // 42: api.v1.BatchSubmitRelearnAnswersResponse.responses:type_name -> api.v1.SubmitRelearnAnswerResponse
-	7,  // 43: api.v1.StartGrammarQuizRequest.notebook_sections:type_name -> api.v1.NotebookSection
-	56, // 44: api.v1.StartGrammarQuizResponse.posts:type_name -> api.v1.GrammarPostCard
-	57, // 45: api.v1.GrammarPostCard.blanks:type_name -> api.v1.GrammarBlank
-	59, // 46: api.v1.SubmitGrammarPostRequest.answers:type_name -> api.v1.GrammarBlankAnswer
-	61, // 47: api.v1.SubmitGrammarPostResponse.results:type_name -> api.v1.GrammarBlankResult
-	64, // 48: api.v1.ListGrammarMistakesResponse.mistakes:type_name -> api.v1.GrammarMistake
-	76, // 49: api.v1.GetRootFamilyOptionsResponse.notebooks:type_name -> api.v1.RootFamilyNotebook
-	77, // 50: api.v1.GetRootFamilyOptionsResponse.excluded_families:type_name -> api.v1.RootFamilySummary
-	73, // 51: api.v1.RootFamilySummary.key:type_name -> api.v1.RootFamilyKey
-	80, // 52: api.v1.StartRootFamilyQuizResponse.rounds:type_name -> api.v1.RootFamilyRound
-	73, // 53: api.v1.RootFamilyRound.families:type_name -> api.v1.RootFamilyKey
-	73, // 54: api.v1.SubmitRootFamilyRoundRequest.families:type_name -> api.v1.RootFamilyKey
-	82, // 55: api.v1.SubmitRootFamilyRoundRequest.groups:type_name -> api.v1.RootFamilyGroup
-	84, // 56: api.v1.SubmitRootFamilyRoundResponse.families:type_name -> api.v1.RootFamilyResult
-	86, // 57: api.v1.SubmitRootFamilyRoundResponse.look_alikes:type_name -> api.v1.RootFamilyLookAlikeResult
-	73, // 58: api.v1.RootFamilyResult.key:type_name -> api.v1.RootFamilyKey
-	85, // 59: api.v1.RootFamilyResult.members:type_name -> api.v1.RootFamilyMemberResult
-	73, // 60: api.v1.ExcludeRootFamilyRequest.key:type_name -> api.v1.RootFamilyKey
-	73, // 61: api.v1.ResumeRootFamilyRequest.key:type_name -> api.v1.RootFamilyKey
-	3,  // 62: api.v1.QuizService.GetQuizOptions:input_type -> api.v1.GetQuizOptionsRequest
-	8,  // 63: api.v1.QuizService.StartQuiz:input_type -> api.v1.StartQuizRequest
-	14, // 64: api.v1.QuizService.SubmitAnswer:input_type -> api.v1.SubmitAnswerRequest
-	16, // 65: api.v1.QuizService.BatchSubmitAnswers:input_type -> api.v1.BatchSubmitAnswersRequest
-	18, // 66: api.v1.QuizService.StartReverseQuiz:input_type -> api.v1.StartReverseQuizRequest
-	22, // 67: api.v1.QuizService.SubmitReverseAnswer:input_type -> api.v1.SubmitReverseAnswerRequest
-	24, // 68: api.v1.QuizService.BatchSubmitReverseAnswers:input_type -> api.v1.BatchSubmitReverseAnswersRequest
-	26, // 69: api.v1.QuizService.StartFreeformQuiz:input_type -> api.v1.StartFreeformQuizRequest
-	28, // 70: api.v1.QuizService.SubmitFreeformAnswer:input_type -> api.v1.SubmitFreeformAnswerRequest
-	30, // 71: api.v1.QuizService.OverrideAnswer:input_type -> api.v1.OverrideAnswerRequest
-	32, // 72: api.v1.QuizService.UndoOverrideAnswer:input_type -> api.v1.UndoOverrideAnswerRequest
-	34, // 73: api.v1.QuizService.SkipWord:input_type -> api.v1.SkipWordRequest
-	36, // 74: api.v1.QuizService.ResumeWord:input_type -> api.v1.ResumeWordRequest
-	69, // 75: api.v1.QuizService.ExcludeEtymologyWord:input_type -> api.v1.ExcludeEtymologyWordRequest
-	71, // 76: api.v1.QuizService.ResumeEtymologyWord:input_type -> api.v1.ResumeEtymologyWordRequest
-	41, // 77: api.v1.QuizService.StartRelearnQuiz:input_type -> api.v1.StartRelearnQuizRequest
-	48, // 78: api.v1.QuizService.SubmitRelearnAnswer:input_type -> api.v1.SubmitRelearnAnswerRequest
-	52, // 79: api.v1.QuizService.BatchSubmitRelearnAnswers:input_type -> api.v1.BatchSubmitRelearnAnswersRequest
-	44, // 80: api.v1.QuizService.SubmitRelearnRootFamilyRound:input_type -> api.v1.SubmitRelearnRootFamilyRoundRequest
-	54, // 81: api.v1.QuizService.StartGrammarQuiz:input_type -> api.v1.StartGrammarQuizRequest
-	58, // 82: api.v1.QuizService.SubmitGrammarPost:input_type -> api.v1.SubmitGrammarPostRequest
-	62, // 83: api.v1.QuizService.ListGrammarMistakes:input_type -> api.v1.ListGrammarMistakesRequest
-	65, // 84: api.v1.QuizService.ExcludeGrammarMistake:input_type -> api.v1.ExcludeGrammarMistakeRequest
-	67, // 85: api.v1.QuizService.ResumeGrammarMistake:input_type -> api.v1.ResumeGrammarMistakeRequest
-	74, // 86: api.v1.QuizService.GetRootFamilyOptions:input_type -> api.v1.GetRootFamilyOptionsRequest
-	78, // 87: api.v1.QuizService.StartRootFamilyQuiz:input_type -> api.v1.StartRootFamilyQuizRequest
-	81, // 88: api.v1.QuizService.SubmitRootFamilyRound:input_type -> api.v1.SubmitRootFamilyRoundRequest
-	87, // 89: api.v1.QuizService.ExcludeRootFamily:input_type -> api.v1.ExcludeRootFamilyRequest
-	89, // 90: api.v1.QuizService.ResumeRootFamily:input_type -> api.v1.ResumeRootFamilyRequest
-	4,  // 91: api.v1.QuizService.GetQuizOptions:output_type -> api.v1.GetQuizOptionsResponse
-	9,  // 92: api.v1.QuizService.StartQuiz:output_type -> api.v1.StartQuizResponse
-	15, // 93: api.v1.QuizService.SubmitAnswer:output_type -> api.v1.SubmitAnswerResponse
-	17, // 94: api.v1.QuizService.BatchSubmitAnswers:output_type -> api.v1.BatchSubmitAnswersResponse
-	19, // 95: api.v1.QuizService.StartReverseQuiz:output_type -> api.v1.StartReverseQuizResponse
-	23, // 96: api.v1.QuizService.SubmitReverseAnswer:output_type -> api.v1.SubmitReverseAnswerResponse
-	25, // 97: api.v1.QuizService.BatchSubmitReverseAnswers:output_type -> api.v1.BatchSubmitReverseAnswersResponse
-	27, // 98: api.v1.QuizService.StartFreeformQuiz:output_type -> api.v1.StartFreeformQuizResponse
-	29, // 99: api.v1.QuizService.SubmitFreeformAnswer:output_type -> api.v1.SubmitFreeformAnswerResponse
-	31, // 100: api.v1.QuizService.OverrideAnswer:output_type -> api.v1.OverrideAnswerResponse
-	33, // 101: api.v1.QuizService.UndoOverrideAnswer:output_type -> api.v1.UndoOverrideAnswerResponse
-	35, // 102: api.v1.QuizService.SkipWord:output_type -> api.v1.SkipWordResponse
-	37, // 103: api.v1.QuizService.ResumeWord:output_type -> api.v1.ResumeWordResponse
-	70, // 104: api.v1.QuizService.ExcludeEtymologyWord:output_type -> api.v1.ExcludeEtymologyWordResponse
-	72, // 105: api.v1.QuizService.ResumeEtymologyWord:output_type -> api.v1.ResumeEtymologyWordResponse
-	42, // 106: api.v1.QuizService.StartRelearnQuiz:output_type -> api.v1.StartRelearnQuizResponse
-	49, // 107: api.v1.QuizService.SubmitRelearnAnswer:output_type -> api.v1.SubmitRelearnAnswerResponse
-	53, // 108: api.v1.QuizService.BatchSubmitRelearnAnswers:output_type -> api.v1.BatchSubmitRelearnAnswersResponse
-	45, // 109: api.v1.QuizService.SubmitRelearnRootFamilyRound:output_type -> api.v1.SubmitRelearnRootFamilyRoundResponse
-	55, // 110: api.v1.QuizService.StartGrammarQuiz:output_type -> api.v1.StartGrammarQuizResponse
-	60, // 111: api.v1.QuizService.SubmitGrammarPost:output_type -> api.v1.SubmitGrammarPostResponse
-	63, // 112: api.v1.QuizService.ListGrammarMistakes:output_type -> api.v1.ListGrammarMistakesResponse
-	66, // 113: api.v1.QuizService.ExcludeGrammarMistake:output_type -> api.v1.ExcludeGrammarMistakeResponse
-	68, // 114: api.v1.QuizService.ResumeGrammarMistake:output_type -> api.v1.ResumeGrammarMistakeResponse
-	75, // 115: api.v1.QuizService.GetRootFamilyOptions:output_type -> api.v1.GetRootFamilyOptionsResponse
-	79, // 116: api.v1.QuizService.StartRootFamilyQuiz:output_type -> api.v1.StartRootFamilyQuizResponse
-	83, // 117: api.v1.QuizService.SubmitRootFamilyRound:output_type -> api.v1.SubmitRootFamilyRoundResponse
-	88, // 118: api.v1.QuizService.ExcludeRootFamily:output_type -> api.v1.ExcludeRootFamilyResponse
-	90, // 119: api.v1.QuizService.ResumeRootFamily:output_type -> api.v1.ResumeRootFamilyResponse
-	91, // [91:120] is the sub-list for method output_type
-	62, // [62:91] is the sub-list for method input_type
-	62, // [62:62] is the sub-list for extension type_name
-	62, // [62:62] is the sub-list for extension extendee
-	0,  // [0:62] is the sub-list for field type_name
+	92, // 29: api.v1.RelearnRootFamilyRound.notebook_names:type_name -> api.v1.RelearnRootFamilyRound.NotebookNamesEntry
+	73, // 30: api.v1.SubmitRelearnRootFamilyRoundRequest.families:type_name -> api.v1.RootFamilyKey
+	82, // 31: api.v1.SubmitRelearnRootFamilyRoundRequest.groups:type_name -> api.v1.RootFamilyGroup
+	84, // 32: api.v1.SubmitRelearnRootFamilyRoundResponse.families:type_name -> api.v1.RootFamilyResult
+	86, // 33: api.v1.SubmitRelearnRootFamilyRoundResponse.look_alikes:type_name -> api.v1.RootFamilyLookAlikeResult
+	0,  // 34: api.v1.RelearnCard.source_quiz_type:type_name -> api.v1.QuizType
+	11, // 35: api.v1.RelearnCard.examples:type_name -> api.v1.Example
+	21, // 36: api.v1.RelearnCard.contexts:type_name -> api.v1.ContextSentence
+	0,  // 37: api.v1.RelearnCard.origin_direction:type_name -> api.v1.QuizType
+	47, // 38: api.v1.RelearnCard.related_words:type_name -> api.v1.OriginFamilyMember
+	12, // 39: api.v1.SubmitRelearnAnswerResponse.word_detail:type_name -> api.v1.WordDetail
+	50, // 40: api.v1.SubmitRelearnAnswerResponse.context_scenes:type_name -> api.v1.RelearnContextScene
+	51, // 41: api.v1.RelearnContextScene.conversations:type_name -> api.v1.RelearnConversationLine
+	48, // 42: api.v1.BatchSubmitRelearnAnswersRequest.answers:type_name -> api.v1.SubmitRelearnAnswerRequest
+	49, // 43: api.v1.BatchSubmitRelearnAnswersResponse.responses:type_name -> api.v1.SubmitRelearnAnswerResponse
+	7,  // 44: api.v1.StartGrammarQuizRequest.notebook_sections:type_name -> api.v1.NotebookSection
+	56, // 45: api.v1.StartGrammarQuizResponse.posts:type_name -> api.v1.GrammarPostCard
+	57, // 46: api.v1.GrammarPostCard.blanks:type_name -> api.v1.GrammarBlank
+	59, // 47: api.v1.SubmitGrammarPostRequest.answers:type_name -> api.v1.GrammarBlankAnswer
+	61, // 48: api.v1.SubmitGrammarPostResponse.results:type_name -> api.v1.GrammarBlankResult
+	64, // 49: api.v1.ListGrammarMistakesResponse.mistakes:type_name -> api.v1.GrammarMistake
+	76, // 50: api.v1.GetRootFamilyOptionsResponse.notebooks:type_name -> api.v1.RootFamilyNotebook
+	77, // 51: api.v1.GetRootFamilyOptionsResponse.excluded_families:type_name -> api.v1.RootFamilySummary
+	73, // 52: api.v1.RootFamilySummary.key:type_name -> api.v1.RootFamilyKey
+	80, // 53: api.v1.StartRootFamilyQuizResponse.rounds:type_name -> api.v1.RootFamilyRound
+	73, // 54: api.v1.RootFamilyRound.families:type_name -> api.v1.RootFamilyKey
+	73, // 55: api.v1.SubmitRootFamilyRoundRequest.families:type_name -> api.v1.RootFamilyKey
+	82, // 56: api.v1.SubmitRootFamilyRoundRequest.groups:type_name -> api.v1.RootFamilyGroup
+	84, // 57: api.v1.SubmitRootFamilyRoundResponse.families:type_name -> api.v1.RootFamilyResult
+	86, // 58: api.v1.SubmitRootFamilyRoundResponse.look_alikes:type_name -> api.v1.RootFamilyLookAlikeResult
+	73, // 59: api.v1.RootFamilyResult.key:type_name -> api.v1.RootFamilyKey
+	85, // 60: api.v1.RootFamilyResult.members:type_name -> api.v1.RootFamilyMemberResult
+	73, // 61: api.v1.ExcludeRootFamilyRequest.key:type_name -> api.v1.RootFamilyKey
+	73, // 62: api.v1.ResumeRootFamilyRequest.key:type_name -> api.v1.RootFamilyKey
+	3,  // 63: api.v1.QuizService.GetQuizOptions:input_type -> api.v1.GetQuizOptionsRequest
+	8,  // 64: api.v1.QuizService.StartQuiz:input_type -> api.v1.StartQuizRequest
+	14, // 65: api.v1.QuizService.SubmitAnswer:input_type -> api.v1.SubmitAnswerRequest
+	16, // 66: api.v1.QuizService.BatchSubmitAnswers:input_type -> api.v1.BatchSubmitAnswersRequest
+	18, // 67: api.v1.QuizService.StartReverseQuiz:input_type -> api.v1.StartReverseQuizRequest
+	22, // 68: api.v1.QuizService.SubmitReverseAnswer:input_type -> api.v1.SubmitReverseAnswerRequest
+	24, // 69: api.v1.QuizService.BatchSubmitReverseAnswers:input_type -> api.v1.BatchSubmitReverseAnswersRequest
+	26, // 70: api.v1.QuizService.StartFreeformQuiz:input_type -> api.v1.StartFreeformQuizRequest
+	28, // 71: api.v1.QuizService.SubmitFreeformAnswer:input_type -> api.v1.SubmitFreeformAnswerRequest
+	30, // 72: api.v1.QuizService.OverrideAnswer:input_type -> api.v1.OverrideAnswerRequest
+	32, // 73: api.v1.QuizService.UndoOverrideAnswer:input_type -> api.v1.UndoOverrideAnswerRequest
+	34, // 74: api.v1.QuizService.SkipWord:input_type -> api.v1.SkipWordRequest
+	36, // 75: api.v1.QuizService.ResumeWord:input_type -> api.v1.ResumeWordRequest
+	69, // 76: api.v1.QuizService.ExcludeEtymologyWord:input_type -> api.v1.ExcludeEtymologyWordRequest
+	71, // 77: api.v1.QuizService.ResumeEtymologyWord:input_type -> api.v1.ResumeEtymologyWordRequest
+	41, // 78: api.v1.QuizService.StartRelearnQuiz:input_type -> api.v1.StartRelearnQuizRequest
+	48, // 79: api.v1.QuizService.SubmitRelearnAnswer:input_type -> api.v1.SubmitRelearnAnswerRequest
+	52, // 80: api.v1.QuizService.BatchSubmitRelearnAnswers:input_type -> api.v1.BatchSubmitRelearnAnswersRequest
+	44, // 81: api.v1.QuizService.SubmitRelearnRootFamilyRound:input_type -> api.v1.SubmitRelearnRootFamilyRoundRequest
+	54, // 82: api.v1.QuizService.StartGrammarQuiz:input_type -> api.v1.StartGrammarQuizRequest
+	58, // 83: api.v1.QuizService.SubmitGrammarPost:input_type -> api.v1.SubmitGrammarPostRequest
+	62, // 84: api.v1.QuizService.ListGrammarMistakes:input_type -> api.v1.ListGrammarMistakesRequest
+	65, // 85: api.v1.QuizService.ExcludeGrammarMistake:input_type -> api.v1.ExcludeGrammarMistakeRequest
+	67, // 86: api.v1.QuizService.ResumeGrammarMistake:input_type -> api.v1.ResumeGrammarMistakeRequest
+	74, // 87: api.v1.QuizService.GetRootFamilyOptions:input_type -> api.v1.GetRootFamilyOptionsRequest
+	78, // 88: api.v1.QuizService.StartRootFamilyQuiz:input_type -> api.v1.StartRootFamilyQuizRequest
+	81, // 89: api.v1.QuizService.SubmitRootFamilyRound:input_type -> api.v1.SubmitRootFamilyRoundRequest
+	87, // 90: api.v1.QuizService.ExcludeRootFamily:input_type -> api.v1.ExcludeRootFamilyRequest
+	89, // 91: api.v1.QuizService.ResumeRootFamily:input_type -> api.v1.ResumeRootFamilyRequest
+	4,  // 92: api.v1.QuizService.GetQuizOptions:output_type -> api.v1.GetQuizOptionsResponse
+	9,  // 93: api.v1.QuizService.StartQuiz:output_type -> api.v1.StartQuizResponse
+	15, // 94: api.v1.QuizService.SubmitAnswer:output_type -> api.v1.SubmitAnswerResponse
+	17, // 95: api.v1.QuizService.BatchSubmitAnswers:output_type -> api.v1.BatchSubmitAnswersResponse
+	19, // 96: api.v1.QuizService.StartReverseQuiz:output_type -> api.v1.StartReverseQuizResponse
+	23, // 97: api.v1.QuizService.SubmitReverseAnswer:output_type -> api.v1.SubmitReverseAnswerResponse
+	25, // 98: api.v1.QuizService.BatchSubmitReverseAnswers:output_type -> api.v1.BatchSubmitReverseAnswersResponse
+	27, // 99: api.v1.QuizService.StartFreeformQuiz:output_type -> api.v1.StartFreeformQuizResponse
+	29, // 100: api.v1.QuizService.SubmitFreeformAnswer:output_type -> api.v1.SubmitFreeformAnswerResponse
+	31, // 101: api.v1.QuizService.OverrideAnswer:output_type -> api.v1.OverrideAnswerResponse
+	33, // 102: api.v1.QuizService.UndoOverrideAnswer:output_type -> api.v1.UndoOverrideAnswerResponse
+	35, // 103: api.v1.QuizService.SkipWord:output_type -> api.v1.SkipWordResponse
+	37, // 104: api.v1.QuizService.ResumeWord:output_type -> api.v1.ResumeWordResponse
+	70, // 105: api.v1.QuizService.ExcludeEtymologyWord:output_type -> api.v1.ExcludeEtymologyWordResponse
+	72, // 106: api.v1.QuizService.ResumeEtymologyWord:output_type -> api.v1.ResumeEtymologyWordResponse
+	42, // 107: api.v1.QuizService.StartRelearnQuiz:output_type -> api.v1.StartRelearnQuizResponse
+	49, // 108: api.v1.QuizService.SubmitRelearnAnswer:output_type -> api.v1.SubmitRelearnAnswerResponse
+	53, // 109: api.v1.QuizService.BatchSubmitRelearnAnswers:output_type -> api.v1.BatchSubmitRelearnAnswersResponse
+	45, // 110: api.v1.QuizService.SubmitRelearnRootFamilyRound:output_type -> api.v1.SubmitRelearnRootFamilyRoundResponse
+	55, // 111: api.v1.QuizService.StartGrammarQuiz:output_type -> api.v1.StartGrammarQuizResponse
+	60, // 112: api.v1.QuizService.SubmitGrammarPost:output_type -> api.v1.SubmitGrammarPostResponse
+	63, // 113: api.v1.QuizService.ListGrammarMistakes:output_type -> api.v1.ListGrammarMistakesResponse
+	66, // 114: api.v1.QuizService.ExcludeGrammarMistake:output_type -> api.v1.ExcludeGrammarMistakeResponse
+	68, // 115: api.v1.QuizService.ResumeGrammarMistake:output_type -> api.v1.ResumeGrammarMistakeResponse
+	75, // 116: api.v1.QuizService.GetRootFamilyOptions:output_type -> api.v1.GetRootFamilyOptionsResponse
+	79, // 117: api.v1.QuizService.StartRootFamilyQuiz:output_type -> api.v1.StartRootFamilyQuizResponse
+	83, // 118: api.v1.QuizService.SubmitRootFamilyRound:output_type -> api.v1.SubmitRootFamilyRoundResponse
+	88, // 119: api.v1.QuizService.ExcludeRootFamily:output_type -> api.v1.ExcludeRootFamilyResponse
+	90, // 120: api.v1.QuizService.ResumeRootFamily:output_type -> api.v1.ResumeRootFamilyResponse
+	92, // [92:121] is the sub-list for method output_type
+	63, // [63:92] is the sub-list for method input_type
+	63, // [63:63] is the sub-list for extension type_name
+	63, // [63:63] is the sub-list for extension extendee
+	0,  // [0:63] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_quiz_proto_init() }
@@ -6993,7 +7011,7 @@ func file_api_v1_quiz_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_quiz_proto_rawDesc), len(file_api_v1_quiz_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   89,
+			NumMessages:   90,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

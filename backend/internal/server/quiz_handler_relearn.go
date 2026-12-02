@@ -165,7 +165,7 @@ func (h *QuizHandler) StartRelearnQuiz(ctx context.Context, req *connect.Request
 
 	res := &apiv1.StartRelearnQuizResponse{Cards: protoCards, UndrillableRootFamilies: int32(len(rootFamilies.Undrillable))}
 	for _, r := range rootFamilies.Rounds {
-		pr := &apiv1.RelearnRootFamilyRound{Round: rootFamilyRoundToProto(r.Round)}
+		pr := &apiv1.RelearnRootFamilyRound{Round: rootFamilyRoundToProto(r.Round), NotebookNames: r.NotebookNames}
 		for _, k := range r.Targets {
 			pr.Targets = append(pr.Targets, rootFamilyKeyToProto(k))
 		}

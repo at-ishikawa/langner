@@ -128,10 +128,12 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // rootFamilyState is the user's schedule of the families: each family's logs
-// (newest first) and its exclusion, keyed by RootFamilyKey.Canonical.
+// (newest first) and its exclusion, keyed by RootFamilyKey.Canonical, and the
+// notebooks the user has any root family log in (played).
 type rootFamilyState struct {
 	logs     map[string][]notebook.LearningRecord
 	excluded map[string]bool
+	played   map[string]bool
 }
 
 func (s *Service) loadRootFamilyState(ctx context.Context, userID int64, notebookIDs []string) (rootFamilyState, error) {
@@ -143,8 +145,9 @@ func (s *Service) loadRootFamilyState(ctx context.Context, userID int64, noteboo
 	if err != nil {
 		return rootFamilyState{}, apperr.Errorf(apperr.RootFamilyScheduleLoadFailed, "load root family exclusions: %w", err)
 	}
-	state := rootFamilyState{logs: make(map[string][]notebook.LearningRecord), excluded: make(map[string]bool)}
+	state := rootFamilyState{logs: make(map[string][]notebook.LearningRecord), excluded: make(map[string]bool), played: make(map[string]bool)}
 	for _, l := range logs {
+		state.played[l.Key.NotebookID] = true
 		canon := l.Key.Canonical()
 		state.logs[canon] = append(state.logs[canon], notebook.LearningRecord{
 			Status:       notebook.LearnedStatus(l.Status),

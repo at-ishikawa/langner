@@ -598,16 +598,21 @@ message StartRelearnQuizResponse {
   // result inside the window is wrong (not excluded).
   repeated RelearnRootFamilyRound root_family_rounds = 2;
   // undrillable_root_families counts missed root families no round could be
-  // built for (no look-alikes and no other root family in their notebook).
+  // built for (no look-alikes and no other root family in their notebook or
+  // in any other notebook the user has played the Roots quiz on).
   int32 undrillable_root_families = 3;
 }
 
 // RelearnRootFamilyRound is a Roots quiz round in Relearn. targets are the
 // round's families being relearned; its other families are companions that
-// keep the sort meaningful — graded and shown, but not counted.
+// keep the sort meaningful — graded and shown, but not counted. A companion
+// may come from another notebook the user has played the Roots quiz on.
 message RelearnRootFamilyRound {
   RootFamilyRound round = 1;
   repeated RootFamilyKey targets = 2;
+  // notebook_names maps the notebook id of every family in the round to its
+  // display name.
+  map<string, string> notebook_names = 3;
 }
 
 // SubmitRelearnRootFamilyRoundRequest is a sorted Relearn root-family round,

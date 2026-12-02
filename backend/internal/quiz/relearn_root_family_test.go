@@ -257,3 +257,161 @@ func TestSubmitRelearnRootFamilyRound_PersistsNothing(t *testing.T) {
 		assert.Equal(t, apperr.RootFamilyNoDatabase, apperr.CodeOf(err))
 	})
 }
+
+// catalogFamily is a root family of the example notebooks (config.example.yml).
+func catalogFamily(t *testing.T, svc *Service, notebookID, origin string) RootFamily {
+	t.Helper()
+	catalog, err := svc.loadRootFamilyCatalog(0)
+	require.NoError(t, err)
+	for _, f := range catalog.families {
+		if f.Key.NotebookID == notebookID && f.Origin == origin {
+			return f
+		}
+	}
+	require.Failf(t, "no such example family", "%s/%s", notebookID, origin)
+	return RootFamily{}
+}
+
+func roundOrigins(r RelearnRootFamilyRound) []string {
+	var out []string
+	for _, k := range r.Round.Families {
+		out = append(out, k.NotebookID+"/"+k.Origin)
+	}
+	return out
+}
+
+// The companion of a missed family is chosen from the same unit, else the
+// same notebook, else (only without look-alikes) another played notebook.
+// The examples: roots-untyped has ONE quizzable family (ducere) and no
+// look-alikes; in root-families-demo plimtor and skarvus share UNIT TWO,
+// glorbare and vexanare are in UNIT ONE and have look-alikes.
+func TestComposeRelearnRootFamilyRounds_CompanionPreference(t *testing.T) {
+	svc := newRootFamilyService(t, mock.NewClient(), &fakeRootFamilyRepo{})
+	f := func(nb, origin string) RootFamily { return catalogFamily(t, svc, nb, origin) }
+	plimtor, skarvus := f(rootFamilyDemoID, "plimtor"), f(rootFamilyDemoID, "skarvus")
+	glorbare := f(rootFamilyDemoID, "glorbare")
+	ducere := f("roots-untyped", "ducere")
+	facere, agere := f("latin-verbs", "facere"), f("latin-verbs", "agere")
+	missed := func(fs ...RootFamily) map[string]bool {
+		m := make(map[string]bool)
+		for _, x := range fs {
+			m[x.Key.Canonical()] = true
+		}
+		return m
+	}
+
+	tests := []struct {
+		name     string
+		families []RootFamily
+		missed   map[string]bool
+		want     []string // the one round's families, anchor first
+		anyOrder bool     // two misses: either one may anchor
+	}{
+		{
+			name:     "1. the same unit wins over the same notebook and other notebooks",
+			families: []RootFamily{ducere, glorbare, plimtor, skarvus, facere},
+			missed:   missed(plimtor),
+			want:     []string{"root-families-demo/plimtor", "root-families-demo/skarvus"},
+		},
+		{
+			name:     "2. else the same notebook wins over other notebooks",
+			families: []RootFamily{ducere, facere, agere, plimtor, glorbare},
+			missed:   missed(plimtor),
+			want:     []string{"root-families-demo/plimtor", "root-families-demo/glorbare"},
+		},
+		{
+			name:     "3. else ONE family of another played notebook",
+			families: []RootFamily{ducere, plimtor},
+			missed:   missed(ducere),
+			want:     []string{"roots-untyped/ducere", "root-families-demo/plimtor"},
+		},
+		{
+			name:     "3. a missed family of another notebook is preferred there",
+			families: []RootFamily{ducere, facere, agere, plimtor},
+			missed:   missed(ducere, plimtor),
+			want:     []string{"roots-untyped/ducere", "root-families-demo/plimtor"},
+			anyOrder: true,
+		},
+		{
+			name:     "its own look-alikes are preferred over borrowing from another notebook",
+			families: []RootFamily{glorbare, ducere},
+			missed:   missed(glorbare),
+			want:     []string{"root-families-demo/glorbare"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for seed := int64(0); seed < 20; seed++ {
+				got := composeRelearnRootFamilyRounds(tt.families, tt.missed, rand.New(rand.NewSource(seed)))
+				require.NotEmpty(t, got.Rounds, "seed %d", seed)
+				assert.Empty(t, got.Undrillable, "seed %d", seed)
+				if tt.anyOrder {
+					assert.ElementsMatch(t, tt.want, roundOrigins(got.Rounds[0]), "seed %d", seed)
+				} else {
+					assert.Equal(t, tt.want, roundOrigins(got.Rounds[0]), "seed %d", seed)
+				}
+				assert.Len(t, got.Rounds, 1, "seed %d: every miss is a target of the one round", seed)
+			}
+		})
+	}
+
+	t.Run("no companion and no look-alike anywhere: undrillable", func(t *testing.T) {
+		got := composeRelearnRootFamilyRounds([]RootFamily{ducere}, missed(ducere), rand.New(rand.NewSource(1)))
+		assert.Empty(t, got.Rounds)
+		assert.Equal(t, []learning.RootFamilyKey{ducere.Key}, got.Undrillable)
+	})
+
+	t.Run("a miss already targeted elsewhere still serves as an uncounted companion", func(t *testing.T) {
+		// plimtor and skarvus are both missed and share a unit, so one round
+		// covers both; ducere then borrows one of them as a non-target.
+		for seed := int64(0); seed < 20; seed++ {
+			got := composeRelearnRootFamilyRounds([]RootFamily{plimtor, skarvus, ducere}, missed(plimtor, skarvus, ducere), rand.New(rand.NewSource(seed)))
+			assert.Empty(t, got.Undrillable, "seed %d", seed)
+			assert.Equal(t, []string{"ducere", "plimtor", "skarvus"}, relearnTargets(got.Rounds), "seed %d: each miss a target exactly once", seed)
+		}
+	})
+}
+
+func TestLoadRelearnRootFamilies_BorrowsFromPlayedNotebooks(t *testing.T) {
+	now := time.Now()
+	window := now.Add(-24 * time.Hour)
+	ducere := learning.RootFamilyKey{NotebookID: "roots-untyped", Origin: "ducere", Language: "Latin"}
+
+	t.Run("no other notebook played: undrillable", func(t *testing.T) {
+		repo := &fakeRootFamilyRepo{logs: []learning.RootFamilyLog{rfLog(0, ducere, "misunderstood", now.Add(-time.Hour))}}
+		svc := newRootFamilyService(t, mock.NewClient(), repo)
+		got, err := svc.LoadRelearnRootFamilies(context.Background(), 0, window, rand.New(rand.NewSource(1)))
+		require.NoError(t, err)
+		assert.Empty(t, got.Rounds, "visible but never played notebooks lend nothing")
+		assert.Equal(t, []learning.RootFamilyKey{ducere}, got.Undrillable)
+	})
+
+	t.Run("a played notebook lends a companion, named in the round", func(t *testing.T) {
+		repo := &fakeRootFamilyRepo{}
+		svc := newRootFamilyService(t, mock.NewClient(), repo)
+		repo.logs = []learning.RootFamilyLog{
+			rfLog(0, ducere, "misunderstood", now.Add(-time.Hour)),
+			rfLog(0, demoKey(t, svc, "plimtor"), "understood", now.Add(-time.Hour)),
+		}
+		require.NoError(t, repo.Skip(context.Background(), 0, demoKey(t, svc, "skarvus"), now))
+		for seed := int64(0); seed < 20; seed++ {
+			got, err := svc.LoadRelearnRootFamilies(context.Background(), 0, window, rand.New(rand.NewSource(seed)))
+			require.NoError(t, err)
+			require.Len(t, got.Rounds, 1)
+			r := got.Rounds[0]
+			assert.Equal(t, []learning.RootFamilyKey{ducere}, r.Targets)
+			require.Len(t, r.Round.Families, 2)
+			companion := r.Round.Families[1]
+			assert.Equal(t, rootFamilyDemoID, companion.NotebookID)
+			assert.NotEqual(t, "skarvus", companion.Origin, "an excluded family is never a companion")
+			assert.Equal(t, "Root Families (demo)", r.NotebookNames[rootFamilyDemoID])
+			assert.Equal(t, "Untyped roots (demo)", r.NotebookNames["roots-untyped"])
+
+			// Submit re-resolves the cross-notebook companion statelessly.
+			res, err := svc.SubmitRelearnRootFamilyRound(context.Background(), 0, sortRound(t, svc, r.Round, func(f RootFamily) string { return f.Meaning }), window)
+			require.NoError(t, err)
+			require.Len(t, res.Families, 2)
+			assert.True(t, res.Families[0].Correct)
+		}
+	})
+}

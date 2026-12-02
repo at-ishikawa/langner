@@ -3,8 +3,8 @@ package quiz
 import (
 	"context"
 	"log/slog"
-	"math"
 	"math/rand"
+	"sort"
 	"time"
 
 	"github.com/at-ishikawa/langner/internal/apperr"
@@ -20,19 +20,23 @@ import (
 
 // RelearnRootFamilyRound is one Relearn root-family round: a Roots quiz round
 // and the families of it that are being relearned (Targets). The round's
-// other families are companions — non-missed families of the same notebook
-// that keep the sort meaningful; their result is shown but not counted.
+// other families are companions — families that keep the sort meaningful,
+// possibly from another notebook the user has played (see
+// relearnRootFamilyRound); their result is shown but not counted.
+// NotebookNames names the notebook of every family in the round.
 type RelearnRootFamilyRound struct {
-	Round   RootFamilyRound
-	Targets []learning.RootFamilyKey
+	Round         RootFamilyRound
+	Targets       []learning.RootFamilyKey
+	NotebookNames map[string]string
 }
 
 // RelearnRootFamilies is the root-family part of a Relearn session.
 type RelearnRootFamilies struct {
 	Rounds []RelearnRootFamilyRound
 	// Undrillable are missed families no round could be built for: the
-	// family has no look-alikes and no other quizzable family shares its
-	// notebook to sort it against. They are reported, never dropped silently.
+	// family has no look-alikes and no companion family exists in its own
+	// notebook or any other notebook the user has played. They are reported,
+	// never dropped silently.
 	Undrillable []learning.RootFamilyKey
 }
 
@@ -95,9 +99,13 @@ func (s *Service) LoadRelearnRootFamilies(ctx context.Context, userID int64, win
 	if err != nil || len(missed) == 0 {
 		return RelearnRootFamilies{}, err
 	}
-	// Companions come from the missed families' own notebooks, like the
-	// Roots quiz composes a round within the notebooks it was started on.
-	notebooks := make(map[string]bool)
+	// Companions come from the missed families' own notebooks and from every
+	// other notebook the user has played the Roots quiz on (state.played:
+	// visible notebooks with a root_family_logs row of this user).
+	notebooks := make(map[string]bool, len(state.played))
+	for id := range state.played {
+		notebooks[id] = true
+	}
 	for _, f := range catalog.families {
 		if missed[f.Key.Canonical()] {
 			notebooks[f.Key.NotebookID] = true
@@ -113,49 +121,48 @@ func (s *Service) LoadRelearnRootFamilies(ctx context.Context, userID int64, win
 		return RelearnRootFamilies{}, err
 	}
 	out := composeRelearnRootFamilyRounds(candidates, missed, rng)
+	for i := range out.Rounds {
+		out.Rounds[i].NotebookNames = make(map[string]string)
+		for _, k := range out.Rounds[i].Round.Families {
+			out.Rounds[i].NotebookNames[k.NotebookID] = catalog.names[k.NotebookID]
+		}
+	}
 	if len(out.Undrillable) > 0 {
 		slog.WarnContext(ctx, "relearn root families without a round", "user_id", userID, "families", rootFamilyCanonicals(out.Undrillable))
 	}
 	return out, nil
 }
 
-// composeRelearnRootFamilyRounds builds the Relearn rounds with the Roots
-// quiz's own composition (composeRootFamilySession), the missed families
-// standing in for the due ones: each missed family anchors a round and
-// gathers up to two companions — other missed families first within the same
-// section / look-alike spellings, else non-missed families of that section,
-// else other missed families. A missed family that still has no round (no
-// look-alikes, no companion found) gets any viable family of its notebook as
-// a companion; if there is none it is reported as undrillable.
+// composeRelearnRootFamilyRounds builds one round per missed family not yet
+// covered by an earlier round, in random (rng) order. A missed family is a
+// target of exactly one round (the first that includes it); in any other
+// round it is, like a non-missed family, an uncounted companion. A missed
+// family no round can be built for is undrillable.
 func composeRelearnRootFamilyRounds(families []RootFamily, missed map[string]bool, rng *rand.Rand) RelearnRootFamilies {
+	var anchors []int
+	for i, f := range families {
+		if f.quizzable() && missed[f.Key.Canonical()] {
+			anchors = append(anchors, i)
+		}
+	}
+	rng.Shuffle(len(anchors), func(i, j int) { anchors[i], anchors[j] = anchors[j], anchors[i] })
+
 	var out RelearnRootFamilies
-	rounds := composeRootFamilySession(families, missed, rng, math.MaxInt)
-	covered := make(map[string]bool)
-	for _, r := range rounds {
-		for _, k := range r.Families {
-			covered[k.Canonical()] = true
-		}
-	}
-	for a, f := range families {
-		canon := f.Key.Canonical()
-		if !missed[canon] || covered[canon] {
+	covered := make(map[int]bool)
+	for _, a := range anchors {
+		if covered[a] {
 			continue
 		}
-		round, ok := relearnFallbackRound(families, a, rng)
+		round, chosen, ok := relearnRootFamilyRound(families, a, missed, covered, rng)
 		if !ok {
-			out.Undrillable = append(out.Undrillable, f.Key)
+			out.Undrillable = append(out.Undrillable, families[a].Key)
 			continue
 		}
-		for _, k := range round.Families {
-			covered[k.Canonical()] = true
-		}
-		rounds = append(rounds, round)
-	}
-	for _, r := range rounds {
-		rr := RelearnRootFamilyRound{Round: r}
-		for _, k := range r.Families {
-			if missed[k.Canonical()] {
-				rr.Targets = append(rr.Targets, k)
+		rr := RelearnRootFamilyRound{Round: round}
+		for _, i := range chosen {
+			if missed[families[i].Key.Canonical()] && !covered[i] {
+				covered[i] = true
+				rr.Targets = append(rr.Targets, families[i].Key)
 			}
 		}
 		out.Rounds = append(out.Rounds, rr)
@@ -163,24 +170,72 @@ func composeRelearnRootFamilyRounds(families []RootFamily, missed map[string]boo
 	return out
 }
 
-// relearnFallbackRound pairs the anchor with any other quizzable family of its
-// notebook that keeps the round viable (a companion may already appear in
-// another round: a companion's result is not counted, so reusing it is
-// harmless).
-func relearnFallbackRound(families []RootFamily, anchor int, rng *rand.Rand) (RootFamilyRound, bool) {
-	var others []int
+// relearnRootFamilyRound builds the round of the missed family anchor. Its
+// companions are chosen in this order of preference, missed families no
+// round covers yet first within each tier (a covered one may still serve as
+// an uncounted companion):
+//  1. families of the same unit (notebook section);
+//  2. other families of the same notebook;
+//  3. only when the anchor has no companion from 1–2 and no look-alikes to
+//     sort against: ONE family of another notebook among families (the
+//     caller passes only notebooks the user has played).
+//
+// Up to rootFamilyMaxCompanions companions are taken from the first of tiers
+// 1–2 that has any, each only while every family keeps enough members
+// (roundViable).
+func relearnRootFamilyRound(families []RootFamily, anchor int, missed map[string]bool, covered map[int]bool, rng *rand.Rand) (RootFamilyRound, []int, bool) {
+	a := families[anchor]
+	var sameUnit, sameNotebook, otherNotebook []int
 	for i, f := range families {
-		if i != anchor && f.quizzable() && f.Key.NotebookID == families[anchor].Key.NotebookID {
-			others = append(others, i)
+		if i == anchor || !f.quizzable() {
+			continue
+		}
+		switch {
+		case f.Key.NotebookID == a.Key.NotebookID && f.Section == a.Section:
+			sameUnit = append(sameUnit, i)
+		case f.Key.NotebookID == a.Key.NotebookID:
+			sameNotebook = append(sameNotebook, i)
+		default:
+			otherNotebook = append(otherNotebook, i)
 		}
 	}
-	rng.Shuffle(len(others), func(i, j int) { others[i], others[j] = others[j], others[i] })
-	for _, c := range others {
-		if chosen := []int{anchor, c}; roundViable(families, chosen) {
-			return buildRootFamilyRound(families, chosen, rng)
+	// pending: a missed family no round covers yet, so it is relearned here.
+	pending := func(i int) bool { return missed[families[i].Key.Canonical()] && !covered[i] }
+	missedFirst := func(ids []int) []int {
+		rng.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
+		sort.SliceStable(ids, func(i, j int) bool { return pending(ids[i]) && !pending(ids[j]) })
+		return ids
+	}
+	viableWith := func(chosen []int, c int) bool {
+		return roundViable(families, append(append([]int{}, chosen...), c))
+	}
+
+	chosen := []int{anchor}
+	for _, ids := range [][]int{missedFirst(sameUnit), missedFirst(sameNotebook)} {
+		// A later tier only fills in when the earlier one found nothing.
+		if len(chosen) > 1 {
+			break
+		}
+		for _, c := range ids {
+			if len(chosen) > rootFamilyMaxCompanions {
+				break
+			}
+			if viableWith(chosen, c) {
+				chosen = append(chosen, c)
+			}
 		}
 	}
-	return RootFamilyRound{}, false
+	if round, ok := buildRootFamilyRound(families, chosen, rng); ok {
+		return round, chosen, true
+	}
+	for _, c := range missedFirst(otherNotebook) {
+		if viableWith(chosen, c) {
+			chosen = append(chosen, c)
+			round, ok := buildRootFamilyRound(families, chosen, rng)
+			return round, chosen, ok
+		}
+	}
+	return RootFamilyRound{}, nil, false
 }
 
 // SubmitRelearnRootFamilyRound grades a Relearn root-family round with the
