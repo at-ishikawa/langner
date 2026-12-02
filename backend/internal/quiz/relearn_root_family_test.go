@@ -193,12 +193,12 @@ func TestLoadRelearnRootFamilies_RoundComposition(t *testing.T) {
 			}
 		}
 		missed := map[string]bool{plimtor.Key.Canonical(): true}
-		got := composeRelearnRootFamilyRounds([]RootFamily{plimtor, glorbare}, missed, rand.New(rand.NewSource(1)))
+		got := composeRelearnRootFamilyRounds([]RootFamily{plimtor, glorbare}, missed, nil, rand.New(rand.NewSource(1)))
 		require.Len(t, got.Rounds, 1, "different unit, unlike spelling: only the fallback pairs them")
 		assert.Equal(t, []learning.RootFamilyKey{plimtor.Key}, got.Rounds[0].Targets)
 		assert.Len(t, got.Rounds[0].Round.Families, 2)
 
-		alone := composeRelearnRootFamilyRounds([]RootFamily{plimtor}, missed, rand.New(rand.NewSource(1)))
+		alone := composeRelearnRootFamilyRounds([]RootFamily{plimtor}, missed, nil, rand.New(rand.NewSource(1)))
 		assert.Empty(t, alone.Rounds)
 		assert.Equal(t, []learning.RootFamilyKey{plimtor.Key}, alone.Undrillable, "reported, not dropped silently")
 	})
@@ -342,7 +342,7 @@ func TestComposeRelearnRootFamilyRounds_CompanionPreference(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			for seed := int64(0); seed < 20; seed++ {
-				got := composeRelearnRootFamilyRounds(tt.families, tt.missed, rand.New(rand.NewSource(seed)))
+				got := composeRelearnRootFamilyRounds(tt.families, tt.missed, nil, rand.New(rand.NewSource(seed)))
 				require.NotEmpty(t, got.Rounds, "seed %d", seed)
 				assert.Empty(t, got.Undrillable, "seed %d", seed)
 				if tt.anyOrder {
@@ -357,7 +357,7 @@ func TestComposeRelearnRootFamilyRounds_CompanionPreference(t *testing.T) {
 
 	t.Run("with look-alikes, a borrowed companion AND the look-alikes are sorted", func(t *testing.T) {
 		for seed := int64(0); seed < 20; seed++ {
-			got := composeRelearnRootFamilyRounds([]RootFamily{glorbare, ducere}, missed(glorbare), rand.New(rand.NewSource(seed)))
+			got := composeRelearnRootFamilyRounds([]RootFamily{glorbare, ducere}, missed(glorbare), nil, rand.New(rand.NewSource(seed)))
 			require.Len(t, got.Rounds, 1)
 			r := got.Rounds[0].Round
 			assert.Equal(t, []string{"root-families-demo/glorbare", "roots-untyped/ducere"}, roundOrigins(got.Rounds[0]), "seed %d", seed)
@@ -367,7 +367,7 @@ func TestComposeRelearnRootFamilyRounds_CompanionPreference(t *testing.T) {
 	})
 
 	t.Run("no companion anywhere but look-alikes: a look-alike-only round", func(t *testing.T) {
-		got := composeRelearnRootFamilyRounds([]RootFamily{glorbare}, missed(glorbare), rand.New(rand.NewSource(1)))
+		got := composeRelearnRootFamilyRounds([]RootFamily{glorbare}, missed(glorbare), nil, rand.New(rand.NewSource(1)))
 		require.Len(t, got.Rounds, 1)
 		assert.Equal(t, []string{"root-families-demo/glorbare"}, roundOrigins(got.Rounds[0]))
 		assert.True(t, got.Rounds[0].Round.HasLookAlikes)
@@ -375,7 +375,7 @@ func TestComposeRelearnRootFamilyRounds_CompanionPreference(t *testing.T) {
 	})
 
 	t.Run("no companion and no look-alike anywhere: undrillable", func(t *testing.T) {
-		got := composeRelearnRootFamilyRounds([]RootFamily{ducere}, missed(ducere), rand.New(rand.NewSource(1)))
+		got := composeRelearnRootFamilyRounds([]RootFamily{ducere}, missed(ducere), nil, rand.New(rand.NewSource(1)))
 		assert.Empty(t, got.Rounds)
 		assert.Equal(t, []learning.RootFamilyKey{ducere.Key}, got.Undrillable)
 	})
@@ -384,7 +384,7 @@ func TestComposeRelearnRootFamilyRounds_CompanionPreference(t *testing.T) {
 		// plimtor and skarvus are both missed and share a unit, so one round
 		// covers both; ducere then borrows one of them as a non-target.
 		for seed := int64(0); seed < 20; seed++ {
-			got := composeRelearnRootFamilyRounds([]RootFamily{plimtor, skarvus, ducere}, missed(plimtor, skarvus, ducere), rand.New(rand.NewSource(seed)))
+			got := composeRelearnRootFamilyRounds([]RootFamily{plimtor, skarvus, ducere}, missed(plimtor, skarvus, ducere), nil, rand.New(rand.NewSource(seed)))
 			assert.Empty(t, got.Undrillable, "seed %d", seed)
 			assert.Equal(t, []string{"ducere", "plimtor", "skarvus"}, relearnTargets(got.Rounds), "seed %d: each miss a target exactly once", seed)
 		}
@@ -432,5 +432,65 @@ func TestLoadRelearnRootFamilies_BorrowsFromPlayedNotebooks(t *testing.T) {
 			require.Len(t, res.Families, 2)
 			assert.True(t, res.Families[0].Correct)
 		}
+	})
+}
+
+// Families the learner just answered correctly are companions only as the
+// last resort: shown again while sorting, they look like Relearn re-asking
+// roots the learner got right.
+func TestComposeRelearnRootFamilyRounds_RecentlyCorrectLastResort(t *testing.T) {
+	svc := newRootFamilyService(t, mock.NewClient(), &fakeRootFamilyRepo{})
+	f := func(nb, origin string) RootFamily { return catalogFamily(t, svc, nb, origin) }
+	plimtor, skarvus := f(rootFamilyDemoID, "plimtor"), f(rootFamilyDemoID, "skarvus")
+	glorbare, vexanare := f(rootFamilyDemoID, "glorbare"), f(rootFamilyDemoID, "vexanare")
+	ducere := f("roots-untyped", "ducere")
+	set := func(fs ...RootFamily) map[string]bool {
+		m := make(map[string]bool)
+		for _, x := range fs {
+			m[x.Key.Canonical()] = true
+		}
+		return m
+	}
+
+	tests := []struct {
+		name     string
+		families []RootFamily
+		recent   map[string]bool
+		want     []string
+	}{
+		{
+			name:     "a just-correct same-unit family yields to the same notebook",
+			families: []RootFamily{plimtor, skarvus, glorbare},
+			recent:   set(skarvus),
+			want:     []string{"root-families-demo/plimtor", "root-families-demo/glorbare"},
+		},
+		{
+			name:     "just-correct families of the notebook yield to another played notebook",
+			families: []RootFamily{plimtor, skarvus, glorbare, vexanare, ducere},
+			recent:   set(skarvus, glorbare, vexanare),
+			want:     []string{"root-families-demo/plimtor", "roots-untyped/ducere"},
+		},
+		{
+			name:     "with nothing else, ONE just-correct family is the last resort, same unit first",
+			families: []RootFamily{plimtor, skarvus, glorbare},
+			recent:   set(skarvus, glorbare),
+			want:     []string{"root-families-demo/plimtor", "root-families-demo/skarvus"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for seed := int64(0); seed < 20; seed++ {
+				got := composeRelearnRootFamilyRounds(tt.families, set(plimtor), tt.recent, rand.New(rand.NewSource(seed)))
+				require.Len(t, got.Rounds, 1, "seed %d", seed)
+				assert.Equal(t, tt.want, roundOrigins(got.Rounds[0]), "seed %d", seed)
+			}
+		})
+	}
+
+	t.Run("the window decides recency: a correct log outside it is not recent", func(t *testing.T) {
+		now := time.Now()
+		logs := []notebook.LearningRecord{{Status: notebook.LearnedStatusUnderstood, LearnedAt: notebook.NewDate(now.Add(-48 * time.Hour))}}
+		assert.Empty(t, relearnRecentStatus(logs, now.Add(-24*time.Hour)))
+		assert.Equal(t, notebook.LearnedStatusUnderstood, relearnRecentStatus(logs, now.Add(-72*time.Hour)))
 	})
 }

@@ -40,13 +40,13 @@ type RelearnRootFamilies struct {
 	Undrillable []learning.RootFamilyKey
 }
 
-// relearnMissedFamily reports whether a family belongs in Relearn: its NEWEST
-// log is incorrect and falls inside [windowStart, now) — the same rule as a
-// missed word (LoadRelearnPool). logs are the family's logs keyed by
+// relearnRecentStatus is the status of a family's NEWEST log when that log
+// falls inside [windowStart, now), else "" — the same window rule as a missed
+// word (LoadRelearnPool). logs are the family's logs keyed by
 // RootFamilyKey.Canonical (the one family key, L2), in any order.
-func relearnMissedFamily(logs []notebook.LearningRecord, windowStart time.Time) bool {
+func relearnRecentStatus(logs []notebook.LearningRecord, windowStart time.Time) notebook.LearnedStatus {
 	if len(logs) == 0 {
-		return false
+		return ""
 	}
 	latest := logs[0]
 	for _, l := range logs[1:] {
@@ -54,7 +54,16 @@ func relearnMissedFamily(logs []notebook.LearningRecord, windowStart time.Time) 
 			latest = l
 		}
 	}
-	return latest.Status == notebook.LearnedStatusMisunderstood && !latest.LearnedAt.Before(windowStart)
+	if latest.LearnedAt.Before(windowStart) {
+		return ""
+	}
+	return latest.Status
+}
+
+// relearnMissedFamily reports whether a family belongs in Relearn: its newest
+// log is incorrect and inside the window.
+func relearnMissedFamily(logs []notebook.LearningRecord, windowStart time.Time) bool {
+	return relearnRecentStatus(logs, windowStart) == notebook.LearnedStatusMisunderstood
 }
 
 // relearnMissedFamilies returns the canonical keys of the quizzable,
@@ -71,6 +80,20 @@ func relearnMissedFamilies(families []RootFamily, state rootFamilyState, windowS
 		}
 	}
 	return missed
+}
+
+// relearnRecentlyCorrect returns the canonical keys of the families whose
+// newest log is CORRECT and inside the window: the learner just answered them
+// right, so Relearn uses them as companions only as a last resort.
+func relearnRecentlyCorrect(families []RootFamily, state rootFamilyState, windowStart time.Time) map[string]bool {
+	recent := make(map[string]bool)
+	for _, f := range families {
+		canon := f.Key.Canonical()
+		if relearnRecentStatus(state.logs[canon], windowStart) == notebook.LearnedStatusUnderstood {
+			recent[canon] = true
+		}
+	}
+	return recent
 }
 
 // loadRelearnMissedFamilies loads the catalog of the user's visible root
@@ -120,7 +143,7 @@ func (s *Service) LoadRelearnRootFamilies(ctx context.Context, userID int64, win
 	if err := validateLookAlikes(candidates); err != nil {
 		return RelearnRootFamilies{}, err
 	}
-	out := composeRelearnRootFamilyRounds(candidates, missed, rng)
+	out := composeRelearnRootFamilyRounds(candidates, missed, relearnRecentlyCorrect(candidates, state, windowStart), rng)
 	for i := range out.Rounds {
 		out.Rounds[i].NotebookNames = make(map[string]string)
 		for _, k := range out.Rounds[i].Round.Families {
@@ -138,7 +161,7 @@ func (s *Service) LoadRelearnRootFamilies(ctx context.Context, userID int64, win
 // target of exactly one round (the first that includes it); in any other
 // round it is, like a non-missed family, an uncounted companion. A missed
 // family no round can be built for is undrillable.
-func composeRelearnRootFamilyRounds(families []RootFamily, missed map[string]bool, rng *rand.Rand) RelearnRootFamilies {
+func composeRelearnRootFamilyRounds(families []RootFamily, missed, recentlyCorrect map[string]bool, rng *rand.Rand) RelearnRootFamilies {
 	var anchors []int
 	for i, f := range families {
 		if f.quizzable() && missed[f.Key.Canonical()] {
@@ -153,7 +176,7 @@ func composeRelearnRootFamilyRounds(families []RootFamily, missed map[string]boo
 		if covered[a] {
 			continue
 		}
-		round, chosen, ok := relearnRootFamilyRound(families, a, missed, covered, rng)
+		round, chosen, ok := relearnRootFamilyRound(families, a, missed, recentlyCorrect, covered, rng)
 		if !ok {
 			out.Undrillable = append(out.Undrillable, families[a].Key)
 			continue
@@ -180,25 +203,36 @@ func composeRelearnRootFamilyRounds(families []RootFamily, missed map[string]boo
 //     look-alikes of its own: ONE family of another notebook among families
 //     (the caller passes only notebooks the user has played).
 //
+// Families the learner just answered correctly (recentlyCorrect) are left out
+// of 1–3: shown again while sorting, they would look like Relearn re-asking
+// roots the learner got right. Only when 1–3 find nothing is ONE of them used,
+// same unit first.
+//
 // Up to rootFamilyMaxCompanions companions are taken from the first of tiers
 // 1–2 that has any, each only while every family keeps enough members
 // (roundViable). The families' look-alikes are added on top. With no
 // companion anywhere, a look-alike-only round is the last fallback; without
 // look-alikes either, the family can't be drilled.
-func relearnRootFamilyRound(families []RootFamily, anchor int, missed map[string]bool, covered map[int]bool, rng *rand.Rand) (RootFamilyRound, []int, bool) {
+func relearnRootFamilyRound(families []RootFamily, anchor int, missed, recentlyCorrect map[string]bool, covered map[int]bool, rng *rand.Rand) (RootFamilyRound, []int, bool) {
 	a := families[anchor]
-	var sameUnit, sameNotebook, otherNotebook []int
+	// tiers[0..2]: same unit, same notebook, other notebook. recent holds
+	// the recently-correct families in the same three tiers.
+	var tiers, recent [3][]int
 	for i, f := range families {
 		if i == anchor || !f.quizzable() {
 			continue
 		}
+		t := 2
 		switch {
 		case f.Key.NotebookID == a.Key.NotebookID && f.Section == a.Section:
-			sameUnit = append(sameUnit, i)
+			t = 0
 		case f.Key.NotebookID == a.Key.NotebookID:
-			sameNotebook = append(sameNotebook, i)
-		default:
-			otherNotebook = append(otherNotebook, i)
+			t = 1
+		}
+		if recentlyCorrect[f.Key.Canonical()] {
+			recent[t] = append(recent[t], i)
+		} else {
+			tiers[t] = append(tiers[t], i)
 		}
 	}
 	// pending: a missed family no round covers yet, so it is relearned here.
@@ -213,7 +247,7 @@ func relearnRootFamilyRound(families []RootFamily, anchor int, missed map[string
 	}
 
 	chosen := []int{anchor}
-	for _, ids := range [][]int{missedFirst(sameUnit), missedFirst(sameNotebook)} {
+	for _, ids := range [][]int{missedFirst(tiers[0]), missedFirst(tiers[1])} {
 		// A later tier only fills in when the earlier one found nothing.
 		if len(chosen) > 1 {
 			break
@@ -227,8 +261,14 @@ func relearnRootFamilyRound(families []RootFamily, anchor int, missed map[string
 			}
 		}
 	}
-	if len(chosen) == 1 {
-		for _, c := range missedFirst(otherNotebook) {
+	// Then ONE family of another notebook; then, as the last resort, ONE
+	// family the learner just answered correctly (same unit first).
+	lastResort := append(append(missedFirst(recent[0]), missedFirst(recent[1])...), missedFirst(recent[2])...)
+	for _, ids := range [][]int{missedFirst(tiers[2]), lastResort} {
+		if len(chosen) > 1 {
+			break
+		}
+		for _, c := range ids {
 			if viableWith(chosen, c) {
 				chosen = append(chosen, c)
 				break
