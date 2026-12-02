@@ -176,13 +176,15 @@ func composeRelearnRootFamilyRounds(families []RootFamily, missed map[string]boo
 // an uncounted companion):
 //  1. families of the same unit (notebook section);
 //  2. other families of the same notebook;
-//  3. only when the anchor has no companion from 1–2 and no look-alikes to
-//     sort against: ONE family of another notebook among families (the
-//     caller passes only notebooks the user has played).
+//  3. only when the anchor has no companion from 1–2 — whether or not it has
+//     look-alikes of its own: ONE family of another notebook among families
+//     (the caller passes only notebooks the user has played).
 //
 // Up to rootFamilyMaxCompanions companions are taken from the first of tiers
 // 1–2 that has any, each only while every family keeps enough members
-// (roundViable).
+// (roundViable). The families' look-alikes are added on top. With no
+// companion anywhere, a look-alike-only round is the last fallback; without
+// look-alikes either, the family can't be drilled.
 func relearnRootFamilyRound(families []RootFamily, anchor int, missed map[string]bool, covered map[int]bool, rng *rand.Rand) (RootFamilyRound, []int, bool) {
 	a := families[anchor]
 	var sameUnit, sameNotebook, otherNotebook []int
@@ -225,17 +227,21 @@ func relearnRootFamilyRound(families []RootFamily, anchor int, missed map[string
 			}
 		}
 	}
-	if round, ok := buildRootFamilyRound(families, chosen, rng); ok {
-		return round, chosen, true
-	}
-	for _, c := range missedFirst(otherNotebook) {
-		if viableWith(chosen, c) {
-			chosen = append(chosen, c)
-			round, ok := buildRootFamilyRound(families, chosen, rng)
-			return round, chosen, ok
+	if len(chosen) == 1 {
+		for _, c := range missedFirst(otherNotebook) {
+			if viableWith(chosen, c) {
+				chosen = append(chosen, c)
+				break
+			}
 		}
 	}
-	return RootFamilyRound{}, nil, false
+	// Look-alikes join on top (buildRootFamilyRound); a family with no
+	// companion anywhere still gets a look-alike-only round when it has any.
+	round, ok := buildRootFamilyRound(families, chosen, rng)
+	if !ok {
+		return RootFamilyRound{}, nil, false
+	}
+	return round, chosen, true
 }
 
 // SubmitRelearnRootFamilyRound grades a Relearn root-family round with the

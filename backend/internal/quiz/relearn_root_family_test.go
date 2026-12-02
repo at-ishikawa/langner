@@ -281,7 +281,7 @@ func roundOrigins(r RelearnRootFamilyRound) []string {
 }
 
 // The companion of a missed family is chosen from the same unit, else the
-// same notebook, else (only without look-alikes) another played notebook.
+// same notebook, else another played notebook — look-alikes or not.
 // The examples: roots-untyped has ONE quizzable family (ducere) and no
 // look-alikes; in root-families-demo plimtor and skarvus share UNIT TWO,
 // glorbare and vexanare are in UNIT ONE and have look-alikes.
@@ -333,10 +333,10 @@ func TestComposeRelearnRootFamilyRounds_CompanionPreference(t *testing.T) {
 			anyOrder: true,
 		},
 		{
-			name:     "its own look-alikes are preferred over borrowing from another notebook",
+			name:     "a family with look-alikes still borrows from another notebook",
 			families: []RootFamily{glorbare, ducere},
 			missed:   missed(glorbare),
-			want:     []string{"root-families-demo/glorbare"},
+			want:     []string{"root-families-demo/glorbare", "roots-untyped/ducere"},
 		},
 	}
 	for _, tt := range tests {
@@ -354,6 +354,25 @@ func TestComposeRelearnRootFamilyRounds_CompanionPreference(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("with look-alikes, a borrowed companion AND the look-alikes are sorted", func(t *testing.T) {
+		for seed := int64(0); seed < 20; seed++ {
+			got := composeRelearnRootFamilyRounds([]RootFamily{glorbare, ducere}, missed(glorbare), rand.New(rand.NewSource(seed)))
+			require.Len(t, got.Rounds, 1)
+			r := got.Rounds[0].Round
+			assert.Equal(t, []string{"root-families-demo/glorbare", "roots-untyped/ducere"}, roundOrigins(got.Rounds[0]), "seed %d", seed)
+			assert.True(t, r.HasLookAlikes, "seed %d", seed)
+			assert.Contains(t, r.Words, "glorbin", "seed %d: glorbare's look-alike joins on top", seed)
+		}
+	})
+
+	t.Run("no companion anywhere but look-alikes: a look-alike-only round", func(t *testing.T) {
+		got := composeRelearnRootFamilyRounds([]RootFamily{glorbare}, missed(glorbare), rand.New(rand.NewSource(1)))
+		require.Len(t, got.Rounds, 1)
+		assert.Equal(t, []string{"root-families-demo/glorbare"}, roundOrigins(got.Rounds[0]))
+		assert.True(t, got.Rounds[0].Round.HasLookAlikes)
+		assert.Empty(t, got.Undrillable)
+	})
 
 	t.Run("no companion and no look-alike anywhere: undrillable", func(t *testing.T) {
 		got := composeRelearnRootFamilyRounds([]RootFamily{ducere}, missed(ducere), rand.New(rand.NewSource(1)))
