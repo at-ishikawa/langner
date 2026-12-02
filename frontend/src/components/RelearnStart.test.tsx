@@ -25,20 +25,25 @@ function renderStart() {
   );
 }
 
+const windowInput = () => screen.getByRole("spinbutton", { name: /Look back over the last/ });
+
 const card = (entry: string): RelearnCard => ({ entry, noteId: BigInt(1) }) as RelearnCard;
 
 describe("RelearnStart", () => {
   beforeEach(() => {
+    window.localStorage.clear();
     startRelearnQuiz.mockReset();
     pushMock.mockReset();
     useRelearnStore.getState().reset();
   });
 
-  it("loads the pool and shows the word count", async () => {
+  it("loads the pool with the 12-hour default and shows the word count", async () => {
     startRelearnQuiz.mockResolvedValue({ cards: [card("a"), card("b")] });
     renderStart();
     expect(await screen.findByText("2 words to relearn")).toBeInTheDocument();
-    expect(startRelearnQuiz).toHaveBeenCalledWith({ windowHours: 24 });
+    expect(startRelearnQuiz).toHaveBeenCalledTimes(1);
+    expect(startRelearnQuiz).toHaveBeenCalledWith({ windowHours: 12 });
+    expect(windowInput()).toHaveValue(12);
   });
 
   it("shows the empty state when nothing is pooled", async () => {
@@ -48,12 +53,85 @@ describe("RelearnStart", () => {
     expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
   });
 
-  it("reloads with a different window when a preset is chosen", async () => {
+  it("a quick-pick chip fills the input and reloads with it", async () => {
     startRelearnQuiz.mockResolvedValue({ cards: [card("a")] });
     renderStart();
     await screen.findByText("1 word to relearn");
-    fireEvent.click(screen.getByText(/6 hours/));
-    await waitFor(() => expect(startRelearnQuiz).toHaveBeenLastCalledWith({ windowHours: 6 }));
+    fireEvent.click(screen.getByRole("button", { name: "168h" }));
+    expect(windowInput()).toHaveValue(168);
+    await waitFor(() => expect(startRelearnQuiz).toHaveBeenLastCalledWith({ windowHours: 168 }));
+    expect(screen.getByRole("button", { name: "168h" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("typing a valid value reloads once, on blur or Enter — not per keystroke", async () => {
+    startRelearnQuiz.mockResolvedValue({ cards: [card("a")] });
+    renderStart();
+    await screen.findByText("1 word to relearn");
+    startRelearnQuiz.mockClear();
+    fireEvent.change(windowInput(), { target: { value: "3" } });
+    fireEvent.change(windowInput(), { target: { value: "36" } });
+    expect(startRelearnQuiz).not.toHaveBeenCalled();
+    fireEvent.keyDown(windowInput(), { key: "Enter" });
+    fireEvent.blur(windowInput());
+    await waitFor(() => expect(startRelearnQuiz).toHaveBeenCalledWith({ windowHours: 36 }));
+    expect(startRelearnQuiz).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["", "0", "1.5", "721", "-3"])("an invalid value (%j) shows an inline message and calls nothing", async (value) => {
+    startRelearnQuiz.mockResolvedValue({ cards: [card("a")] });
+    renderStart();
+    await screen.findByText("1 word to relearn");
+    startRelearnQuiz.mockClear();
+    fireEvent.change(windowInput(), { target: { value } });
+    fireEvent.blur(windowInput());
+    expect(await screen.findByText("Enter a whole number of hours from 1 to 720.")).toBeInTheDocument();
+    expect(windowInput()).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+    expect(startRelearnQuiz).not.toHaveBeenCalled();
+  });
+
+  it("remembers the last window and restores it", async () => {
+    startRelearnQuiz.mockResolvedValue({ cards: [card("a")] });
+    const { unmount } = renderStart();
+    await screen.findByText("1 word to relearn");
+    fireEvent.click(screen.getByRole("button", { name: "48h" }));
+    await waitFor(() => expect(startRelearnQuiz).toHaveBeenLastCalledWith({ windowHours: 48 }));
+    expect(window.localStorage.getItem("langner.relearnWindowHours")).toBe("48");
+    unmount();
+
+    startRelearnQuiz.mockClear();
+    renderStart();
+    await waitFor(() => expect(startRelearnQuiz).toHaveBeenCalledWith({ windowHours: 48 }));
+    expect(startRelearnQuiz).toHaveBeenCalledTimes(1);
+    expect(windowInput()).toHaveValue(48);
+  });
+
+  it("works without storage, on the default", async () => {
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("storage disabled");
+    });
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("storage disabled");
+    });
+    try {
+      startRelearnQuiz.mockResolvedValue({ cards: [card("a")] });
+      renderStart();
+      await waitFor(() => expect(startRelearnQuiz).toHaveBeenCalledWith({ windowHours: 12 }));
+      fireEvent.click(screen.getByRole("button", { name: "24h" }));
+      await waitFor(() => expect(startRelearnQuiz).toHaveBeenLastCalledWith({ windowHours: 24 }));
+    } finally {
+      getItem.mockRestore();
+      setItem.mockRestore();
+    }
+  });
+
+  it("shows the server's coded message when it rejects the window", async () => {
+    const { ConnectError, Code } = await import("@connectrpc/connect");
+    startRelearnQuiz.mockRejectedValue(
+      new ConnectError("Choose a look-back between 1 and 720 hours. (Error RLN-104)", Code.InvalidArgument),
+    );
+    renderStart();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose a look-back between 1 and 720 hours. (Error RLN-104)");
   });
 
   it("seeds the queue and navigates on Start", async () => {

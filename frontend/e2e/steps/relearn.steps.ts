@@ -8,7 +8,7 @@ const { When, Then } = createBdd();
 When("I open the Relearn Quiz", async ({ page }) => {
   await page.goto("/quiz");
   await page.getByText("Relearn", { exact: true }).click();
-  await expect(page.getByText("Look back over the last:")).toBeVisible();
+  await expect(page.getByRole("spinbutton", { name: /Look back over the last/ })).toBeVisible();
 });
 
 Then("I see words to relearn", async ({ page }) => {

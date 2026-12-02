@@ -54,7 +54,7 @@ The start screen for the Relearn Quiz. There is no notebook list — only the lo
 
 - **Header**: back arrow + "Relearn Quiz", back link returns to the Quiz Hub.
 - **Explainer line**: reiterates that the session writes nothing.
-- **Window selector**: radio group of preset look-back windows; 24 hours is the default. (The value maps to the `window_hours` request field, clamped server-side.)
+- **Window selector**: *(current)* a number input "Look back over the last ___ hours" (default 12, any whole number 1–720) with quick-pick chips 6 / 12 / 24 / 48 / 168; it applies on blur/Enter, shows an inline message for an invalid value without calling the server, and is remembered in localStorage. It maps to the `window_hours` request field; the server rejects out-of-range values with RLN-104. (The wireframe above shows the original preset radio group.)
 - **Pool count**: live count of words in the pool for the selected window, so the learner knows how much work the session holds. Updating the window refreshes the count.
 - **Start button**: fixed at the bottom (same position as existing quizzes). Disabled while the count is loading.
 

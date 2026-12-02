@@ -29,7 +29,7 @@ The existing quizzes select words by SM-2 due-date and notebook membership. None
 
 ## Goals
 
-- Provide a one-tap session built from **every word answered incorrectly across all quiz types within a recent time window** (default: last 24 hours, configurable on the start screen).
+- Provide a one-tap session built from **every word answered incorrectly across all quiz types within a recent time window** (default: last 12 hours; any whole number of hours up to 720, set on the start screen).
 - Present each word **mirroring the quiz type it was failed in** — recognition (expression → meaning), reverse (meaning + contexts → word), etymology standard (origin → meaning), or etymology assembly (meaning → origin) — grading in that same direction. A word failed in several quiz types produces one card per type.
 - **Loop** the session until every word has been answered correctly at least once — a word answered correctly leaves the queue; a word answered wrong or skipped goes to the back of the queue.
 - Grade answers with the **same OpenAI meaning graders** the existing quizzes use, so "correct" means the same thing here as everywhere else.
@@ -47,13 +47,13 @@ The existing quizzes select words by SM-2 due-date and notebook membership. None
 
 ## How the Word Pool Is Selected
 
-The pool for a Relearn session is **every word whose most-recent in-window learning log has status `misunderstood`**, evaluated within the configured time window (default 24 hours), across all quiz types.
+The pool for a Relearn session is **every word whose most-recent in-window learning log has status `misunderstood`**, evaluated within the configured time window (default 12 hours), across all quiz types.
 
 This mirrors exactly how Quiz Analytics already decides a word was "gotten wrong": it looks at the learner's logs, takes the most recent one in range, and treats `misunderstood` as wrong (`understood` / `usable` are correct). The Relearn Quiz reuses that same most-recent-log rule so that "words I got wrong" means the same thing in both places.
 
 Selection details:
 
-- **Window.** The learner picks a look-back window on the start screen. The default is 24 hours; the value is clamped to a sane range (see the [Backend Design]({{< relref "backend-design" >}})). Only logs written within the window are considered.
+- **Window.** The learner picks a look-back window on the start screen. The default is 12 hours; any whole number of hours from 1 to 720 (30 days) is accepted, and a value outside that range is rejected with a coded error (RLN-104) rather than clamped (see the [Backend Design]({{< relref "backend-design" >}})). Only logs written within the window are considered.
 - **Most-recent-in-window wins.** For each `(word, quiz type)` series, only the most recent log inside the window decides inclusion. A word that was wrong at 9am but answered correctly at 11am (in a real quiz) is **not** in the pool — its most recent in-window log is `understood`, so it drops out naturally.
 - **All quiz types contribute.** A word wrong in `reverse`, a word wrong in `etymology_breakdown`, and a word wrong in `notebook` all land in the same pool. They are de-duplicated to a single card per underlying word so the learner is not asked the same expression twice in one loop.
 - **Both storage backends.** Selection works on the database path (the `learning_logs` table) and on the YAML-only path (learning-history files), the same two paths the rest of the app already supports.
@@ -76,8 +76,8 @@ This keeps the Relearn Quiz genuinely off the record: there is no state it write
 As a learner, I want to open the Relearn Quiz and immediately practice the words I recently got wrong, so I can shore them up while they are still fresh.
 
 - Open the Relearn Quiz start screen.
-- See how many words are currently in the pool for the default window (last 24 hours).
-- Optionally change the look-back window (e.g. last 6 hours, last 48 hours).
+- See how many words are currently in the pool for the default window (last 12 hours).
+- Optionally change the look-back window: type any number of hours, or pick 6 / 12 / 24 / 48 / 168. The last value is remembered on the device.
 - Tap **Start** to begin the session.
 - If the pool is empty, see a positive empty state ("Nothing to relearn — you're all caught up") instead of an empty session.
 
