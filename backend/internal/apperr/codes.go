@@ -103,6 +103,10 @@ const (
 	// RelearnCardGone: the card is no longer among the recently missed words
 	// (answered correctly since, or the session ended).
 	RelearnCardGone Code = "RLN-102"
+	// RelearnRootFamilyGone: none of the root families of a submitted Relearn
+	// round is still among the recently missed root families (answered
+	// correctly in the Roots quiz since, excluded, or aged out of the window).
+	RelearnRootFamilyGone Code = "RLN-103"
 )
 
 // RFQ — the Root Family quiz couldn't start, check, save, exclude or resume a
@@ -165,6 +169,7 @@ var hints = map[Code]string{
 	SaveSessionGone:            hintRestartQuiz,
 	SaveGrammarMistakeGone:     hintRestartQuiz,
 	RelearnCardGone:            hintRestartRelearn,
+	RelearnRootFamilyGone:      hintRestartRelearn,
 	RootFamilyNotFound:         hintRestartRootFamily,
 	RootFamilyWordNotInRound:   hintRestartRootFamily,
 	RootFamilyInvalidLookAlike: "A look-alike word in your etymology notebook is also a member of its root family; remove it from look_alikes.",

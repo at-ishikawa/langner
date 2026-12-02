@@ -469,36 +469,23 @@ func (s *Service) gradeRootFamilyMeanings(ctx context.Context, userID int64, fam
 	return grades, nil
 }
 
-// SubmitRootFamilyRound grades one sorted round and records one log per
-// family in the family's own series — all of them or none (RFQ-101/102). It
-// never reads or writes any word's learning history.
-func (s *Service) SubmitRootFamilyRound(ctx context.Context, userID int64, sub RootFamilySubmission) (RootFamilyRoundResult, error) {
-	catalog, err := s.loadRootFamilyCatalog(userID)
-	if err != nil {
-		return RootFamilyRoundResult{}, err
-	}
+// gradeRootFamilyRound resolves a submitted round against catalog and grades
+// it: the sort (gradeRootFamilySort) and the typed root meanings (the lenient
+// meaning grader). It reads no review history and writes nothing; it is the
+// ONE grading path of both the Roots quiz and its Relearn re-drill. qualities
+// holds, per family, the quality a log of this grade would carry.
+func (s *Service) gradeRootFamilyRound(ctx context.Context, userID int64, catalog rootFamilyCatalog, sub RootFamilySubmission) (RootFamilyRoundResult, []int, error) {
 	families, placements, err := resolveRootFamilySubmission(catalog, sub)
 	if err != nil {
-		return RootFamilyRoundResult{}, err
+		return RootFamilyRoundResult{}, nil, err
 	}
 	sorting := gradeRootFamilySort(len(families), len(sub.Groups), placements)
 	meanings, err := s.gradeRootFamilyMeanings(ctx, userID, families, sorting.matched, sub.Groups)
 	if err != nil {
-		return RootFamilyRoundResult{}, err
+		return RootFamilyRoundResult{}, nil, err
 	}
-
-	notebookIDs := make([]string, 0, len(families))
-	for _, f := range families {
-		notebookIDs = append(notebookIDs, f.Key.NotebookID)
-	}
-	state, err := s.loadRootFamilyState(ctx, userID, notebookIDs)
-	if err != nil {
-		return RootFamilyRoundResult{}, err
-	}
-
-	now := time.Now()
 	result := RootFamilyRoundResult{Families: make([]RootFamilyResult, len(families))}
-	logs := make([]learning.RootFamilyLog, len(families))
+	qualities := make([]int, len(families))
 	for f, family := range families {
 		r := RootFamilyResult{
 			Family:          family,
@@ -512,20 +499,10 @@ func (s *Service) SubmitRootFamilyRound(ctx context.Context, userID int64, sub R
 		}
 		r.Correct = r.SortedCorrectly && r.MeaningCorrect
 		r.Members = rootFamilyMemberResults(family, f, sorting.matched[f], placements)
-
-		status, quality := notebook.LearnedStatusMisunderstood, int(notebook.QualityWrong)
+		qualities[f] = int(notebook.QualityWrong)
 		if r.Correct {
-			status, quality = notebook.LearnedStatusUnderstood, meanings[f].quality
+			qualities[f] = meanings[f].quality
 		}
-		tentative := notebook.LearningRecord{Status: status, LearnedAt: notebook.NewDate(now), Quality: quality, QuizType: string(notebook.QuizTypeRootFamily)}
-		interval, _ := s.calculator.NextIntervalForWrite(state.logs[family.Key.Canonical()], tentative)
-		logs[f] = learning.RootFamilyLog{
-			UserID: userID, Key: family.Key, Status: string(status),
-			SortedCorrectly: r.SortedCorrectly, MeaningCorrect: r.MeaningCorrect, MeaningAnswer: r.MeaningAnswer,
-			Quality: quality, IntervalDays: interval, LearnedAt: now,
-		}
-		saved := savedAttempt(&learning.LearningLog{LearnedAt: now, IntervalDays: interval})
-		r.LearnedAt, r.NextReviewDate = saved.LearnedAt, saved.NextReviewDate
 		result.Families[f] = r
 	}
 	for _, p := range placements {
@@ -533,6 +510,49 @@ func (s *Service) SubmitRootFamilyRound(ctx context.Context, userID int64, sub R
 			continue
 		}
 		result.LookAlikes = append(result.LookAlikes, lookAlikeResult(families, p))
+	}
+	return result, qualities, nil
+}
+
+// SubmitRootFamilyRound grades one sorted round and records one log per
+// family in the family's own series — all of them or none (RFQ-101/102). It
+// never reads or writes any word's learning history.
+func (s *Service) SubmitRootFamilyRound(ctx context.Context, userID int64, sub RootFamilySubmission) (RootFamilyRoundResult, error) {
+	catalog, err := s.loadRootFamilyCatalog(userID)
+	if err != nil {
+		return RootFamilyRoundResult{}, err
+	}
+	result, qualities, err := s.gradeRootFamilyRound(ctx, userID, catalog, sub)
+	if err != nil {
+		return RootFamilyRoundResult{}, err
+	}
+
+	notebookIDs := make([]string, 0, len(result.Families))
+	for _, r := range result.Families {
+		notebookIDs = append(notebookIDs, r.Family.Key.NotebookID)
+	}
+	state, err := s.loadRootFamilyState(ctx, userID, notebookIDs)
+	if err != nil {
+		return RootFamilyRoundResult{}, err
+	}
+
+	now := time.Now()
+	logs := make([]learning.RootFamilyLog, len(result.Families))
+	for f := range result.Families {
+		r := &result.Families[f]
+		status := notebook.LearnedStatusMisunderstood
+		if r.Correct {
+			status = notebook.LearnedStatusUnderstood
+		}
+		tentative := notebook.LearningRecord{Status: status, LearnedAt: notebook.NewDate(now), Quality: qualities[f], QuizType: string(notebook.QuizTypeRootFamily)}
+		interval, _ := s.calculator.NextIntervalForWrite(state.logs[r.Family.Key.Canonical()], tentative)
+		logs[f] = learning.RootFamilyLog{
+			UserID: userID, Key: r.Family.Key, Status: string(status),
+			SortedCorrectly: r.SortedCorrectly, MeaningCorrect: r.MeaningCorrect, MeaningAnswer: r.MeaningAnswer,
+			Quality: qualities[f], IntervalDays: interval, LearnedAt: now,
+		}
+		saved := savedAttempt(&learning.LearningLog{LearnedAt: now, IntervalDays: interval})
+		r.LearnedAt, r.NextReviewDate = saved.LearnedAt, saved.NextReviewDate
 	}
 	if err := s.rootFamilyRepo.CreateLogs(ctx, logs); err != nil {
 		if apperr.CodeOf(err) == apperr.Unknown {
