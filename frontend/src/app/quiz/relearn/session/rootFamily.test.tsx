@@ -1,0 +1,178 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
+import RelearnSessionPage from "./page";
+import { useRelearnStore } from "@/store/relearnStore";
+import type { RelearnRootFamilyRound } from "@/lib/client";
+
+// The Relearn session re-drills a missed root family with the Roots quiz's
+// round: sort, name, feedback — graded by SubmitRelearnRootFamilyRound, which
+// saves nothing. Invented roots and words only.
+
+const submitRelearnRootFamilyRound = vi.fn();
+const submitRootFamilyRound = vi.fn();
+const excludeRootFamily = vi.fn();
+vi.mock("@/lib/client", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/client")>("@/lib/client");
+  return {
+    QuizType: actual.QuizType,
+    messageForRpcError: actual.messageForRpcError,
+    messageForActionError: actual.messageForActionError,
+    quizClient: {
+      submitRelearnRootFamilyRound: (...args: unknown[]) => submitRelearnRootFamilyRound(...args),
+      submitRootFamilyRound: (...args: unknown[]) => submitRootFamilyRound(...args),
+      excludeRootFamily: (...args: unknown[]) => excludeRootFamily(...args),
+    },
+  };
+});
+
+const pushMock = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: pushMock }) }));
+
+const glorb = { notebookId: "nb", origin: "glorbare", language: "Latin", sense: "" };
+const vexan = { notebookId: "nb", origin: "vexanare", language: "Latin", sense: "" };
+
+// glorbare was missed (the target); vexanare is its companion.
+const missedRound = {
+  round: {
+    families: [glorb, vexan],
+    words: ["glorbify", "vexanate", "glorpish", "vexantry", "glorbin"],
+    hasNotRelatedGroup: true,
+  },
+  targets: [glorb],
+} as unknown as RelearnRootFamilyRound;
+
+function response(glorbCorrect: boolean) {
+  const family = (key: typeof glorb, meaning: string, correct: boolean, members: [string, string][]) => ({
+    key,
+    origin: key.origin,
+    language: "Latin",
+    meaning,
+    note: "",
+    englishForms: [],
+    forms: [],
+    sortedCorrectly: correct,
+    meaningCorrect: correct,
+    correct,
+    meaningAnswer: meaning,
+    meaningReason: "",
+    matchedGroup: 1,
+    learnedAt: "",
+    nextReviewDate: "",
+    members: members.map(([word, m]) => ({ word, meaning: m, inRound: true, placedCorrectly: correct, placedGroup: 1 })),
+  });
+  return {
+    families: [
+      family(glorb, "to shine", glorbCorrect, [
+        ["glorbify", "to make something shine"],
+        ["glorpish", "slightly shiny"],
+      ]),
+      family(vexan, "to carry", true, [
+        ["vexanate", "to carry from place to place"],
+        ["vexantry", "the work of carrying loads"],
+      ]),
+    ],
+    lookAlikes: [{ word: "glorbin", note: "an unrelated word", looksLike: "glorbare", placedCorrectly: true, placedGroup: 0 }],
+  };
+}
+
+function renderPage() {
+  return render(
+    <ChakraProvider value={defaultSystem}>
+      <RelearnSessionPage />
+    </ChakraProvider>,
+  );
+}
+
+function tapInto(word: string, target: string) {
+  fireEvent.click(screen.getByRole("button", { name: word }));
+  fireEvent.click(screen.getByRole("group", { name: target }));
+}
+
+async function playRound() {
+  tapInto("glorbify", "Group 1");
+  tapInto("glorpish", "Group 1");
+  tapInto("vexanate", "Group 2");
+  tapInto("vexantry", "Group 2");
+  tapInto("glorbin", "Not related");
+  fireEvent.click(screen.getByRole("button", { name: "Next: name the groups" }));
+  fireEvent.change(screen.getByLabelText("What does the shared root of Group 1 mean?"), { target: { value: "to shine" } });
+  fireEvent.change(screen.getByLabelText("What does the shared root of Group 2 mean?"), { target: { value: "to carry" } });
+  fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+  await screen.findByRole("button", { name: "Continue" });
+}
+
+describe("Relearn session — root families", () => {
+  beforeEach(() => {
+    submitRelearnRootFamilyRound.mockReset();
+    submitRootFamilyRound.mockReset();
+    excludeRootFamily.mockReset();
+    pushMock.mockReset();
+    useRelearnStore.getState().reset();
+    useRelearnStore.getState().seedQueue([], [missedRound]);
+  });
+
+  it("re-queues a family answered wrong and ends only once it is right, saving nothing", async () => {
+    renderPage();
+    expect(screen.getByText("1 root family left")).toBeInTheDocument();
+    expect(screen.getByText(/Sort these words into 2 groups/)).toBeInTheDocument();
+    // Meanings are hidden while sorting.
+    expect(screen.queryByText("to make something shine")).not.toBeInTheDocument();
+    expect(screen.queryByText(/to shine/)).not.toBeInTheDocument();
+
+    // Pass 1: the missed family is wrong again.
+    submitRelearnRootFamilyRound.mockResolvedValueOnce(response(false));
+    await playRound();
+    expect(submitRelearnRootFamilyRound).toHaveBeenCalledWith({
+      families: [glorb, vexan],
+      groups: [
+        { words: ["glorbify", "glorpish"], meaning: "to shine" },
+        { words: ["vexanate", "vexantry"], meaning: "to carry" },
+      ],
+      notRelated: ["glorbin"],
+    });
+    expect(submitRootFamilyRound).not.toHaveBeenCalled();
+    expect(screen.getByText("to make something shine")).toBeInTheDocument();
+    expect(screen.getByText("Comes back later this session.")).toBeInTheDocument();
+    expect(screen.getByText("Companion — not counted.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Exclude/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Next review/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const queue = useRelearnStore.getState().queue;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].kind === "roots" && queue[0].roots.attempt).toBe(1);
+    expect(pushMock).not.toHaveBeenCalled();
+
+    // Pass 2: the re-queued round, fresh, answered right.
+    expect(await screen.findByText(/Sort these words into 2 groups/)).toBeInTheDocument();
+    submitRelearnRootFamilyRound.mockResolvedValueOnce(response(true));
+    await playRound();
+    expect(screen.getByText("Relearned — cleared for this session.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(useRelearnStore.getState().queue).toHaveLength(0);
+    expect(useRelearnStore.getState().clearedFamilies).toBe(1);
+    expect(useRelearnStore.getState().totalAnswers).toBe(2);
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/quiz/relearn/complete"));
+    expect(excludeRootFamily).not.toHaveBeenCalled();
+  });
+
+  it("a failed check shows the coded error and keeps the round", async () => {
+    const { ConnectError, Code } = await import("@connectrpc/connect");
+    submitRelearnRootFamilyRound.mockRejectedValueOnce(
+      new ConnectError("Couldn't check this round. This Relearn session has expired — start Relearn again. (Error RLN-103)", Code.NotFound),
+    );
+    renderPage();
+    tapInto("glorbify", "Group 1");
+    tapInto("glorpish", "Group 1");
+    tapInto("vexanate", "Group 2");
+    tapInto("vexantry", "Group 2");
+    tapInto("glorbin", "Not related");
+    fireEvent.click(screen.getByRole("button", { name: "Next: name the groups" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("(Error RLN-103)");
+    expect(useRelearnStore.getState().queue).toHaveLength(1);
+    expect(useRelearnStore.getState().totalAnswers).toBe(0);
+  });
+});

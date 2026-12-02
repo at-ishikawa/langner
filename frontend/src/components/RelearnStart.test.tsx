@@ -67,6 +67,35 @@ describe("RelearnStart", () => {
     expect(pushMock).toHaveBeenCalledWith("/quiz/relearn/session");
   });
 
+  it("counts missed root families and seeds their rounds after the words", async () => {
+    const glorb = { notebookId: "nb", origin: "glorbare", language: "Latin", sense: "" };
+    const rootRound = { round: { families: [glorb], words: ["glorbify", "glorbin"], hasNotRelatedGroup: true }, targets: [glorb] };
+    startRelearnQuiz.mockResolvedValue({ cards: [card("a")], rootFamilyRounds: [rootRound], undrillableRootFamilies: 1 });
+    renderStart();
+    expect(await screen.findByText("1 word and 1 root family to relearn")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("1 missed root family can't be re-drilled here");
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(useRelearnStore.getState().queue.map((it) => it.kind)).toEqual(["card", "roots"]);
+  });
+
+  it("starts with only root families to relearn", async () => {
+    const glorb = { notebookId: "nb", origin: "glorbare", language: "Latin", sense: "" };
+    startRelearnQuiz.mockResolvedValue({
+      cards: [],
+      rootFamilyRounds: [{ round: { families: [glorb], words: ["glorbify"], hasNotRelatedGroup: true }, targets: [glorb] }],
+    });
+    renderStart();
+    expect(await screen.findByText("1 root family to relearn")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+  });
+
+  it("shows the coded message when loading fails with one", async () => {
+    const { ConnectError, Code } = await import("@connectrpc/connect");
+    startRelearnQuiz.mockRejectedValue(new ConnectError("Couldn't load what to relearn. (Error RFQ-106)", Code.Internal));
+    renderStart();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load what to relearn. (Error RFQ-106)");
+  });
+
   it("shows an error when loading fails", async () => {
     startRelearnQuiz.mockRejectedValue(new Error("boom"));
     renderStart();
