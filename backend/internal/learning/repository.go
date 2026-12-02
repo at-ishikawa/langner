@@ -314,11 +314,13 @@ func (r *DBLearningRepository) Create(ctx context.Context, log *LearningLog) err
 	// etymology origin logs carry origin_id, grammar logs carry correction_id.
 	// user_id is likewise NULLIF'd — runtime writes always carry it (validated
 	// above), but keeping NULLIF makes the column shape identical to BatchCreate.
+	// RETURNING id hands the new row's id back on log.ID: the quiz returns it
+	// as the attempt id, which Mark as correct / Undo identify the row by.
 	query := `INSERT INTO learning_logs (user_id, note_id, origin_id, correction_id, status, learned_at, quality, response_time_ms, quiz_type, interval_days, source_notebook_id, concept_key)
-		VALUES (NULLIF($1, 0::bigint), NULLIF($2, 0::bigint), NULLIF($3, 0::bigint), NULLIF($4, 0::bigint), $5, $6, $7, $8, $9, $10, $11, $12)`
-	_, err := r.db.ExecContext(ctx, query,
-		log.UserID, log.NoteID, log.OriginID, log.CorrectionID, log.Status, log.LearnedAt, log.Quality, log.ResponseTimeMs, log.QuizType, log.IntervalDays, log.SourceNotebookID, log.ConceptKey)
-	if err != nil {
+		VALUES (NULLIF($1, 0::bigint), NULLIF($2, 0::bigint), NULLIF($3, 0::bigint), NULLIF($4, 0::bigint), $5, $6, $7, $8, $9, $10, $11, $12)
+		RETURNING id`
+	if err := r.db.GetContext(ctx, &log.ID, query,
+		log.UserID, log.NoteID, log.OriginID, log.CorrectionID, log.Status, log.LearnedAt, log.Quality, log.ResponseTimeMs, log.QuizType, log.IntervalDays, log.SourceNotebookID, log.ConceptKey); err != nil {
 		return fmt.Errorf("insert learning log: %w", err)
 	}
 	return nil

@@ -60,6 +60,12 @@ type CardInfo struct {
 	ID          string
 	LearnedAt   string
 	MarkCorrect *bool
+	// AttemptID is the learning_logs row id of the attempt to override or
+	// undo, as the submit response returned it. When set, OverrideAnswer /
+	// UndoOverrideAnswer rewrite exactly that row and ignore every other
+	// field but MarkCorrect and the Original* values. 0 (YAML mode, which has
+	// no row ids) identifies the attempt by word and LearnedAt instead.
+	AttemptID int64
 	// NoteID is the DB primary key for the note this card represents,
 	// set by the handler when override is routed to a DB-backed repo.
 	// Zero when the card came from a YAML-only deployment (DB-side
@@ -394,9 +400,11 @@ type OverrideResult struct {
 // wrote, which is always the newest.
 var ErrOverrideNotLatest = apperr.Errorf(apperr.OverrideNotLatest, "only the latest attempt of a word can be overridden")
 
-// OverrideAnswer marks the log identified by (info, quizType,
-// info.LearnedAt) correct or incorrect according to info.MarkCorrect and
-// reschedules it as if it had been graded that way.
+// OverrideAnswer marks the log identified by info.AttemptID — or, when that is
+// 0 (YAML mode), by (info, quizType, info.LearnedAt) — correct or incorrect
+// according to info.MarkCorrect and reschedules it as if it had been graded
+// that way. See overrideAttempt for the attempt-id path; the rest of this
+// comment describes the word-and-date path.
 //
 // The new interval is computed here, not by the store: the override
 // replays the attempt's own series (the same per-quiz-type slot the
@@ -420,6 +428,9 @@ func (s *Service) OverrideAnswer(userID int64, info CardInfo, quizType notebook.
 	}
 	if info.MarkCorrect == nil {
 		return OverrideResult{}, fmt.Errorf("override answer: mark_correct is required")
+	}
+	if info.AttemptID > 0 {
+		return s.overrideAttempt(context.Background(), userID, info.AttemptID, quizType, *info.MarkCorrect)
 	}
 	values, err := s.overrideValues(userID, info, quizType, *info.MarkCorrect)
 	if err != nil {
@@ -522,7 +533,8 @@ func latestLogOn(logs []notebook.LearningRecord, quizType notebook.QuizType, lea
 	return -1
 }
 
-// UndoOverrideAnswer restores a previously overridden log to the
+// UndoOverrideAnswer restores a previously overridden log — info.AttemptID,
+// or (YAML mode) the log matched by word and info.LearnedAt — to the
 // captured pre-override values (passed via info.OriginalQuality /
 // OriginalStatus / OriginalIntervalDays). Returns the new next-review
 // date and whether the restored entry is now considered correct.
@@ -534,6 +546,14 @@ func latestLogOn(logs []notebook.LearningRecord, quizType notebook.QuizType, lea
 func (s *Service) UndoOverrideAnswer(userID int64, info CardInfo, quizType notebook.QuizType) (correct bool, nextReview string, err error) {
 	if s.learningRepository == nil {
 		return false, "", fmt.Errorf("no learning repository configured")
+	}
+	original := learning.UpdateLogValues{
+		Status:       info.OriginalStatus,
+		Quality:      info.OriginalQuality,
+		IntervalDays: info.OriginalIntervalDays,
+	}
+	if info.AttemptID > 0 {
+		return s.undoOverrideAttempt(context.Background(), userID, info.AttemptID, quizType, original)
 	}
 	res, err := s.learningRepository.UpdateLog(context.Background(), learning.UpdateLogInput{
 		UserID:             userID,
@@ -547,17 +567,99 @@ func (s *Service) UndoOverrideAnswer(userID int64, info CardInfo, quizType noteb
 		Sense:              info.Sense,
 		QuizType:           string(quizType),
 		LearnedAt:          parseLearnedAt(info.LearnedAt),
-		Values: &learning.UpdateLogValues{
-			Status:       info.OriginalStatus,
-			Quality:      info.OriginalQuality,
-			IntervalDays: info.OriginalIntervalDays,
-		},
+		Values:             &original,
 	})
 	if err != nil {
 		return false, "", fmt.Errorf("undo override learning log: %w", err)
 	}
 	correct = res.NewQuality >= 3
 	return correct, res.NewNextReviewDate, nil
+}
+
+// ErrOverrideWrongQuizType is returned when the attempt id of an override or
+// undo belongs to an attempt of another quiz type than the result's: the
+// result and the attempt disagree, so nothing is rewritten.
+var ErrOverrideWrongQuizType = errors.New("the attempt belongs to another quiz type")
+
+// attemptStore returns the store that rewrites attempts by id (the database).
+func (s *Service) attemptStore() (learning.AttemptStore, error) {
+	store, ok := s.learningRepository.(learning.AttemptStore)
+	if !ok {
+		return nil, fmt.Errorf("the learning repository %T can't find attempts by id", s.learningRepository)
+	}
+	return store, nil
+}
+
+// findAttemptSeries returns the user's attempt attemptID and its series,
+// newest first, after checking the attempt was saved by quizType.
+func (s *Service) findAttemptSeries(ctx context.Context, store learning.AttemptStore, userID, attemptID int64, quizType notebook.QuizType) ([]learning.LearningLog, error) {
+	attempt, series, err := store.FindAttemptSeries(ctx, userID, attemptID)
+	if err != nil {
+		return nil, err
+	}
+	if attempt.QuizType != string(quizType) {
+		return nil, apperr.Errorf(apperr.OverrideAttemptWrongQuizType, "learning log %d is a %s attempt, not %s: %w",
+			attemptID, attempt.QuizType, quizType, ErrOverrideWrongQuizType)
+	}
+	return series, nil
+}
+
+// overrideAttempt is OverrideAnswer for the attempt with row id attemptID: it
+// marks THAT row correct or incorrect and reschedules it with the calculator
+// over the attempts before it in its series — the series the writer computed
+// its interval from (learning-history invariant L2). Only the newest attempt
+// of its series can be overridden (ErrOverrideNotLatest).
+func (s *Service) overrideAttempt(ctx context.Context, userID, attemptID int64, quizType notebook.QuizType, markCorrect bool) (OverrideResult, error) {
+	store, err := s.attemptStore()
+	if err != nil {
+		return OverrideResult{}, err
+	}
+	series, err := s.findAttemptSeries(ctx, store, userID, attemptID, quizType)
+	if err != nil {
+		return OverrideResult{}, err
+	}
+	if series[0].ID != attemptID {
+		return OverrideResult{}, fmt.Errorf("learning log %d is not the newest of its series (log %d is): %w", attemptID, series[0].ID, ErrOverrideNotLatest)
+	}
+
+	overridden := learning.ToLearningRecord(series[0])
+	notebook.ApplyMark(&overridden, markCorrect, quizType)
+	earlier := make([]notebook.LearningRecord, 0, len(series)-1)
+	for _, l := range series[1:] {
+		earlier = append(earlier, learning.ToLearningRecord(l))
+	}
+	interval, _ := s.calculator.NextIntervalForWrite(earlier, overridden)
+	res, err := store.UpdateAttempt(ctx, userID, attemptID, learning.UpdateLogValues{
+		Status:       string(overridden.Status),
+		Quality:      overridden.Quality,
+		IntervalDays: interval,
+	})
+	if err != nil {
+		return OverrideResult{}, fmt.Errorf("override learning log %d: %w", attemptID, err)
+	}
+	return OverrideResult{
+		NextReviewDate:       res.NewNextReviewDate,
+		OriginalQuality:      res.OriginalQuality,
+		OriginalStatus:       res.OriginalStatus,
+		OriginalIntervalDays: res.OriginalIntervalDays,
+	}, nil
+}
+
+// undoOverrideAttempt is UndoOverrideAnswer for the attempt with row id
+// attemptID: it writes original back onto that row.
+func (s *Service) undoOverrideAttempt(ctx context.Context, userID, attemptID int64, quizType notebook.QuizType, original learning.UpdateLogValues) (bool, string, error) {
+	store, err := s.attemptStore()
+	if err != nil {
+		return false, "", err
+	}
+	if _, err := s.findAttemptSeries(ctx, store, userID, attemptID, quizType); err != nil {
+		return false, "", err
+	}
+	res, err := store.UpdateAttempt(ctx, userID, attemptID, original)
+	if err != nil {
+		return false, "", fmt.Errorf("undo override learning log %d: %w", attemptID, err)
+	}
+	return res.NewQuality >= 3, res.NewNextReviewDate, nil
 }
 
 // parseLearnedAt accepts the YYYY-MM-DD or RFC3339 string the

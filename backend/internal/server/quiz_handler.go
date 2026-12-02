@@ -188,14 +188,14 @@ func (h *QuizHandler) SubmitAnswer(ctx context.Context, req *connect.Request[api
 			return nil, mapGradeError(err)
 		}
 	}
-	learnedAt, nextReviewDate, err := h.svc.SaveResultInfo(ctx, userID, card, grade, req.Msg.GetResponseTimeMs())
+	saved, err := h.svc.SaveResultInfo(ctx, userID, card, grade, req.Msg.GetResponseTimeMs())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("update learning history: %w", err))
 	}
 	return connect.NewResponse(&apiv1.SubmitAnswerResponse{
 		Correct: grade.Correct, Meaning: card.Meaning, Reason: grade.Reason,
-		WordDetail: toProtoWordDetail(card.WordDetail), NextReviewDate: nextReviewDate,
-		LearnedAt: learnedAt, Images: card.Images, SenseId: card.ID,
+		WordDetail: toProtoWordDetail(card.WordDetail), NextReviewDate: saved.NextReviewDate,
+		LearnedAt: saved.LearnedAt, Images: card.Images, SenseId: card.ID, AttemptId: saved.ID,
 	}), nil
 }
 
@@ -423,14 +423,14 @@ func (h *QuizHandler) SubmitReverseAnswer(ctx context.Context, req *connect.Requ
 			return nil, mapGradeError(err)
 		}
 	}
-	var learnedAt, nextReviewDate string
+	var saved quiz.SavedAttempt
 	if grade.Classification != string(inference.ClassificationSynonym) {
 		var err error
-		if learnedAt, nextReviewDate, err = h.svc.SaveReverseResultInfo(ctx, userID, card, grade, req.Msg.GetResponseTimeMs()); err != nil {
+		if saved, err = h.svc.SaveReverseResultInfo(ctx, userID, card, grade, req.Msg.GetResponseTimeMs()); err != nil {
 			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("update learning history: %w", err))
 		}
 	} else {
-		learnedAt, nextReviewDate = h.svc.GetLatestLearnedInfo(userID, card.NotebookName, card.ID, card.Expression, notebook.QuizTypeReverse)
+		saved.LearnedAt, saved.NextReviewDate = h.svc.GetLatestLearnedInfo(userID, card.NotebookName, card.ID, card.Expression, notebook.QuizTypeReverse)
 	}
 	var contexts []string
 	for _, c := range card.Contexts {
@@ -439,7 +439,8 @@ func (h *QuizHandler) SubmitReverseAnswer(ctx context.Context, req *connect.Requ
 	return connect.NewResponse(&apiv1.SubmitReverseAnswerResponse{
 		Correct: grade.Correct, Expression: card.Expression, Meaning: card.Meaning, Reason: grade.Reason,
 		Contexts: contexts, WordDetail: toProtoWordDetail(card.WordDetail), Classification: grade.Classification,
-		NextReviewDate: nextReviewDate, LearnedAt: learnedAt, Images: card.Images, SenseId: card.ID,
+		NextReviewDate: saved.NextReviewDate, LearnedAt: saved.LearnedAt, Images: card.Images, SenseId: card.ID,
+		AttemptId: saved.ID,
 	}), nil
 }
 
@@ -496,11 +497,12 @@ func (h *QuizHandler) SubmitFreeformAnswer(ctx context.Context, req *connect.Req
 	if err != nil {
 		return nil, mapGradeError(err)
 	}
-	var learnedAt, nextReviewDate, senseID string
+	var saved quiz.SavedAttempt
+	var senseID string
 	var noteID int64
 	if grade.MatchedCard != nil {
 		var err error
-		if learnedAt, nextReviewDate, err = h.svc.SaveFreeformResultInfo(ctx, userID, *grade.MatchedCard, grade, req.Msg.GetResponseTimeMs()); err != nil {
+		if saved, err = h.svc.SaveFreeformResultInfo(ctx, userID, *grade.MatchedCard, grade, req.Msg.GetResponseTimeMs()); err != nil {
 			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("update learning history: %w", err))
 		}
 		senseID = grade.MatchedCard.ID
@@ -519,7 +521,8 @@ func (h *QuizHandler) SubmitFreeformAnswer(ctx context.Context, req *connect.Req
 			}
 			return nil
 		}(),
-		NextReviewDate: nextReviewDate, LearnedAt: learnedAt, NoteId: noteID, SenseId: senseID,
+		NextReviewDate: saved.NextReviewDate, LearnedAt: saved.LearnedAt, NoteId: noteID, SenseId: senseID,
+		AttemptId: saved.ID,
 		Images: func() []string {
 			if grade.MatchedCard != nil {
 				return grade.MatchedCard.Images
@@ -758,6 +761,19 @@ func (h *QuizHandler) ResumeEtymologyWord(
 	return connect.NewResponse(&apiv1.ResumeEtymologyWordResponse{}), nil
 }
 
+// overrideCardInfo returns the CardInfo of the attempt Mark as correct /
+// incorrect or Undo rewrites. With an attempt id the attempt is identified by
+// it alone — the service finds the user's row by id — so the word isn't
+// looked up. Without one (a server keeping learning history in YAML, which
+// has no row ids) the word is resolved from noteID and the service finds the
+// attempt by word and date.
+func (h *QuizHandler) overrideCardInfo(ctx context.Context, attemptID, noteID int64) (*quiz.CardInfo, error) {
+	if attemptID > 0 {
+		return &quiz.CardInfo{AttemptID: attemptID}, nil
+	}
+	return h.resolveCardInfo(ctx, noteID)
+}
+
 func (h *QuizHandler) OverrideAnswer(ctx context.Context, req *connect.Request[apiv1.OverrideAnswerRequest]) (*connect.Response[apiv1.OverrideAnswerResponse], error) {
 	if err := validateRequest(req.Msg); err != nil {
 		return nil, err
@@ -770,8 +786,8 @@ func (h *QuizHandler) OverrideAnswer(ctx context.Context, req *connect.Request[a
 		summary = msgMarkCorrectFailed
 	}
 	quizType := protoQuizTypeToNotebook(req.Msg.GetQuizType())
-	attrs := []any{"note_id", req.Msg.GetNoteId(), "sense_id", req.Msg.GetSenseId(), "learned_at", req.Msg.GetLearnedAt(), "quiz_type", quizType}
-	info, err := h.resolveCardInfo(ctx, req.Msg.GetNoteId())
+	attrs := []any{"attempt_id", req.Msg.GetAttemptId(), "note_id", req.Msg.GetNoteId(), "sense_id", req.Msg.GetSenseId(), "learned_at", req.Msg.GetLearnedAt(), "quiz_type", quizType}
+	info, err := h.overrideCardInfo(ctx, req.Msg.GetAttemptId(), req.Msg.GetNoteId())
 	if err != nil {
 		return nil, actionError(ctx, summary, err, attrs...)
 	}
@@ -799,8 +815,8 @@ func (h *QuizHandler) UndoOverrideAnswer(ctx context.Context, req *connect.Reque
 		return nil, err
 	}
 	quizType := protoQuizTypeToNotebook(req.Msg.GetQuizType())
-	attrs := []any{"note_id", req.Msg.GetNoteId(), "sense_id", req.Msg.GetSenseId(), "learned_at", req.Msg.GetLearnedAt(), "quiz_type", quizType}
-	info, err := h.resolveCardInfo(ctx, req.Msg.GetNoteId())
+	attrs := []any{"attempt_id", req.Msg.GetAttemptId(), "note_id", req.Msg.GetNoteId(), "sense_id", req.Msg.GetSenseId(), "learned_at", req.Msg.GetLearnedAt(), "quiz_type", quizType}
+	info, err := h.overrideCardInfo(ctx, req.Msg.GetAttemptId(), req.Msg.GetNoteId())
 	if err != nil {
 		return nil, actionError(ctx, msgUndoFailed, err, attrs...)
 	}

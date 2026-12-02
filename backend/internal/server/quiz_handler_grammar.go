@@ -196,7 +196,7 @@ func (h *QuizHandler) SubmitGrammarPost(
 			continue
 		}
 		bc := ctxs[i]
-		learnedAt, nextReviewDate, err := h.svc.SaveGrammarBlankInfo(ctx, userID, bc.notebookID, bc.blank.SenseID, grades[i], a.GetResponseTimeMs())
+		saved, err := h.svc.SaveGrammarBlankInfo(ctx, userID, bc.notebookID, bc.blank.SenseID, grades[i], a.GetResponseTimeMs())
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("save grammar result: %w", err))
 		}
@@ -215,9 +215,10 @@ func (h *QuizHandler) SubmitGrammarPost(
 			Incorrect:      bc.blank.Incorrect,
 			Reason:         bc.blank.Reason,
 			Category:       bc.blank.Category,
-			NextReviewDate: nextReviewDate,
-			LearnedAt:      learnedAt,
+			NextReviewDate: saved.NextReviewDate,
+			LearnedAt:      saved.LearnedAt,
 			Assessment:     assessment,
+			AttemptId:      saved.ID,
 		}
 	}
 	return connect.NewResponse(&apiv1.SubmitGrammarPostResponse{Results: results}), nil

@@ -88,16 +88,16 @@ func TestDBLearningRepository_Create(t *testing.T) {
 			name: "inserts a single learning log",
 			log:  &LearningLog{UserID: 5, NoteID: 10, Status: "understood", LearnedAt: now, Quality: 4, ResponseTimeMs: 1500, QuizType: "notebook", IntervalDays: 7, SourceNotebookID: "nb-1"},
 			setupMock: func(mock sqlmock.Sqlmock) {
-				mock.ExpectExec("INSERT INTO learning_logs").
+				mock.ExpectQuery("INSERT INTO learning_logs").
 					WithArgs(int64(5), int64(10), int64(0), int64(0), "understood", now, 4, 1500, "notebook", 7, "nb-1", "").
-					WillReturnResult(sqlmock.NewResult(1, 1))
+					WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(77)))
 			},
 		},
 		{
 			name: "db error propagates",
 			log:  &LearningLog{UserID: 5, NoteID: 10, Status: "understood", LearnedAt: now, Quality: 4, ResponseTimeMs: 1500, QuizType: "notebook", IntervalDays: 7, SourceNotebookID: "nb-1"},
 			setupMock: func(mock sqlmock.Sqlmock) {
-				mock.ExpectExec("INSERT INTO learning_logs").
+				mock.ExpectQuery("INSERT INTO learning_logs").
 					WillReturnError(fmt.Errorf("connection refused"))
 			},
 			wantErr: true,
@@ -118,9 +118,9 @@ func TestDBLearningRepository_Create(t *testing.T) {
 				mock.ExpectQuery(`INSERT INTO notes \("usage", entry, meaning\) VALUES \(\$1, \$2, \$3\)\s+ON CONFLICT \("usage", entry\) WHERE sense_id = '' DO UPDATE SET "usage" = EXCLUDED\."usage"\s+RETURNING id`).
 					WithArgs("serendipity", "serendipity", "").
 					WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(61)))
-				mock.ExpectExec("INSERT INTO learning_logs").
+				mock.ExpectQuery("INSERT INTO learning_logs").
 					WithArgs(int64(5), int64(61), int64(0), int64(0), "understood", now, 4, 1500, "notebook", 7, "nb-1", "").
-					WillReturnResult(sqlmock.NewResult(1, 1))
+					WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(77)))
 			},
 		},
 		{
@@ -143,9 +143,9 @@ func TestDBLearningRepository_Create(t *testing.T) {
 				mock.ExpectQuery(`INSERT INTO notes .* ON CONFLICT \("usage", entry\) WHERE sense_id = '' DO UPDATE .* RETURNING id`).
 					WithArgs("cardiology", "cardiology", "").
 					WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(42)))
-				mock.ExpectExec("INSERT INTO learning_logs").
+				mock.ExpectQuery("INSERT INTO learning_logs").
 					WithArgs(int64(5), int64(42), int64(0), int64(0), "misunderstood", now, 1, 3000, "notebook", 1, "wpme", "").
-					WillReturnResult(sqlmock.NewResult(1, 1))
+					WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(77)))
 			},
 		},
 	}
@@ -166,6 +166,7 @@ func TestDBLearningRepository_Create(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
+			assert.Equal(t, int64(77), tt.log.ID, "the inserted row's id comes back on the log")
 
 			assert.NoError(t, mock.ExpectationsWereMet())
 		})

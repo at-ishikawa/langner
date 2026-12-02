@@ -187,6 +187,7 @@ func (e *overrideIntervalEnv) seedCorrect(word string, quizType notebook.QuizTyp
 // on Mark-as-Correct / Undo.
 type answered struct {
 	noteID         int64
+	attemptID      int64
 	senseID        string
 	learnedAt      string
 	nextReviewDate string
@@ -201,12 +202,18 @@ type answered struct {
 // range).
 func (e *overrideIntervalEnv) answer(word, meaning string, quizType notebook.QuizType, grade inference.ValidateWordFormResponse, acceptSynonym bool) answered {
 	e.t.Helper()
+	return e.answerIn(overrideIntervalBook, word, meaning, quizType, grade, acceptSynonym)
+}
+
+// answerIn is answer for a word of book.
+func (e *overrideIntervalEnv) answerIn(book, word, meaning string, quizType notebook.QuizType, grade inference.ValidateWordFormResponse, acceptSynonym bool) answered {
+	e.t.Helper()
 	e.grade = grade
 	h := server.NewQuizHandler(e.svc)
 	h.SetNoteRepository(e.repos.Note)
 	if quizType == notebook.QuizTypeReverse {
 		start, err := h.StartReverseQuiz(e.ctx, connect.NewRequest(&apiv1.StartReverseQuizRequest{
-			NotebookIds: []string{overrideIntervalBook}, IncludeUnstudied: true,
+			NotebookIds: []string{book}, IncludeUnstudied: true,
 		}))
 		require.NoError(e.t, err)
 		var noteID int64
@@ -222,10 +229,11 @@ func (e *overrideIntervalEnv) answer(word, meaning string, quizType notebook.Qui
 		require.NoError(e.t, err)
 		r := resp.Msg.GetResponses()[0]
 		require.NotEmpty(e.t, r.GetLearnedAt())
-		return answered{noteID: noteID, senseID: r.GetSenseId(), learnedAt: r.GetLearnedAt(), nextReviewDate: r.GetNextReviewDate(), quizType: apiv1.QuizType_QUIZ_TYPE_REVERSE, handler: h}
+		require.NotZero(e.t, r.GetAttemptId(), "a saved answer returns its attempt id")
+		return answered{noteID: noteID, attemptID: r.GetAttemptId(), senseID: r.GetSenseId(), learnedAt: r.GetLearnedAt(), nextReviewDate: r.GetNextReviewDate(), quizType: apiv1.QuizType_QUIZ_TYPE_REVERSE, handler: h}
 	}
 	start, err := h.StartQuiz(e.ctx, connect.NewRequest(&apiv1.StartQuizRequest{
-		NotebookIds: []string{overrideIntervalBook}, IncludeUnstudied: true,
+		NotebookIds: []string{book}, IncludeUnstudied: true,
 	}))
 	require.NoError(e.t, err)
 	var noteID int64
@@ -235,18 +243,23 @@ func (e *overrideIntervalEnv) answer(word, meaning string, quizType notebook.Qui
 		}
 	}
 	require.NotZero(e.t, noteID, "%s must be due for the standard quiz", word)
-	resp, err := h.SubmitAnswer(e.ctx, connect.NewRequest(&apiv1.SubmitAnswerRequest{
-		NoteId: noteID, Answer: "some answer", ResponseTimeMs: 5000,
+	resp, err := h.BatchSubmitAnswers(e.ctx, connect.NewRequest(&apiv1.BatchSubmitAnswersRequest{
+		Answers: []*apiv1.SubmitAnswerRequest{{NoteId: noteID, Answer: "some answer", ResponseTimeMs: 5000}},
 	}))
 	require.NoError(e.t, err)
-	require.NotEmpty(e.t, resp.Msg.GetLearnedAt())
-	return answered{noteID: noteID, senseID: resp.Msg.GetSenseId(), learnedAt: resp.Msg.GetLearnedAt(), nextReviewDate: resp.Msg.GetNextReviewDate(), quizType: apiv1.QuizType_QUIZ_TYPE_STANDARD, handler: h}
+	r := resp.Msg.GetResponses()[0]
+	require.NotEmpty(e.t, r.GetLearnedAt())
+	require.NotZero(e.t, r.GetAttemptId(), "a saved answer returns its attempt id")
+	return answered{noteID: noteID, attemptID: r.GetAttemptId(), senseID: r.GetSenseId(), learnedAt: r.GetLearnedAt(), nextReviewDate: r.GetNextReviewDate(), quizType: apiv1.QuizType_QUIZ_TYPE_STANDARD, handler: h}
 }
 
+// override marks the answer correct or incorrect the way the result card
+// does: by its attempt id.
 func (e *overrideIntervalEnv) override(a answered, markCorrect bool) *apiv1.OverrideAnswerResponse {
 	e.t.Helper()
 	resp, err := a.handler.OverrideAnswer(e.ctx, connect.NewRequest(&apiv1.OverrideAnswerRequest{
 		NoteId: a.noteID, SenseId: a.senseID, QuizType: a.quizType, LearnedAt: a.learnedAt, MarkCorrect: &markCorrect,
+		AttemptId: a.attemptID,
 	}))
 	require.NoError(e.t, err)
 	return resp.Msg
@@ -325,6 +338,7 @@ func TestOverrideAnswer_RecomputesInterval_LivePostgres_Integration(t *testing.T
 
 			resp := env.override(a, true)
 			got := env.latest(w.word, qt)
+			assert.Equal(t, wrong.ID, a.attemptID, "the submit returns the saved row's id")
 			assert.Equal(t, wrong.ID, got.ID, "the override rewrites the answered row, it doesn't add one")
 			assert.Equal(t, "understood", got.Status)
 			assert.Equal(t, 4, got.Quality)
@@ -386,7 +400,7 @@ func TestOverrideAnswer_RecomputesInterval_LivePostgres_Integration(t *testing.T
 			assert.Equal(t, plusDays(t, a.learnedAt, 7), resp.GetNextReviewDate())
 
 			undo, err := a.handler.UndoOverrideAnswer(env.ctx, connect.NewRequest(&apiv1.UndoOverrideAnswerRequest{
-				NoteId: a.noteID, SenseId: a.senseID, QuizType: a.quizType, LearnedAt: a.learnedAt,
+				NoteId: a.noteID, SenseId: a.senseID, QuizType: a.quizType, LearnedAt: a.learnedAt, AttemptId: a.attemptID,
 				OriginalQuality: resp.GetOriginalQuality(), OriginalStatus: resp.GetOriginalStatus(), OriginalIntervalDays: resp.GetOriginalIntervalDays(),
 			}))
 			require.NoError(t, err)

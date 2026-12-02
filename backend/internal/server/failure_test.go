@@ -62,6 +62,13 @@ func TestActionError(t *testing.T) {
 			wantCode:   "OVR-103",
 		},
 		{
+			name:       "attempt of another quiz type",
+			err:        apperr.Errorf(apperr.OverrideAttemptWrongQuizType, "learning log 7 is a reverse attempt: %w", quiz.ErrOverrideWrongQuizType),
+			wantStatus: connect.CodeInvalidArgument,
+			wantMsg:    "Couldn't mark this answer correct. (Error OVR-110)",
+			wantCode:   "OVR-110",
+		},
+		{
 			name:       "unknown word id",
 			err:        connect.NewError(connect.CodeNotFound, apperr.Errorf(apperr.ActionUnknownID, "note %d is in no quiz session store", 4242)),
 			wantStatus: connect.CodeNotFound,

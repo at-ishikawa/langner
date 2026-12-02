@@ -135,10 +135,10 @@ func (h *QuizHandler) BatchSubmitAnswers(
 				"note_id", noteIDs[i], "notebook", origins[i], "quiz_type", notebook.QuizTypeNotebook)}
 			continue
 		}
-		// SaveResultInfo returns the learnedAt/nextReviewDate it just wrote, so
-		// we don't re-read the learning history once per card (the batch's
-		// dominant DB egress before this change).
-		learnedAt, nextReviewDate, err := h.svc.SaveResultInfo(ctx, userID, cards[i], grades[i], answers[i].GetResponseTimeMs())
+		// SaveResultInfo returns the attempt it just wrote, so we don't re-read
+		// the learning history once per card (the batch's dominant DB egress
+		// before this change).
+		saved, err := h.svc.SaveResultInfo(ctx, userID, cards[i], grades[i], answers[i].GetResponseTimeMs())
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("save result: %w", err))
 		}
@@ -147,10 +147,11 @@ func (h *QuizHandler) BatchSubmitAnswers(
 			Meaning:        cards[i].Meaning,
 			Reason:         grades[i].Reason,
 			WordDetail:     toProtoWordDetail(cards[i].WordDetail),
-			NextReviewDate: nextReviewDate,
-			LearnedAt:      learnedAt,
+			NextReviewDate: saved.NextReviewDate,
+			LearnedAt:      saved.LearnedAt,
 			Images:         cards[i].Images,
 			SenseId:        cards[i].ID,
+			AttemptId:      saved.ID,
 		}
 	}
 
@@ -228,17 +229,17 @@ func (h *QuizHandler) BatchSubmitReverseAnswers(
 			grades[i].Quality = synonymAcceptedQuality
 		}
 		shouldSave := !isSynonym || answers[i].GetAcceptSynonymAsCorrect()
-		var learnedAt, nextReviewDate string
+		var saved quiz.SavedAttempt
 		if shouldSave {
-			// The write returns the learnedAt/nextReviewDate directly (no re-read).
+			// The write returns the attempt directly (no re-read).
 			var err error
-			if learnedAt, nextReviewDate, err = h.svc.SaveReverseResultInfo(ctx, userID, cards[i], grades[i], answers[i].GetResponseTimeMs()); err != nil {
+			if saved, err = h.svc.SaveReverseResultInfo(ctx, userID, cards[i], grades[i], answers[i].GetResponseTimeMs()); err != nil {
 				return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("save result: %w", err))
 			}
 		} else {
 			// Nothing written (a synonym awaiting the user's retry decision) — read
 			// the existing latest, scoped to this one notebook.
-			learnedAt, nextReviewDate = h.svc.GetLatestLearnedInfo(userID, cards[i].NotebookName, cards[i].ID, cards[i].Expression, notebook.QuizTypeReverse)
+			saved.LearnedAt, saved.NextReviewDate = h.svc.GetLatestLearnedInfo(userID, cards[i].NotebookName, cards[i].ID, cards[i].Expression, notebook.QuizTypeReverse)
 		}
 		var contexts []string
 		for _, c := range cards[i].Contexts {
@@ -252,10 +253,11 @@ func (h *QuizHandler) BatchSubmitReverseAnswers(
 			Contexts:       contexts,
 			WordDetail:     toProtoWordDetail(cards[i].WordDetail),
 			Classification: grades[i].Classification,
-			NextReviewDate: nextReviewDate,
-			LearnedAt:      learnedAt,
+			NextReviewDate: saved.NextReviewDate,
+			LearnedAt:      saved.LearnedAt,
 			Images:         cards[i].Images,
 			SenseId:        cards[i].ID,
+			AttemptId:      saved.ID,
 		}
 	}
 

@@ -62,7 +62,9 @@ func TestOverrideAnswer_FailsLoudly_LivePostgres_Integration(t *testing.T) {
 		assert.False(t, env.inRelearnPool(word), "an answer marked correct is not re-drilled")
 	})
 
-	t.Run("an attempt that isn't there is not found and nothing changes", func(t *testing.T) {
+	// Without an attempt id (a server keeping learning history in YAML, or an
+	// old client) the attempt is found by word and date.
+	t.Run("without an attempt id, an attempt that isn't there is not found and nothing changes", func(t *testing.T) {
 		env.t = t
 		env.reset(word)
 		a := env.answer(word, meaning, notebook.QuizTypeReverse, gradeWrong, false)
@@ -100,7 +102,7 @@ func TestOverrideAnswer_FailsLoudly_LivePostgres_Integration(t *testing.T) {
 		assert.Empty(t, env.rows(word, qt))
 	})
 
-	t.Run("an id-less card on a fresh handler is an error, not a success", func(t *testing.T) {
+	t.Run("without an attempt id, an id-less card on a fresh handler is an error, not a success", func(t *testing.T) {
 		env.t = t
 		const idless, idlessMeaning = "hepatic", "relating to the liver"
 		env.reset(idless)
@@ -128,12 +130,12 @@ func TestOverrideAnswer_FailsLoudly_LivePostgres_Integration(t *testing.T) {
 		env.reset(word)
 
 		_, err := a.handler.UndoOverrideAnswer(env.ctx, connect.NewRequest(&apiv1.UndoOverrideAnswerRequest{
-			NoteId: a.noteID, SenseId: a.senseID, QuizType: a.quizType, LearnedAt: a.learnedAt,
+			NoteId: a.noteID, SenseId: a.senseID, QuizType: a.quizType, LearnedAt: a.learnedAt, AttemptId: a.attemptID,
 			OriginalQuality: resp.GetOriginalQuality(), OriginalStatus: resp.GetOriginalStatus(), OriginalIntervalDays: resp.GetOriginalIntervalDays(),
 		}))
 		require.Error(t, err)
 		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-		assert.Contains(t, rpcMessage(t, err), "Couldn't undo this change. (Error OVR-")
+		assert.Equal(t, "Couldn't undo this change. (Error OVR-109)", rpcMessage(t, err))
 	})
 }
 
@@ -165,14 +167,16 @@ func TestOverrideAnswer_Grammar_LivePostgres_Integration(t *testing.T) {
 
 	status := func() (string, int) {
 		var row struct {
+			ID      int64  `db:"id"`
 			Status  string `db:"status"`
 			Quality int    `db:"quality"`
 		}
 		require.NoError(t, env.db.GetContext(env.ctx, &row, `
-			SELECT l.status, l.quality FROM learning_logs l
+			SELECT l.id, l.status, l.quality FROM learning_logs l
 			JOIN grammar_corrections c ON c.id = l.correction_id
 			WHERE c.sense_id = $1 AND l.user_id = $2 ORDER BY l.learned_at DESC, l.id DESC LIMIT 1`,
 			blank.GetSenseId(), env.userID))
+		require.Equal(t, r.GetAttemptId(), row.ID, "the submit returns the saved row's id")
 		return row.Status, row.Quality
 	}
 	s, q := status()
@@ -182,11 +186,20 @@ func TestOverrideAnswer_Grammar_LivePostgres_Integration(t *testing.T) {
 	markCorrect := true
 	ov, err := h.OverrideAnswer(env.ctx, connect.NewRequest(&apiv1.OverrideAnswerRequest{
 		NoteId: blank.GetNoteId(), SenseId: r.GetSenseId(), QuizType: apiv1.QuizType_QUIZ_TYPE_GRAMMAR,
-		LearnedAt: r.GetLearnedAt(), MarkCorrect: &markCorrect,
+		LearnedAt: r.GetLearnedAt(), MarkCorrect: &markCorrect, AttemptId: r.GetAttemptId(),
 	}))
 	require.NoError(t, err)
 	assert.NotEmpty(t, ov.Msg.GetNextReviewDate())
 	s, q = status()
 	assert.Equal(t, "understood", s)
 	assert.Equal(t, 4, q)
+
+	_, err = h.UndoOverrideAnswer(env.ctx, connect.NewRequest(&apiv1.UndoOverrideAnswerRequest{
+		NoteId: blank.GetNoteId(), SenseId: r.GetSenseId(), QuizType: apiv1.QuizType_QUIZ_TYPE_GRAMMAR, LearnedAt: r.GetLearnedAt(),
+		AttemptId: r.GetAttemptId(), OriginalQuality: ov.Msg.GetOriginalQuality(), OriginalStatus: ov.Msg.GetOriginalStatus(), OriginalIntervalDays: ov.Msg.GetOriginalIntervalDays(),
+	}))
+	require.NoError(t, err)
+	s, q = status()
+	assert.Equal(t, "misunderstood", s)
+	assert.Equal(t, 1, q)
 }

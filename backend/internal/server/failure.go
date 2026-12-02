@@ -41,7 +41,8 @@ func failureMessage(ctx context.Context, summary string, fallback apperr.Code, e
 // actionError is the RPC error for a failed result-card action (Mark as
 // correct / incorrect, Undo, Exclude, Resume): the learner's message with the
 // error code (see failureMessage). A missing word or attempt is NotFound, an
-// attempt that isn't the newest is FailedPrecondition, and anything else
+// attempt that isn't the newest is FailedPrecondition, an attempt of another
+// quiz type is InvalidArgument, and anything else
 // unexpected is Internal with code OVR-100.
 func actionError(ctx context.Context, summary string, err error, attrs ...any) *connect.Error {
 	status := connect.CodeInternal
@@ -50,6 +51,8 @@ func actionError(ctx context.Context, summary string, err error, attrs ...any) *
 		status = connect.CodeFailedPrecondition
 	case errors.Is(err, learning.ErrLogNotFound):
 		status = connect.CodeNotFound
+	case errors.Is(err, quiz.ErrOverrideWrongQuizType):
+		status = connect.CodeInvalidArgument
 	case connect.CodeOf(err) != connect.CodeUnknown:
 		status = connect.CodeOf(err)
 	}

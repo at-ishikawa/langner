@@ -63,10 +63,10 @@ func RepairLatestIntervals(ctx context.Context, db *sqlx.DB, calculator notebook
 		prior := make([]notebook.LearningRecord, 0, len(series)-1)
 		for i, l := range series {
 			if i != newest {
-				prior = append(prior, toLearningRecord(l))
+				prior = append(prior, ToLearningRecord(l))
 			}
 		}
-		tentative := toLearningRecord(series[newest])
+		tentative := ToLearningRecord(series[newest])
 		tentative.IntervalDays = 0
 		want, _ := calculator.NextIntervalForWrite(prior, tentative)
 		if want != series[newest].IntervalDays {

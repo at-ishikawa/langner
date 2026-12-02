@@ -870,7 +870,7 @@ func buildExpressionFromDBOrder(expression string, logs []LearningLog) notebook.
 	// LearnedLogs. Freeform records stay in LearnedLogs carrying their
 	// own QuizType, exactly as the YAML reader surfaced them.
 	for _, l := range logs {
-		rec := toLearningRecord(l)
+		rec := ToLearningRecord(l)
 		switch notebook.LogSlot(notebook.QuizType(l.QuizType)) {
 		case notebook.QuizTypeReverse:
 			reverseLogs = append(reverseLogs, rec)
@@ -891,9 +891,9 @@ func buildExpressionFromDBOrder(expression string, logs []LearningLog) notebook.
 	}
 }
 
-// toLearningRecord converts a learning_logs row to the record the history
+// ToLearningRecord converts a learning_logs row to the record the history
 // and the interval calculators read.
-func toLearningRecord(l LearningLog) notebook.LearningRecord {
+func ToLearningRecord(l LearningLog) notebook.LearningRecord {
 	return notebook.LearningRecord{
 		Status:         notebook.LearnedStatus(l.Status),
 		LearnedAt:      notebook.NewDate(l.LearnedAt),

@@ -1231,28 +1231,37 @@ func (s *Service) nextIntervalDays(
 // be saved as a fresh per-member row — silently undoing the migration
 // every time a member-named concept card is graded.
 func (s *Service) SaveResult(ctx context.Context, userID int64, card Card, result GradeResult, responseTimeMs int64) error {
-	_, _, err := s.SaveResultInfo(ctx, userID, card, result, responseTimeMs)
+	_, err := s.SaveResultInfo(ctx, userID, card, result, responseTimeMs)
 	return err
 }
 
-// formatLearnedInfo renders the (learnedAt, nextReviewDate) response fields
-// from a just-written attempt's timestamp and interval — the SAME formatting
-// GetLatestLearnedInfo applies to the latest stored log. The Save*Info methods
-// return these directly so a batch submit doesn't re-read the whole (or even
-// the scoped) history once per card just to echo back the date it just wrote.
-func formatLearnedInfo(learnedAt time.Time, intervalDays int) (string, string) {
-	la := learnedAt.Format("2006-01-02")
-	if intervalDays > 0 {
-		return la, learnedAt.AddDate(0, 0, intervalDays).Format("2006-01-02")
-	}
-	return la, ""
+// SavedAttempt is the attempt a Save*Info call just wrote.
+type SavedAttempt struct {
+	// ID is the attempt's learning_logs row id, which Mark as correct /
+	// incorrect and Undo identify it by. 0 in YAML mode (no row ids).
+	ID int64
+	// LearnedAt and NextReviewDate are the response fields, formatted the SAME
+	// way GetLatestLearnedInfo formats the latest stored log. The Save*Info
+	// methods return them directly so a batch submit doesn't re-read the
+	// history once per card just to echo back the date it just wrote.
+	LearnedAt      string
+	NextReviewDate string
 }
 
-// SaveResultInfo is SaveResult that also returns the learnedAt/nextReviewDate it
-// persisted, so callers can populate the response without a follow-up
-// GetLatestLearnedInfo read (the just-written log IS the latest attempt, so the
-// values are identical). See SaveResult for the concept-head redirection notes.
-func (s *Service) SaveResultInfo(ctx context.Context, userID int64, card Card, result GradeResult, responseTimeMs int64) (learnedAt, nextReviewDate string, err error) {
+// savedAttempt describes the just-written log.
+func savedAttempt(log *learning.LearningLog) SavedAttempt {
+	saved := SavedAttempt{ID: log.ID, LearnedAt: log.LearnedAt.Format("2006-01-02")}
+	if log.IntervalDays > 0 {
+		saved.NextReviewDate = log.LearnedAt.AddDate(0, 0, log.IntervalDays).Format("2006-01-02")
+	}
+	return saved
+}
+
+// SaveResultInfo is SaveResult that also returns the attempt it persisted, so
+// callers can populate the response without a follow-up GetLatestLearnedInfo
+// read (the just-written log IS the latest attempt, so the values are
+// identical). See SaveResult for the concept-head redirection notes.
+func (s *Service) SaveResultInfo(ctx context.Context, userID int64, card Card, result GradeResult, responseTimeMs int64) (SavedAttempt, error) {
 	status := "misunderstood"
 	if result.Correct {
 		status = "understood"
@@ -1278,10 +1287,9 @@ func (s *Service) SaveResultInfo(ctx context.Context, userID int64, card Card, r
 	}
 	log.IntervalDays = s.nextIntervalDays(ctx, userID, card.NotebookName, senseID, notebook.QuizTypeNotebook, result.Correct, result.Quality, responseTimeMs, log.LearnedAt, expression, originalExpression)
 	if err := s.learningRepository.Create(ctx, log); err != nil {
-		return "", "", fmt.Errorf("save learning log for %q: %w", card.NotebookName, err)
+		return SavedAttempt{}, fmt.Errorf("save learning log for %q: %w", card.NotebookName, err)
 	}
-	la, nr := formatLearnedInfo(log.LearnedAt, log.IntervalDays)
-	return la, nr, nil
+	return savedAttempt(log), nil
 }
 
 // storyHasContent reports whether any scene carries prose or dialogue worth
@@ -2442,13 +2450,13 @@ func normalizeExpression(s string) string {
 // SaveReverseResult updates learning history via the repository.
 // Same head-redirection as SaveResult; see SaveResult for details.
 func (s *Service) SaveReverseResult(ctx context.Context, userID int64, card ReverseCard, result GradeResult, responseTimeMs int64) error {
-	_, _, err := s.SaveReverseResultInfo(ctx, userID, card, result, responseTimeMs)
+	_, err := s.SaveReverseResultInfo(ctx, userID, card, result, responseTimeMs)
 	return err
 }
 
-// SaveReverseResultInfo is SaveReverseResult that also returns the learnedAt/
-// nextReviewDate it persisted (see SaveResultInfo).
-func (s *Service) SaveReverseResultInfo(ctx context.Context, userID int64, card ReverseCard, result GradeResult, responseTimeMs int64) (learnedAt, nextReviewDate string, err error) {
+// SaveReverseResultInfo is SaveReverseResult that also returns the attempt it
+// persisted (see SaveResultInfo).
+func (s *Service) SaveReverseResultInfo(ctx context.Context, userID int64, card ReverseCard, result GradeResult, responseTimeMs int64) (SavedAttempt, error) {
 	status := "misunderstood"
 	if result.Correct {
 		status = "understood"
@@ -2471,10 +2479,9 @@ func (s *Service) SaveReverseResultInfo(ctx context.Context, userID int64, card 
 	}
 	log.IntervalDays = s.nextIntervalDays(ctx, userID, card.NotebookName, senseID, notebook.QuizTypeReverse, result.Correct, result.Quality, responseTimeMs, log.LearnedAt, expression, originalExpression)
 	if err := s.learningRepository.Create(ctx, log); err != nil {
-		return "", "", fmt.Errorf("save learning log for %q: %w", card.NotebookName, err)
+		return SavedAttempt{}, fmt.Errorf("save learning log for %q: %w", card.NotebookName, err)
 	}
-	la, nr := formatLearnedInfo(log.LearnedAt, log.IntervalDays)
-	return la, nr, nil
+	return savedAttempt(log), nil
 }
 
 // FreeformCard represents a freeform quiz card (user inputs word + meaning).
@@ -2923,13 +2930,13 @@ type FreeformGradeResult struct {
 // SaveFreeformResult updates learning history via the repository.
 // Same head-redirection as SaveResult; see SaveResult for details.
 func (s *Service) SaveFreeformResult(ctx context.Context, userID int64, card FreeformCard, result FreeformGradeResult, responseTimeMs int64) error {
-	_, _, err := s.SaveFreeformResultInfo(ctx, userID, card, result, responseTimeMs)
+	_, err := s.SaveFreeformResultInfo(ctx, userID, card, result, responseTimeMs)
 	return err
 }
 
-// SaveFreeformResultInfo is SaveFreeformResult that also returns the learnedAt/
-// nextReviewDate it persisted (see SaveResultInfo).
-func (s *Service) SaveFreeformResultInfo(ctx context.Context, userID int64, card FreeformCard, result FreeformGradeResult, responseTimeMs int64) (learnedAt, nextReviewDate string, err error) {
+// SaveFreeformResultInfo is SaveFreeformResult that also returns the attempt it
+// persisted (see SaveResultInfo).
+func (s *Service) SaveFreeformResultInfo(ctx context.Context, userID int64, card FreeformCard, result FreeformGradeResult, responseTimeMs int64) (SavedAttempt, error) {
 	status := "misunderstood"
 	if result.Correct {
 		status = "understood"
@@ -2952,10 +2959,9 @@ func (s *Service) SaveFreeformResultInfo(ctx context.Context, userID int64, card
 	}
 	log.IntervalDays = s.nextIntervalDays(ctx, userID, card.NotebookName, senseID, notebook.QuizTypeFreeform, result.Correct, result.Quality, responseTimeMs, log.LearnedAt, expression, originalExpression)
 	if err := s.learningRepository.Create(ctx, log); err != nil {
-		return "", "", fmt.Errorf("save learning log for %q: %w", card.NotebookName, err)
+		return SavedAttempt{}, fmt.Errorf("save learning log for %q: %w", card.NotebookName, err)
 	}
-	la, nr := formatLearnedInfo(log.LearnedAt, log.IntervalDays)
-	return la, nr, nil
+	return savedAttempt(log), nil
 }
 
 // kindFromIndex returns the kind string for a notebook index.

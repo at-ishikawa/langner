@@ -1118,7 +1118,12 @@ type SubmitAnswerResponse struct {
 	// (Error SAV-208)"); the server logs the detail under the same code.
 	// correct is false and learned_at / next_review_date are empty. Empty for
 	// every answer that was saved.
-	Error         string `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`
+	Error string `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`
+	// attempt_id is the id of the attempt this answer saved (its learning log
+	// row). The frontend sends it back on OverrideAnswer / UndoOverrideAnswer,
+	// which rewrite exactly that attempt. 0 when nothing was saved, or when the
+	// server keeps learning history in YAML (no row ids).
+	AttemptId     int64 `protobuf:"varint,10,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1214,6 +1219,13 @@ func (x *SubmitAnswerResponse) GetError() string {
 		return x.Error
 	}
 	return ""
+}
+
+func (x *SubmitAnswerResponse) GetAttemptId() int64 {
+	if x != nil {
+		return x.AttemptId
+	}
+	return 0
 }
 
 type BatchSubmitAnswersRequest struct {
@@ -1697,7 +1709,10 @@ type SubmitReverseAnswerResponse struct {
 	// sense_id — see SubmitAnswerResponse.sense_id.
 	SenseId string `protobuf:"bytes,11,opt,name=sense_id,json=senseId,proto3" json:"sense_id,omitempty"`
 	// error — see SubmitAnswerResponse.error.
-	Error         string `protobuf:"bytes,12,opt,name=error,proto3" json:"error,omitempty"`
+	Error string `protobuf:"bytes,12,opt,name=error,proto3" json:"error,omitempty"`
+	// attempt_id — see SubmitAnswerResponse.attempt_id. 0 for a synonym that
+	// awaits the learner's retry (nothing saved yet).
+	AttemptId     int64 `protobuf:"varint,13,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1814,6 +1829,13 @@ func (x *SubmitReverseAnswerResponse) GetError() string {
 		return x.Error
 	}
 	return ""
+}
+
+func (x *SubmitReverseAnswerResponse) GetAttemptId() int64 {
+	if x != nil {
+		return x.AttemptId
+	}
+	return 0
 }
 
 type BatchSubmitReverseAnswersRequest struct {
@@ -2074,7 +2096,9 @@ type SubmitFreeformAnswerResponse struct {
 	NoteId         int64                  `protobuf:"varint,10,opt,name=note_id,json=noteId,proto3" json:"note_id,omitempty"`
 	Images         []string               `protobuf:"bytes,11,rep,name=images,proto3" json:"images,omitempty"`
 	// sense_id — see SubmitAnswerResponse.sense_id.
-	SenseId       string `protobuf:"bytes,12,opt,name=sense_id,json=senseId,proto3" json:"sense_id,omitempty"`
+	SenseId string `protobuf:"bytes,12,opt,name=sense_id,json=senseId,proto3" json:"sense_id,omitempty"`
+	// attempt_id — see SubmitAnswerResponse.attempt_id.
+	AttemptId     int64 `protobuf:"varint,13,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2193,6 +2217,13 @@ func (x *SubmitFreeformAnswerResponse) GetSenseId() string {
 	return ""
 }
 
+func (x *SubmitFreeformAnswerResponse) GetAttemptId() int64 {
+	if x != nil {
+		return x.AttemptId
+	}
+	return 0
+}
+
 // Override Answer
 type OverrideAnswerRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
@@ -2217,8 +2248,14 @@ type OverrideAnswerRequest struct {
 	// origin's own aggregate result and schedule are left untouched.
 	WordExpression *string `protobuf:"bytes,7,opt,name=word_expression,json=wordExpression,proto3,oneof" json:"word_expression,omitempty"`
 	WordExcluded   *bool   `protobuf:"varint,8,opt,name=word_excluded,json=wordExcluded,proto3,oneof" json:"word_excluded,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// attempt_id is the attempt to override, echoed from the submit response's
+	// attempt_id. When set, the server rewrites exactly that attempt (it must
+	// be the caller's, of quiz_type, and the newest of its word's attempts)
+	// and ignores note_id / sense_id / learned_at. 0 (a server that keeps
+	// learning history in YAML) finds the attempt by note and learned_at.
+	AttemptId     int64 `protobuf:"varint,9,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OverrideAnswerRequest) Reset() {
@@ -2307,6 +2344,13 @@ func (x *OverrideAnswerRequest) GetWordExcluded() bool {
 	return false
 }
 
+func (x *OverrideAnswerRequest) GetAttemptId() int64 {
+	if x != nil {
+		return x.AttemptId
+	}
+	return 0
+}
+
 type OverrideAnswerResponse struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	NextReviewDate       string                 `protobuf:"bytes,1,opt,name=next_review_date,json=nextReviewDate,proto3" json:"next_review_date,omitempty"`
@@ -2385,7 +2429,9 @@ type UndoOverrideAnswerRequest struct {
 	OriginalStatus       string                 `protobuf:"bytes,5,opt,name=original_status,json=originalStatus,proto3" json:"original_status,omitempty"`
 	OriginalIntervalDays int32                  `protobuf:"varint,6,opt,name=original_interval_days,json=originalIntervalDays,proto3" json:"original_interval_days,omitempty"`
 	// sense_id — see OverrideAnswerRequest.sense_id.
-	SenseId       string `protobuf:"bytes,8,opt,name=sense_id,json=senseId,proto3" json:"sense_id,omitempty"`
+	SenseId string `protobuf:"bytes,8,opt,name=sense_id,json=senseId,proto3" json:"sense_id,omitempty"`
+	// attempt_id — see OverrideAnswerRequest.attempt_id.
+	AttemptId     int64 `protobuf:"varint,9,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2467,6 +2513,13 @@ func (x *UndoOverrideAnswerRequest) GetSenseId() string {
 		return x.SenseId
 	}
 	return ""
+}
+
+func (x *UndoOverrideAnswerRequest) GetAttemptId() int64 {
+	if x != nil {
+		return x.AttemptId
+	}
+	return 0
 }
 
 type UndoOverrideAnswerResponse struct {
@@ -4157,7 +4210,9 @@ type GrammarBlankResult struct {
 	// error is set on a blank that could not be resolved: it was NOT graded and
 	// NOT saved. It is the message to show as is — plain words and an error code
 	// (see SubmitAnswerResponse.error). Empty for every blank that was saved.
-	Error         string `protobuf:"bytes,11,opt,name=error,proto3" json:"error,omitempty"`
+	Error string `protobuf:"bytes,11,opt,name=error,proto3" json:"error,omitempty"`
+	// attempt_id — see SubmitAnswerResponse.attempt_id.
+	AttemptId     int64 `protobuf:"varint,12,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4267,6 +4322,13 @@ func (x *GrammarBlankResult) GetError() string {
 		return x.Error
 	}
 	return ""
+}
+
+func (x *GrammarBlankResult) GetAttemptId() int64 {
+	if x != nil {
+		return x.AttemptId
+	}
+	return 0
 }
 
 type ListGrammarMistakesRequest struct {
@@ -4924,7 +4986,7 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x10response_time_ms\x18\x03 \x01(\x03R\x0eresponseTimeMs\x12\x1d\n" +
 	"\n" +
 	"is_skipped\x18\x04 \x01(\bR\tisSkipped\x12#\n" +
-	"\rnotebook_name\x18\x05 \x01(\tR\fnotebookName\"\xa9\x02\n" +
+	"\rnotebook_name\x18\x05 \x01(\tR\fnotebookName\"\xc8\x02\n" +
 	"\x14SubmitAnswerResponse\x12\x18\n" +
 	"\acorrect\x18\x01 \x01(\bR\acorrect\x12\x18\n" +
 	"\ameaning\x18\x02 \x01(\tR\ameaning\x12\x16\n" +
@@ -4936,7 +4998,10 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"learned_at\x18\x06 \x01(\tR\tlearnedAt\x12\x16\n" +
 	"\x06images\x18\a \x03(\tR\x06images\x12\x19\n" +
 	"\bsense_id\x18\b \x01(\tR\asenseId\x12\x14\n" +
-	"\x05error\x18\t \x01(\tR\x05error\"\\\n" +
+	"\x05error\x18\t \x01(\tR\x05error\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\n" +
+	" \x01(\x03R\tattemptId\"\\\n" +
 	"\x19BatchSubmitAnswersRequest\x12?\n" +
 	"\aanswers\x18\x01 \x03(\v2\x1b.api.v1.SubmitAnswerRequestB\b\xbaH\x05\x92\x01\x02\b\x01R\aanswers\"X\n" +
 	"\x1aBatchSubmitAnswersResponse\x12:\n" +
@@ -4972,7 +5037,7 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x19accept_synonym_as_correct\x18\x04 \x01(\bR\x16acceptSynonymAsCorrect\x12\x1d\n" +
 	"\n" +
 	"is_skipped\x18\x05 \x01(\bR\tisSkipped\x12#\n" +
-	"\rnotebook_name\x18\x06 \x01(\tR\fnotebookName\"\x94\x03\n" +
+	"\rnotebook_name\x18\x06 \x01(\tR\fnotebookName\"\xb3\x03\n" +
 	"\x1bSubmitReverseAnswerResponse\x12\x18\n" +
 	"\acorrect\x18\x01 \x01(\bR\acorrect\x12\x1e\n" +
 	"\n" +
@@ -4990,7 +5055,9 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x06images\x18\n" +
 	" \x03(\tR\x06images\x12\x19\n" +
 	"\bsense_id\x18\v \x01(\tR\asenseId\x12\x14\n" +
-	"\x05error\x18\f \x01(\tR\x05error\"j\n" +
+	"\x05error\x18\f \x01(\tR\x05error\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\r \x01(\x03R\tattemptId\"j\n" +
 	" BatchSubmitReverseAnswersRequest\x12F\n" +
 	"\aanswers\x18\x01 \x03(\v2\".api.v1.SubmitReverseAnswerRequestB\b\xbaH\x05\x92\x01\x02\b\x01R\aanswers\"f\n" +
 	"!BatchSubmitReverseAnswersResponse\x12A\n" +
@@ -5007,7 +5074,7 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x1bSubmitFreeformAnswerRequest\x12\x1f\n" +
 	"\x04word\x18\x01 \x01(\tB\v\xbaH\br\x06\x10\x012\x02\\SR\x04word\x12%\n" +
 	"\ameaning\x18\x02 \x01(\tB\v\xbaH\br\x06\x10\x012\x02\\SR\ameaning\x12(\n" +
-	"\x10response_time_ms\x18\x03 \x01(\x03R\x0eresponseTimeMs\"\x87\x03\n" +
+	"\x10response_time_ms\x18\x03 \x01(\x03R\x0eresponseTimeMs\"\xa6\x03\n" +
 	"\x1cSubmitFreeformAnswerResponse\x12\x18\n" +
 	"\acorrect\x18\x01 \x01(\bR\acorrect\x12\x12\n" +
 	"\x04word\x18\x02 \x01(\tR\x04word\x12\x18\n" +
@@ -5023,7 +5090,9 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\anote_id\x18\n" +
 	" \x01(\x03R\x06noteId\x12\x16\n" +
 	"\x06images\x18\v \x03(\tR\x06images\x12\x19\n" +
-	"\bsense_id\x18\f \x01(\tR\asenseId\"\xa6\x03\n" +
+	"\bsense_id\x18\f \x01(\tR\asenseId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\r \x01(\x03R\tattemptId\"\xc5\x03\n" +
 	"\x15OverrideAnswerRequest\x12 \n" +
 	"\anote_id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x06noteId\x12-\n" +
 	"\tquiz_type\x18\x02 \x01(\x0e2\x10.api.v1.QuizTypeR\bquizType\x12&\n" +
@@ -5034,7 +5103,9 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x10next_review_date\x18\x05 \x01(\tH\x01R\x0enextReviewDate\x88\x01\x01\x12\x19\n" +
 	"\bsense_id\x18\x06 \x01(\tR\asenseId\x12,\n" +
 	"\x0fword_expression\x18\a \x01(\tH\x02R\x0ewordExpression\x88\x01\x01\x12(\n" +
-	"\rword_excluded\x18\b \x01(\bH\x03R\fwordExcluded\x88\x01\x01B\x0f\n" +
+	"\rword_excluded\x18\b \x01(\bH\x03R\fwordExcluded\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\t \x01(\x03R\tattemptIdB\x0f\n" +
 	"\r_mark_correctB\x13\n" +
 	"\x11_next_review_dateB\x12\n" +
 	"\x10_word_expressionB\x10\n" +
@@ -5043,7 +5114,7 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x10next_review_date\x18\x01 \x01(\tR\x0enextReviewDate\x12)\n" +
 	"\x10original_quality\x18\x02 \x01(\x05R\x0foriginalQuality\x12'\n" +
 	"\x0foriginal_status\x18\x03 \x01(\tR\x0eoriginalStatus\x124\n" +
-	"\x16original_interval_days\x18\x04 \x01(\x05R\x14originalIntervalDaysJ\x04\b\x05\x10\x06\"\xbf\x02\n" +
+	"\x16original_interval_days\x18\x04 \x01(\x05R\x14originalIntervalDaysJ\x04\b\x05\x10\x06\"\xde\x02\n" +
 	"\x19UndoOverrideAnswerRequest\x12 \n" +
 	"\anote_id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x06noteId\x12-\n" +
 	"\tquiz_type\x18\x02 \x01(\x0e2\x10.api.v1.QuizTypeR\bquizType\x12&\n" +
@@ -5053,7 +5124,9 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x10original_quality\x18\x04 \x01(\x05R\x0foriginalQuality\x12'\n" +
 	"\x0foriginal_status\x18\x05 \x01(\tR\x0eoriginalStatus\x124\n" +
 	"\x16original_interval_days\x18\x06 \x01(\x05R\x14originalIntervalDays\x12\x19\n" +
-	"\bsense_id\x18\b \x01(\tR\asenseIdJ\x04\b\a\x10\b\"`\n" +
+	"\bsense_id\x18\b \x01(\tR\asenseId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\t \x01(\x03R\tattemptIdJ\x04\b\a\x10\b\"`\n" +
 	"\x1aUndoOverrideAnswerResponse\x12\x18\n" +
 	"\acorrect\x18\x01 \x01(\bR\acorrect\x12(\n" +
 	"\x10next_review_date\x18\x02 \x01(\tR\x0enextReviewDate\"\x9e\x01\n" +
@@ -5187,7 +5260,7 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\n" +
 	"is_skipped\x18\x04 \x01(\bR\tisSkipped\"Q\n" +
 	"\x19SubmitGrammarPostResponse\x124\n" +
-	"\aresults\x18\x01 \x03(\v2\x1a.api.v1.GrammarBlankResultR\aresults\"\xda\x02\n" +
+	"\aresults\x18\x01 \x03(\v2\x1a.api.v1.GrammarBlankResultR\aresults\"\xf9\x02\n" +
 	"\x12GrammarBlankResult\x12\x17\n" +
 	"\anote_id\x18\x01 \x01(\x03R\x06noteId\x12\x19\n" +
 	"\bsense_id\x18\x02 \x01(\tR\asenseId\x12\x18\n" +
@@ -5203,7 +5276,9 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"assessment\x18\n" +
 	" \x01(\tR\n" +
 	"assessment\x12\x14\n" +
-	"\x05error\x18\v \x01(\tR\x05error\"m\n" +
+	"\x05error\x18\v \x01(\tR\x05error\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\f \x01(\x03R\tattemptId\"m\n" +
 	"\x1aListGrammarMistakesRequest\x12(\n" +
 	"\vnotebook_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\n" +
 	"notebookId\x12%\n" +

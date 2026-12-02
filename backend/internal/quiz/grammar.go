@@ -485,13 +485,13 @@ func (s *Service) GradeGrammarBlank(ctx context.Context, userID int64, content s
 // SaveGrammarBlank records the grade for one blank in the notebook's learning
 // history, keyed by the correction id under the flat "journal" bucket.
 func (s *Service) SaveGrammarBlank(ctx context.Context, userID int64, notebookID, senseID string, result GradeResult, responseTimeMs int64) error {
-	_, _, err := s.SaveGrammarBlankInfo(ctx, userID, notebookID, senseID, result, responseTimeMs)
+	_, err := s.SaveGrammarBlankInfo(ctx, userID, notebookID, senseID, result, responseTimeMs)
 	return err
 }
 
-// SaveGrammarBlankInfo is SaveGrammarBlank that also returns the learnedAt/
-// nextReviewDate it persisted (see SaveResultInfo).
-func (s *Service) SaveGrammarBlankInfo(ctx context.Context, userID int64, notebookID, senseID string, result GradeResult, responseTimeMs int64) (learnedAt, nextReviewDate string, err error) {
+// SaveGrammarBlankInfo is SaveGrammarBlank that also returns the attempt it
+// persisted (see SaveResultInfo).
+func (s *Service) SaveGrammarBlankInfo(ctx context.Context, userID int64, notebookID, senseID string, result GradeResult, responseTimeMs int64) (SavedAttempt, error) {
 	status := "misunderstood"
 	if result.Correct {
 		status = "understood"
@@ -513,8 +513,7 @@ func (s *Service) SaveGrammarBlankInfo(ctx context.Context, userID int64, notebo
 	}
 	log.IntervalDays = s.nextIntervalDays(ctx, userID, notebookID, senseID, notebook.QuizTypeGrammar, result.Correct, result.Quality, responseTimeMs, log.LearnedAt, senseID)
 	if err := s.learningRepository.Create(ctx, log); err != nil {
-		return "", "", fmt.Errorf("save grammar learning log for %q: %w", notebookID, err)
+		return SavedAttempt{}, fmt.Errorf("save grammar learning log for %q: %w", notebookID, err)
 	}
-	la, nr := formatLearnedInfo(log.LearnedAt, log.IntervalDays)
-	return la, nr, nil
+	return savedAttempt(log), nil
 }

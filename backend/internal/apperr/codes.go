@@ -39,6 +39,12 @@ const (
 	// OverrideYAMLNoAttempt: the YAML learning history has no log entry that
 	// matches the card and the date of the clicked answer.
 	OverrideYAMLNoAttempt Code = "OVR-108"
+	// OverrideAttemptNotFound: the database has no learning log with the
+	// result's attempt id that belongs to the signed-in user.
+	OverrideAttemptNotFound Code = "OVR-109"
+	// OverrideAttemptWrongQuizType: the attempt with the result's id was saved
+	// by another quiz type than the one the result belongs to.
+	OverrideAttemptWrongQuizType Code = "OVR-110"
 )
 
 // ACT — Mark as correct / incorrect, Undo, Exclude or Resume couldn't find the
