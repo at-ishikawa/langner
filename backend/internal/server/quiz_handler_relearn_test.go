@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/config"
 	"github.com/at-ishikawa/langner/internal/dictionary/rapidapi"
 	"github.com/at-ishikawa/langner/internal/inference"
@@ -56,12 +57,18 @@ notebooks:
         - "The delta between the two readings was small."
     - expression: "epsilon"
       meaning: "the fifth thing"
+    - expression: "zeta"
+      meaning: "the sixth thing"
+    - expression: "eta"
+      meaning: "the seventh thing"
 `), 0644))
 
 	now := time.Now()
 	recent := now.Add(-2 * time.Hour).Format(time.RFC3339)        // in a 24h window, out of a 1h window
 	veryRecent := now.Add(-30 * time.Minute).Format(time.RFC3339) // in both the 24h and 1h windows
 	old := now.Add(-48 * time.Hour).Format(time.RFC3339)          // out of a 24h window
+	thirteen := now.Add(-13 * time.Hour).Format(time.RFC3339)     // out of the 12h default, in a 24h window
+	longAgo := now.Add(-300 * time.Hour).Format(time.RFC3339)     // beyond the old 168h max, inside 720h
 
 	// alpha: recently wrong (in pool). beta: recently correct (excluded).
 	// gamma: wrong but too old (excluded). delta: recently wrong in REVERSE.
@@ -99,7 +106,17 @@ notebooks:
         - status: "misunderstood"
           learned_at: %q
           quiz_type: "reverse"
-`, recent, recent, old, veryRecent, recent, recent)
+    - expression: "zeta"
+      learned_logs:
+        - status: "misunderstood"
+          learned_at: %q
+          quiz_type: "notebook"
+    - expression: "eta"
+      learned_logs:
+        - status: "misunderstood"
+          learned_at: %q
+          quiz_type: "notebook"
+`, recent, recent, old, veryRecent, recent, recent, thirteen, longAgo)
 	require.NoError(t, os.WriteFile(filepath.Join(learningDir, "test-vocab.yml"), []byte(history), 0644))
 
 	svc := quiz.NewService(config.NotebooksConfig{
@@ -363,9 +380,51 @@ func TestRelearn_ZeroWindowUsesDefault(t *testing.T) {
 	h, _ := newRelearnTestHandler(t)
 
 	zero := relearnEntries(startRelearn(t, h, 0))
-	def := relearnEntries(startRelearn(t, h, 24))
-	assert.Equal(t, len(def), len(zero), "window_hours=0 must behave like the 24h default")
+	assert.Equal(t, relearnEntries(startRelearn(t, h, 12)), zero, "window_hours=0 must behave like the 12h default")
 	assert.Contains(t, zero, "alpha")
+	assert.NotContains(t, zero, "zeta", "a miss 13h ago is outside the 12h default")
+	assert.Contains(t, relearnEntries(startRelearn(t, h, 24)), "zeta", "and inside a 24h window")
+}
+
+func TestRelearnWindowStart(t *testing.T) {
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		hours int32
+		want  time.Duration
+	}{{0, 12 * time.Hour}, {1, time.Hour}, {13, 13 * time.Hour}, {168, 168 * time.Hour}, {720, 720 * time.Hour}} {
+		got, err := relearnWindowStart(now, tt.hours)
+		require.NoError(t, err, "%d hours", tt.hours)
+		assert.Equal(t, now.Add(-tt.want), got, "%d hours", tt.hours)
+	}
+	for _, hours := range []int32{-1, 721, 100000} {
+		_, err := relearnWindowStart(now, hours)
+		assert.Equal(t, apperr.RelearnWindowInvalid, apperr.CodeOf(err), "%d hours", hours)
+	}
+	assert.Equal(t, 720*time.Hour, time.Since(relearnMaxWindowStart()).Round(time.Hour), "submits check against the max window")
+}
+
+func TestRelearn_WindowOutOfRangeIsCodedInvalidArgument(t *testing.T) {
+	h, _ := newRelearnTestHandler(t)
+	for _, hours := range []int32{-1, 721} {
+		_, err := h.StartRelearnQuiz(context.Background(), connect.NewRequest(&apiv1.StartRelearnQuizRequest{WindowHours: hours}))
+		require.Error(t, err, "%d hours", hours)
+		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+		assert.Equal(t, "Choose a look-back between 1 and 720 hours. (Error RLN-104)", err.(*connect.Error).Message())
+	}
+}
+
+// The widest window (720h) reaches misses the old 168h cap dropped, and a
+// submit — which carries no window — resolves such a card statelessly over
+// that same max window.
+func TestRelearn_MaxWindowReachesOldMissesForPoolAndSubmit(t *testing.T) {
+	h, _ := newRelearnTestHandler(t)
+	assert.NotContains(t, relearnEntries(startRelearn(t, h, 168)), "eta")
+	eta := relearnEntries(startRelearn(t, h, 720))["eta"]
+	require.NotNil(t, eta)
+
+	fresh, _ := newRelearnTestHandler(t) // no relearn store: re-resolve over the max window
+	_, err := fresh.SubmitRelearnAnswer(context.Background(), connect.NewRequest(&apiv1.SubmitRelearnAnswerRequest{NoteId: eta.GetNoteId(), Answer: "the seventh thing"}))
+	require.NoError(t, err)
 }
 
 func TestRelearn_CorrectAnswerWritesNoHistoryAndWordIsRepeatable(t *testing.T) {

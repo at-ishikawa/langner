@@ -107,6 +107,9 @@ const (
 	// round is still among the recently missed root families (answered
 	// correctly in the Roots quiz since, excluded, or aged out of the window).
 	RelearnRootFamilyGone Code = "RLN-103"
+	// RelearnWindowInvalid: the requested look-back is negative or longer
+	// than the maximum Relearn window.
+	RelearnWindowInvalid Code = "RLN-104"
 )
 
 // RFQ — the Root Family quiz couldn't start, check, save, exclude or resume a

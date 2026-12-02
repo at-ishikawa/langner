@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"hash/fnv"
 	"io"
 	"math/rand"
@@ -68,22 +69,36 @@ const (
 )
 
 // relearnDefaultWindowHours is used when the request leaves window_hours unset
-// (0). relearnMaxWindowHours caps the look-back at 7 days.
+// (0). relearnMaxWindowHours is the longest look-back (30 days).
 const (
-	relearnDefaultWindowHours = 24
-	relearnMaxWindowHours     = 168
+	relearnDefaultWindowHours = 12
+	relearnMaxWindowHours     = 720
 )
 
-// clampRelearnWindow normalises the requested look-back window: 0 (unset) maps
-// to the default, and the value is clamped to [1, relearnMaxWindowHours].
-func clampRelearnWindow(hours int32) time.Duration {
-	if hours <= 0 {
+// msgRelearnWindowInvalid is what the learner sees for a look-back out of range.
+var msgRelearnWindowInvalid = fmt.Sprintf("Choose a look-back between 1 and %d hours.", relearnMaxWindowHours)
+
+// relearnWindowStart is THE Relearn window rule: the start of the look-back of
+// the given whole hours before now — 0 (unset) means the default, and a
+// negative or larger-than-max value is RLN-104 (never clamped). Every Relearn
+// path (word pool, root-family pool, and the stateless submits' "still
+// missed" checks, which pass relearnMaxWindowHours) resolves its window here.
+func relearnWindowStart(now time.Time, hours int32) (time.Time, error) {
+	if hours == 0 {
 		hours = relearnDefaultWindowHours
 	}
-	if hours > relearnMaxWindowHours {
-		hours = relearnMaxWindowHours
+	if hours < 0 || hours > relearnMaxWindowHours {
+		return time.Time{}, apperr.Errorf(apperr.RelearnWindowInvalid, "window_hours %d is outside 1..%d", hours, relearnMaxWindowHours)
 	}
-	return time.Duration(hours) * time.Hour
+	return now.Add(-time.Duration(hours) * time.Hour), nil
+}
+
+// relearnMaxWindowStart is the start of the widest Relearn window: a submit
+// carries no window, so its card/family must be missed within the max window
+// (a superset of whatever window the start used).
+func relearnMaxWindowStart() time.Time {
+	start, _ := relearnWindowStart(time.Now(), relearnMaxWindowHours)
+	return start
 }
 
 // StartRelearnQuiz builds the wrong-word pool for the requested window and
@@ -93,19 +108,23 @@ func (h *QuizHandler) StartRelearnQuiz(ctx context.Context, req *connect.Request
 	if err := validateRequest(req.Msg); err != nil {
 		return nil, err
 	}
-	window := clampRelearnWindow(req.Msg.GetWindowHours())
+	hours := req.Msg.GetWindowHours()
+	windowStart, err := relearnWindowStart(time.Now(), hours)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New(failureMessage(ctx, msgRelearnWindowInvalid, apperr.RelearnWindowInvalid, err, "window_hours", hours)))
+	}
 	userID, _ := auth.UserIDFromContext(ctx)
 
-	cards, err := h.svc.LoadRelearnPool(userID, time.Now().Add(-window))
+	cards, err := h.svc.LoadRelearnPool(userID, windowStart)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New(failureMessage(ctx, msgRelearnStartFailed, apperr.RelearnPoolLoadFailed, err, "window", window.String())))
+		return nil, connect.NewError(connect.CodeInternal, errors.New(failureMessage(ctx, msgRelearnStartFailed, apperr.RelearnPoolLoadFailed, err, "window_hours", hours)))
 	}
 	// Root families missed in the Roots quiz are re-drilled too, each as a
 	// Roots round (quiz.LoadRelearnRootFamilies); like the cards they carry
 	// everything submit needs, so nothing is kept on the server for them.
-	rootFamilies, err := h.svc.LoadRelearnRootFamilies(ctx, userID, time.Now().Add(-window), rand.New(rand.NewSource(time.Now().UnixNano())))
+	rootFamilies, err := h.svc.LoadRelearnRootFamilies(ctx, userID, windowStart, rand.New(rand.NewSource(time.Now().UnixNano())))
 	if err != nil {
-		return nil, rootFamilyError(ctx, msgRelearnStartFailed, err, "window", window.String())
+		return nil, rootFamilyError(ctx, msgRelearnStartFailed, err, "window_hours", hours)
 	}
 
 	fresh := make(map[int64]quiz.RelearnCard, len(cards))
@@ -185,7 +204,7 @@ func (h *QuizHandler) SubmitRelearnRootFamilyRound(ctx context.Context, req *con
 	}
 	userID, _ := auth.UserIDFromContext(ctx)
 	sub := rootFamilySubmissionFromProto(req.Msg.GetFamilies(), req.Msg.GetGroups(), req.Msg.GetNotRelated())
-	result, err := h.svc.SubmitRelearnRootFamilyRound(ctx, userID, sub, time.Now().Add(-relearnMaxWindowHours*time.Hour))
+	result, err := h.svc.SubmitRelearnRootFamilyRound(ctx, userID, sub, relearnMaxWindowStart())
 	if err != nil {
 		return nil, rootFamilyError(ctx, msgRelearnRootFamilyRoundFailed, err, "families", rootFamilyKeyStrings(sub.Families))
 	}
@@ -207,7 +226,7 @@ func (h *QuizHandler) resolveRelearnCard(ctx context.Context, userID, noteID int
 	if ok {
 		return card, nil
 	}
-	cards, err := h.svc.LoadRelearnPool(userID, time.Now().Add(-relearnMaxWindowHours*time.Hour))
+	cards, err := h.svc.LoadRelearnPool(userID, relearnMaxWindowStart())
 	if err != nil {
 		return quiz.RelearnCard{}, apperr.Errorf(apperr.RelearnPoolLoadFailed, "load relearn pool to find card %d: %w", noteID, err)
 	}

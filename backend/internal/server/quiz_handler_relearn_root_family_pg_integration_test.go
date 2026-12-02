@@ -268,3 +268,63 @@ func TestRelearnRootFamily_SkipsJustCorrectCompanions_RealConfig_PG_Integration(
 		}
 	})
 }
+
+func relearnStartHours(t *testing.T, h *QuizHandler, userID int64, hours int32) *apiv1.StartRelearnQuizResponse {
+	t.Helper()
+	res, err := h.StartRelearnQuiz(userCtx(userID), connect.NewRequest(&apiv1.StartRelearnQuizRequest{WindowHours: hours}))
+	require.NoError(t, err)
+	return res.Msg
+}
+
+// The look-back window is one value for words and root families: a miss
+// 13 hours ago is outside the default 12-hour window and inside a 24-hour
+// one. The misses are written through the real quiz handlers, then moved
+// 13 hours back in the database (the time that passed).
+func TestRelearn_WindowAppliesToWordsAndRootFamilies_RealConfig_PG_Integration(t *testing.T) {
+	f := setupRootFamilyFixture(t)
+	userID, err := dbseed.SeedUser(context.Background(), f.db, "relearn-window", "")
+	require.NoError(t, err)
+
+	// A word missed in the Standard quiz (the mock grader marks "wrong…").
+	start, err := f.h.StartQuiz(userCtx(userID), connect.NewRequest(&apiv1.StartQuizRequest{NotebookIds: []string{rootFamilyNotebook}, IncludeUnstudied: true}))
+	require.NoError(t, err)
+	require.NotEmpty(t, start.Msg.GetFlashcards())
+	_, err = f.h.SubmitAnswer(userCtx(userID), connect.NewRequest(&apiv1.SubmitAnswerRequest{NoteId: start.Msg.GetFlashcards()[0].GetNoteId(), Answer: "wrong on purpose", ResponseTimeMs: 1000}))
+	require.NoError(t, err)
+
+	// A root family missed in the Roots quiz: plimtor named wrong.
+	key := func(origin, lang string) *apiv1.RootFamilyKey {
+		return &apiv1.RootFamilyKey{NotebookId: rootFamilyNotebook, Origin: origin, Language: lang}
+	}
+	_, err = f.h.SubmitRootFamilyRound(userCtx(userID), connect.NewRequest(&apiv1.SubmitRootFamilyRoundRequest{
+		Families: []*apiv1.RootFamilyKey{key("plimtor", "Greek"), key("skarvus", "Latin")},
+		Groups: []*apiv1.RootFamilyGroup{
+			{Words: []string{"plimtic", "plimtomania"}, Meaning: "wrong on purpose"},
+			{Words: []string{"skarvid", "unskarvable"}, Meaning: "to be afraid"},
+		},
+	}))
+	require.NoError(t, err)
+
+	now := relearnStartHours(t, f.h, userID, 0)
+	require.Len(t, now.GetCards(), 1, "the fresh word miss is in the default window")
+	require.Equal(t, []string{"plimtor"}, relearnTargetOrigins(now), "the fresh root family miss is in the default window")
+
+	_, err = f.db.Exec(`UPDATE learning_logs SET learned_at = learned_at - interval '13 hours' WHERE user_id = $1`, userID)
+	require.NoError(t, err)
+	_, err = f.db.Exec(`UPDATE root_family_logs SET learned_at = learned_at - interval '13 hours' WHERE user_id = $1`, userID)
+	require.NoError(t, err)
+
+	def := relearnStartHours(t, f.h, userID, 0)
+	assert.Empty(t, def.GetCards(), "a word missed 13h ago is outside the default 12h window")
+	assert.Empty(t, def.GetRootFamilyRounds(), "a root family missed 13h ago is outside the default 12h window")
+	assert.Zero(t, def.GetUndrillableRootFamilies())
+
+	day := relearnStartHours(t, f.h, userID, 24)
+	assert.Len(t, day.GetCards(), 1, "the word is inside a 24h window")
+	assert.Equal(t, []string{"plimtor"}, relearnTargetOrigins(day), "the root family is inside a 24h window")
+
+	// The submit's "still missed" check uses the max window, so the round
+	// shown for 24h is still accepted.
+	_, err = f.h.SubmitRelearnRootFamilyRound(userCtx(userID), connect.NewRequest(relearnRequest(answer(t, day.GetRootFamilyRounds()[0].GetRound(), false))))
+	require.NoError(t, err)
+}

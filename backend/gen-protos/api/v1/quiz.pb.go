@@ -2999,10 +2999,11 @@ func (x *GraphEdge) GetType() string {
 
 type StartRelearnQuizRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// window_hours is the look-back window for the wrong-word pool. 0 means
-	// "use the default" (24). The server clamps the effective value to
-	// [1, 168] (up to 7 days). A word qualifies when its most-recent learning
-	// log inside the window has status "misunderstood".
+	// window_hours is the look-back window, in whole hours, for the missed
+	// words and root families. 0 means "use the default" (12). Any value from 1
+	// to 720 (30 days) is accepted; a negative or larger value is
+	// InvalidArgument (RLN-104) — the server never clamps silently. A word or
+	// root family qualifies when its most recent log inside the window is wrong.
 	WindowHours   int32 `protobuf:"varint,1,opt,name=window_hours,json=windowHours,proto3" json:"window_hours,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6472,10 +6473,9 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\tGraphEdge\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n" +
 	"\x02to\x18\x02 \x01(\tR\x02to\x12\x12\n" +
-	"\x04type\x18\x03 \x01(\tR\x04type\"H\n" +
-	"\x17StartRelearnQuizRequest\x12-\n" +
-	"\fwindow_hours\x18\x01 \x01(\x05B\n" +
-	"\xbaH\a\x1a\x05\x18\xa8\x01(\x00R\vwindowHours\"\xcf\x01\n" +
+	"\x04type\x18\x03 \x01(\tR\x04type\"<\n" +
+	"\x17StartRelearnQuizRequest\x12!\n" +
+	"\fwindow_hours\x18\x01 \x01(\x05R\vwindowHours\"\xcf\x01\n" +
 	"\x18StartRelearnQuizResponse\x12)\n" +
 	"\x05cards\x18\x01 \x03(\v2\x13.api.v1.RelearnCardR\x05cards\x12L\n" +
 	"\x12root_family_rounds\x18\x02 \x03(\v2\x1e.api.v1.RelearnRootFamilyRoundR\x10rootFamilyRounds\x12:\n" +

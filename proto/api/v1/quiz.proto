@@ -583,13 +583,12 @@ message GraphEdge {
 // learned_at (there is no schedule to move and no log to override).
 
 message StartRelearnQuizRequest {
-  // window_hours is the look-back window for the wrong-word pool. 0 means
-  // "use the default" (24). The server clamps the effective value to
-  // [1, 168] (up to 7 days). A word qualifies when its most-recent learning
-  // log inside the window has status "misunderstood".
-  int32 window_hours = 1 [
-    (buf.validate.field).int32 = {gte: 0, lte: 168}
-  ];
+  // window_hours is the look-back window, in whole hours, for the missed
+  // words and root families. 0 means "use the default" (12). Any value from 1
+  // to 720 (30 days) is accepted; a negative or larger value is
+  // InvalidArgument (RLN-104) — the server never clamps silently. A word or
+  // root family qualifies when its most recent log inside the window is wrong.
+  int32 window_hours = 1;
 }
 
 message StartRelearnQuizResponse {
