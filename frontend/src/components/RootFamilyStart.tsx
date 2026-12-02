@@ -25,6 +25,9 @@ export default function RootFamilyStart() {
   const [resuming, setResuming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [empty, setEmpty] = useState(false);
+  // A failed load shows only its error: saying "no notebook has a root" would
+  // claim something the server never told us.
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     quizClient
@@ -33,7 +36,10 @@ export default function RootFamilyStart() {
         setNotebooks(res.notebooks ?? []);
         setExcluded(res.excludedFamilies ?? []);
       })
-      .catch((e) => setError(messageForActionError(e, "Couldn't load the root families.")))
+      .catch((e) => {
+        setLoadFailed(true);
+        setError(messageForActionError(e, "Couldn't load the root families."));
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -103,7 +109,7 @@ export default function RootFamilyStart() {
         root means. Some words only look related — put those in &quot;Not related&quot;.
       </Text>
 
-      {notebooks.length === 0 ? (
+      {loadFailed ? null : notebooks.length === 0 ? (
         <Text fontSize="sm" color="fg.muted">
           No etymology notebook has a root with two or more words yet.
         </Text>

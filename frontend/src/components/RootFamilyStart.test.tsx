@@ -87,4 +87,13 @@ describe("RootFamilyStart", () => {
     await waitFor(() => expect(screen.queryByText("plimtor")).not.toBeInTheDocument());
     expect(quizClient.resumeRootFamily).toHaveBeenLastCalledWith({ key: plimtKey });
   });
+
+  it("shows only the coded error when the options can't load, not the no-roots message", async () => {
+    vi.mocked(quizClient.getRootFamilyOptions).mockRejectedValue(
+      new ConnectError("Couldn't load the root families. (Error RFQ-106)", Code.Internal),
+    );
+    renderStart();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the root families. (Error RFQ-106)");
+    expect(screen.queryByText(/No etymology notebook has a root/)).toBeNull();
+  });
 });
