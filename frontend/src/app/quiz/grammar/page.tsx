@@ -33,7 +33,7 @@ function resultPillStatus(r: GrammarResultState): keyof typeof PILL_STYLES {
 function toResult(
   postIndex: number,
   answer: string,
-  r: { noteId: bigint; senseId: string; correct: boolean; correctAnswer: string; incorrect: string; reason: string; assessment: string; category: string; nextReviewDate: string; learnedAt: string; error: string },
+  r: { noteId: bigint; senseId: string; correct: boolean; correctAnswer: string; incorrect: string; reason: string; assessment: string; category: string; nextReviewDate: string; learnedAt: string; attemptId: bigint; error: string },
   blanks: GrammarBlank[],
 ): GrammarResultState {
   return {
@@ -49,6 +49,7 @@ function toResult(
     category: r.category,
     nextReviewDate: r.nextReviewDate,
     learnedAt: r.learnedAt,
+    attemptId: r.attemptId || undefined,
     saveError: r.error || undefined,
   };
 }

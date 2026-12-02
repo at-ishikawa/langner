@@ -24,6 +24,8 @@ export interface GrammarResultState {
   category: string;
   nextReviewDate: string;
   learnedAt: string;
+  // attemptId — see QuizResult.attemptId.
+  attemptId?: bigint;
   isOverridden?: boolean;
   isSkipped?: boolean;
   originalValues?: OriginalValues;

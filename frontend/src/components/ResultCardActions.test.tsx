@@ -32,6 +32,7 @@ const wrongAnswer: QuizResult = {
   meaning: "to initiate conversation",
   reason: "not the idiom's meaning",
   learnedAt: "2026-03-16",
+  attemptId: BigInt(501),
 };
 
 const notFoundMessage = "Couldn't mark this answer correct. (Error OVR-102)";
@@ -91,9 +92,35 @@ describe("result card actions", () => {
     expect(screen.getByText("Correct")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(quizClient.overrideAnswer).toHaveBeenCalledWith(
-      expect.objectContaining({ noteId: BigInt(1), learnedAt: "2026-03-16", markCorrect: true }),
+      expect.objectContaining({ noteId: BigInt(1), attemptId: BigInt(501), markCorrect: true }),
     );
     expect(useQuizStore.getState().results[0].correct).toBe(true);
+  });
+
+  it("undoes the override of the same attempt", async () => {
+    quizClient.overrideAnswer.mockResolvedValue({
+      nextReviewDate: "2026-03-23",
+      originalQuality: 1,
+      originalStatus: "misunderstood",
+      originalIntervalDays: 1,
+    });
+    quizClient.undoOverrideAnswer.mockResolvedValue({ correct: false, nextReviewDate: "2026-03-17" });
+    renderStandard();
+    fireEvent.click(screen.getByRole("button", { name: "Mark as correct" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo override" }));
+
+    expect(await screen.findByRole("button", { name: "Mark as correct" })).toBeInTheDocument();
+    expect(quizClient.undoOverrideAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({ noteId: BigInt(1), attemptId: BigInt(501), originalQuality: 1, originalStatus: "misunderstood", originalIntervalDays: 1 }),
+    );
+  });
+
+  it("offers no Mark as correct for an answer without a saved attempt", () => {
+    useQuizStore.setState({ results: [{ ...wrongAnswer, attemptId: undefined }] });
+    renderStandard();
+
+    expect(screen.queryByRole("button", { name: "Mark as correct" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Exclude" })).toBeInTheDocument();
   });
 
   it("keeps the card Incorrect and shows the server's error on it when the override fails", async () => {
@@ -181,6 +208,7 @@ const grammarMiss: GrammarResultState = {
   category: "agreement",
   nextReviewDate: "",
   learnedAt: "2026-03-16",
+  attemptId: BigInt(502),
 };
 
 function GrammarCard() {
@@ -236,5 +264,8 @@ describe("grammar result card actions", () => {
 
     expect(await screen.findByRole("button", { name: "Undo override" })).toBeInTheDocument();
     expect(useGrammarStore.getState().results[0].correct).toBe(true);
+    expect(quizClient.overrideAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({ noteId: BigInt(7), attemptId: BigInt(502), markCorrect: true }),
+    );
   });
 });

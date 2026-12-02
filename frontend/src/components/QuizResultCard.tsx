@@ -22,6 +22,9 @@ export interface ResultItem {
    * override targets the exact sense the card came from. */
   senseId?: string;
   learnedAt?: string;
+  /** attemptId identifies the saved attempt for Mark as correct / incorrect
+   * and Undo; without it (an unsaved answer) those buttons aren't shown. */
+  attemptId?: bigint;
   isOverridden?: boolean;
   isSkipped?: boolean;
   originalCorrect: boolean;

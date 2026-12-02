@@ -19,12 +19,13 @@ export function useGrammarResultActions(): QuizResultActions {
 
   const handleOverride = useCallback(
     async (item: ResultItem) => {
-      if (!item.noteId || !item.learnedAt) return;
+      if (!item.noteId || !item.attemptId || !item.learnedAt) return;
       const res = await quizClient.overrideAnswer({
         noteId: item.noteId,
         senseId: item.senseId,
         quizType: ProtoQuizType.GRAMMAR,
         learnedAt: item.learnedAt,
+        attemptId: item.attemptId,
         markCorrect: !item.correct,
       });
       overrideResult(item.index, res.nextReviewDate || "", {
@@ -38,7 +39,7 @@ export function useGrammarResultActions(): QuizResultActions {
 
   const handleUndo = useCallback(
     async (item: ResultItem) => {
-      if (!item.noteId || !item.learnedAt) return;
+      if (!item.noteId || !item.attemptId || !item.learnedAt) return;
       const original = results[item.index];
       if (!original?.originalValues) throw new Error("no original answer to restore");
       const res = await quizClient.undoOverrideAnswer({
@@ -46,6 +47,7 @@ export function useGrammarResultActions(): QuizResultActions {
         senseId: item.senseId,
         quizType: ProtoQuizType.GRAMMAR,
         learnedAt: item.learnedAt,
+        attemptId: item.attemptId,
         originalQuality: original.originalValues.quality,
         originalStatus: original.originalValues.status,
         originalIntervalDays: original.originalValues.intervalDays,

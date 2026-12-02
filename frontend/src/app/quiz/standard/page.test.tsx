@@ -6,9 +6,11 @@ import SessionCompletePage from "../complete/page";
 import { useQuizStore, type Flashcard } from "@/store/quizStore";
 
 const batchSubmitAnswers = vi.fn();
+const overrideAnswer = vi.fn();
 vi.mock("@/lib/client", () => ({
   quizClient: {
     batchSubmitAnswers: (...args: unknown[]) => batchSubmitAnswers(...args),
+    overrideAnswer: (...args: unknown[]) => overrideAnswer(...args),
   },
   QuizType: { STANDARD: 1, REVERSE: 2, FREEFORM: 3 },
   messageForRpcError: (_err: unknown, fallback: string) => fallback,
@@ -34,6 +36,7 @@ const response = (over: Record<string, unknown>) => ({
   senseId: "",
   images: [],
   error: "",
+  attemptId: BigInt(0),
   ...over,
 });
 
@@ -52,7 +55,7 @@ describe("standard quiz: an answer the server could not save", () => {
     useQuizStore.getState().setFlashcards([card(1, "lose one's temper"), card(2, "hit the road")]);
     batchSubmitAnswers.mockResolvedValue({
       responses: [
-        response({ meaning: "to become angry", learnedAt: "2026-01-02", senseId: "s1" }),
+        response({ meaning: "to become angry", learnedAt: "2026-01-02", senseId: "s1", attemptId: BigInt(41) }),
         response({ error: notSavedMessage }),
       ],
     });
@@ -90,5 +93,18 @@ describe("standard quiz: an answer the server could not save", () => {
     expect(screen.getByText("Incorrect: 1")).toBeInTheDocument();
     expect(screen.getByText("Not saved: 1")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(notSavedMessage);
+  });
+
+  it("marks the saved answer correct by the attempt the batch returned", async () => {
+    overrideAnswer.mockResolvedValue({ nextReviewDate: "2026-01-09", originalQuality: 1, originalStatus: "misunderstood", originalIntervalDays: 1 });
+    renderWithChakra(<QuizCardPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Don't Know" }));
+    fireEvent.click(screen.getByRole("button", { name: "Don't Know" }));
+
+    const incorrectSection = (await screen.findByRole("heading", { name: "Incorrect" })).parentElement as HTMLElement;
+    fireEvent.click(within(incorrectSection).getByRole("button", { name: "Mark as correct" }));
+
+    await waitFor(() => expect(overrideAnswer).toHaveBeenCalledTimes(1));
+    expect(overrideAnswer).toHaveBeenCalledWith(expect.objectContaining({ noteId: BigInt(1), attemptId: BigInt(41), markCorrect: true }));
   });
 });

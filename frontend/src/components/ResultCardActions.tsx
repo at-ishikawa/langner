@@ -40,7 +40,7 @@ export function ResultCardActions({ item, onOverride, onUndo, onSkip, onResume }
   return (
     <Box>
       <Box display="flex" flexWrap="wrap" gap={2} alignItems="center">
-        {!item.isOverridden && !item.isSkipped && item.noteId && item.learnedAt && (
+        {!item.isOverridden && !item.isSkipped && item.noteId && item.attemptId && (
           <Button
             size="sm"
             variant="outline"
@@ -52,7 +52,7 @@ export function ResultCardActions({ item, onOverride, onUndo, onSkip, onResume }
           </Button>
         )}
 
-        {item.isOverridden && item.noteId && item.learnedAt && (
+        {item.isOverridden && item.noteId && item.attemptId && (
           <Button size="sm" variant="ghost" colorPalette="brand" disabled={pending} onClick={() => run(onUndo)}>
             Undo override
           </Button>

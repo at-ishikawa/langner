@@ -31,12 +31,13 @@ export function useQuizResultActions(quizType: QuizType): QuizResultActions {
   const protoQt = toProtoQuizType(quizType);
 
   const handleOverride = useCallback(async (item: ResultItem) => {
-    if (!item.noteId || !item.learnedAt) return;
+    if (!item.noteId || !item.attemptId || !item.learnedAt) return;
     const res = await quizClient.overrideAnswer({
       noteId: item.noteId,
       senseId: item.senseId,
       quizType: protoQt,
       learnedAt: item.learnedAt,
+      attemptId: item.attemptId,
       markCorrect: !item.correct,
     });
     overrideResult(item.index, quizType, res.nextReviewDate || "", {
@@ -47,7 +48,7 @@ export function useQuizResultActions(quizType: QuizType): QuizResultActions {
   }, [protoQt, quizType, overrideResult]);
 
   const handleUndo = useCallback(async (item: ResultItem) => {
-    if (!item.noteId || !item.learnedAt) return;
+    if (!item.noteId || !item.attemptId || !item.learnedAt) return;
     const storeResults =
       quizType === "standard" ? results
       : quizType === "reverse" ? reverseResults
@@ -59,6 +60,7 @@ export function useQuizResultActions(quizType: QuizType): QuizResultActions {
       senseId: item.senseId,
       quizType: protoQt,
       learnedAt: item.learnedAt,
+      attemptId: item.attemptId,
       originalQuality: original.originalValues.quality,
       originalStatus: original.originalValues.status,
       originalIntervalDays: original.originalValues.intervalDays,

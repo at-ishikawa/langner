@@ -7,9 +7,11 @@ import { useGrammarStore } from "@/store/grammarStore";
 import type { GrammarPostCard } from "@/lib/client";
 
 const submitGrammarPost = vi.fn();
+const overrideAnswer = vi.fn();
 vi.mock("@/lib/client", () => ({
   quizClient: {
     submitGrammarPost: (...args: unknown[]) => submitGrammarPost(...args),
+    overrideAnswer: (...args: unknown[]) => overrideAnswer(...args),
   },
   QuizType: { GRAMMAR: 8 },
   messageForRpcError: (_err: unknown, fallback: string) => fallback,
@@ -35,7 +37,7 @@ describe("grammar quiz: a blank the server could not save", () => {
     submitGrammarPost.mockResolvedValue({
       results: [{
         noteId: BigInt(7), senseId: "", correct: false, correctAnswer: "", incorrect: "", reason: "",
-        assessment: "", category: "", nextReviewDate: "", learnedAt: "", error: notSavedMessage,
+        assessment: "", category: "", nextReviewDate: "", learnedAt: "", attemptId: BigInt(0), error: notSavedMessage,
       }],
     });
   });
@@ -60,5 +62,34 @@ describe("grammar quiz: a blank the server could not save", () => {
     expect(screen.getByText("Incorrect: 0")).toBeInTheDocument();
     expect(screen.getByText("Not saved: 1")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Not saved" })).toBeInTheDocument();
+  });
+});
+
+describe("grammar quiz: Mark as correct on a saved blank", () => {
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+    submitGrammarPost.mockReset();
+    overrideAnswer.mockReset();
+    useGrammarStore.getState().seedPosts([post]);
+    submitGrammarPost.mockResolvedValue({
+      results: [{
+        noteId: BigInt(7), senseId: "s-goed", correct: false, correctAnswer: "went", incorrect: "goed", reason: "irregular past",
+        assessment: "", category: "verb", nextReviewDate: "2026-01-03", learnedAt: "2026-01-02", attemptId: BigInt(99), error: "",
+      }],
+    });
+    overrideAnswer.mockResolvedValue({ nextReviewDate: "2026-01-09", originalQuality: 1, originalStatus: "misunderstood", originalIntervalDays: 1 });
+  });
+
+  it("sends the attempt the post saved", async () => {
+    render(<ChakraProvider value={defaultSystem}><GrammarQuizPage /></ChakraProvider>);
+    const input = screen.getByLabelText('Correction for "goed"');
+    fireEvent.change(input, { target: { value: "goned" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    fireEvent.click(await screen.findByRole("button", { name: "goed — incorrect" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mark as correct" }));
+
+    await waitFor(() => expect(overrideAnswer).toHaveBeenCalledTimes(1));
+    expect(overrideAnswer).toHaveBeenCalledWith(expect.objectContaining({ noteId: BigInt(7), attemptId: BigInt(99), markCorrect: true }));
   });
 });

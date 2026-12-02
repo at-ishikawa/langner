@@ -75,6 +75,10 @@ export interface QuizResult {
   wordDetail?: WordDetail;
   nextReviewDate?: string;
   learnedAt?: string;
+  // attemptId is the id of the attempt this answer saved, from the submit
+  // response. Mark as correct / incorrect and Undo send it back so the server
+  // rewrites exactly that attempt. Unset when nothing was saved.
+  attemptId?: bigint;
   senseId?: string;
   isOverridden?: boolean;
   isSkipped?: boolean;
@@ -97,6 +101,10 @@ export interface ReverseQuizResult {
   wordDetail?: WordDetail;
   nextReviewDate?: string;
   learnedAt?: string;
+  // attemptId is the id of the attempt this answer saved, from the submit
+  // response. Mark as correct / incorrect and Undo send it back so the server
+  // rewrites exactly that attempt. Unset when nothing was saved.
+  attemptId?: bigint;
   senseId?: string;
   isOverridden?: boolean;
   isSkipped?: boolean;
@@ -117,6 +125,10 @@ export interface FreeformResult {
   wordDetail?: WordDetail;
   nextReviewDate?: string;
   learnedAt?: string;
+  // attemptId is the id of the attempt this answer saved, from the submit
+  // response. Mark as correct / incorrect and Undo send it back so the server
+  // rewrites exactly that attempt. Unset when nothing was saved.
+  attemptId?: bigint;
   senseId?: string;
   // noteId is required for per-result override/undo/skip on the
   // complete page and on the batch feedback that freeform now uses.
