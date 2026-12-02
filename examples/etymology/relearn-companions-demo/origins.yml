@@ -1,0 +1,40 @@
+# Demo notebook for how Relearn picks companion root families. Every root and
+# word here is INVENTED. Joined to examples/definitions/relearn-companions-demo
+# by the same `id`.
+#
+# UNIT ONE has three roots, so one Roots round can hold all three: answer two
+# right and one wrong, and Relearn must not pair the missed root with the two
+# just answered right while another root (taskare, UNIT TWO) is available.
+# No look-alikes, so only companion families make a round sortable.
+- event: "UNIT ONE"
+  scenes:
+    - scene: "brind (to stand)"
+      origins:
+        - origin: brindare
+          type: root
+          language: Latin
+          meaning: "to stand"
+          english_forms: [brind]
+    - scene: "kelv (to place)"
+      origins:
+        - origin: kelvare
+          type: root
+          language: Latin
+          meaning: "to place"
+          english_forms: [kelv]
+    - scene: "morv (to stay)"
+      origins:
+        - origin: morvare
+          type: root
+          language: Latin
+          meaning: "to stay"
+          english_forms: [morv]
+- event: "UNIT TWO"
+  scenes:
+    - scene: "task (to write)"
+      origins:
+        - origin: taskare
+          type: root
+          language: Latin
+          meaning: "to write"
+          english_forms: [task]

@@ -1,0 +1,5 @@
+id: relearn-companions-demo
+kind: Etymology
+name: "Relearn Companions (demo)"
+notebooks:
+  - ./origins.yml

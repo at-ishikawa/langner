@@ -1,0 +1,4 @@
+id: relearn-companions-demo
+name: "Relearn Companions (demo)"
+notebooks:
+  - ./definitions.yml

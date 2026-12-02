@@ -199,3 +199,72 @@ func TestRelearnRootFamily_CrossNotebookCompanion_RealConfig_PG_Integration(t *t
 		assert.Contains(t, err.Error(), "(Error RFQ-103)")
 	})
 }
+
+// The user's reported shape (examples/*/relearn-companions-demo, invented
+// roots): one Roots round holding three roots of the same unit, two answered
+// right and one wrong — all three logs with the same learned_at. Relearn must
+// not pair the missed root with the two just answered right (they would look
+// re-asked while sorting) while another root is available; only when nothing
+// else is left are they the last resort.
+func TestRelearnRootFamily_SkipsJustCorrectCompanions_RealConfig_PG_Integration(t *testing.T) {
+	f := setupRootFamilyFixture(t)
+	const nb = "relearn-companions-demo"
+	key := func(origin string) *apiv1.RootFamilyKey {
+		return &apiv1.RootFamilyKey{NotebookId: nb, Origin: origin, Language: "Latin"}
+	}
+	// The one Roots round, through the Roots quiz's own submit: brindare and
+	// kelvare right, morvare wrong.
+	playRound := func(t *testing.T, userID int64) {
+		t.Helper()
+		res, err := f.h.SubmitRootFamilyRound(userCtx(userID), connect.NewRequest(&apiv1.SubmitRootFamilyRoundRequest{
+			Families: []*apiv1.RootFamilyKey{key("brindare"), key("kelvare"), key("morvare")},
+			Groups: []*apiv1.RootFamilyGroup{
+				{Words: []string{"brindable", "unbrindant"}, Meaning: "to stand"},
+				{Words: []string{"kelvate", "rekelvance"}, Meaning: "to place"},
+				{Words: []string{"morvish", "morvance"}, Meaning: "wrong on purpose"},
+			},
+		}))
+		require.NoError(t, err)
+		correct := map[string]bool{}
+		for _, fr := range res.Msg.GetFamilies() {
+			correct[fr.GetOrigin()] = fr.GetCorrect()
+		}
+		require.Equal(t, map[string]bool{"brindare": true, "kelvare": true, "morvare": false}, correct)
+	}
+	roundOf := func(t *testing.T, userID int64) []string {
+		t.Helper()
+		res := relearnStart(t, f.h, userID)
+		require.Zero(t, res.GetUndrillableRootFamilies())
+		require.Len(t, res.GetRootFamilyRounds(), 1)
+		r := res.GetRootFamilyRounds()[0]
+		require.Len(t, r.GetTargets(), 1)
+		require.Equal(t, "morvare", r.GetTargets()[0].GetOrigin())
+		var origins []string
+		for _, k := range r.GetRound().GetFamilies() {
+			origins = append(origins, k.GetOrigin())
+		}
+		return origins
+	}
+
+	t.Run("the just-correct roots are not companions while another root exists", func(t *testing.T) {
+		userID, err := dbseed.SeedUser(context.Background(), f.db, "relearn-companions-a", "")
+		require.NoError(t, err)
+		playRound(t, userID)
+		for i := 0; i < 10; i++ { // composition is random per start
+			assert.Equal(t, []string{"morvare", "taskare"}, roundOf(t, userID))
+		}
+	})
+
+	t.Run("with only the just-correct roots left, one is the last resort", func(t *testing.T) {
+		userID, err := dbseed.SeedUser(context.Background(), f.db, "relearn-companions-b", "")
+		require.NoError(t, err)
+		playRound(t, userID)
+		_, err = f.h.ExcludeRootFamily(userCtx(userID), connect.NewRequest(&apiv1.ExcludeRootFamilyRequest{Key: key("taskare")}))
+		require.NoError(t, err)
+		for i := 0; i < 10; i++ {
+			origins := roundOf(t, userID)
+			require.Len(t, origins, 2)
+			assert.Contains(t, []string{"brindare", "kelvare"}, origins[1])
+		}
+	})
+}
