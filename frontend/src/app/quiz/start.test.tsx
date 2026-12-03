@@ -91,6 +91,7 @@ const excludedFamily = {
 };
 const rootRound = {
   families: [{ notebookId: "idioms", origin: "glorbare", language: "Latin", sense: "" }],
+  targets: [{ notebookId: "idioms", origin: "glorbare", language: "Latin", sense: "" }],
   words: ["glorbify", "glorpish"], hasNotRelatedGroup: false,
 };
 
@@ -491,6 +492,18 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     );
     expect(pushMock).not.toHaveBeenCalled();
     expect(useQuizStore.getState().flashcards).toEqual([]);
+    expect(useRootFamilyStore.getState().rounds).toEqual([]);
+  });
+
+  it("refuses Roots rounds without targets (a server older than the app), with its code", async () => {
+    vi.mocked(client.quizClient.startRootFamilyQuiz).mockResolvedValue({
+      rounds: [{ ...rootRound, targets: [] }],
+    } as unknown as Resolved<typeof client.quizClient.startRootFamilyQuiz>);
+    const user = await openWords(["Roots"]);
+    await user.click(await screen.findByRole("checkbox", { name: /Idioms/ }));
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(await screen.findByText(/server is older than this app.*\(Error RFQ-119\)/)).toBeInTheDocument();
+    expect(pushMock).not.toHaveBeenCalled();
     expect(useRootFamilyStore.getState().rounds).toEqual([]);
   });
 

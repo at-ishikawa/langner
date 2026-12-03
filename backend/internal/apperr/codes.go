@@ -172,6 +172,10 @@ const (
 	// grades and saves) are not all families of the round that are still due
 	// — the round is out of date (e.g. answered already); nothing is saved.
 	RootFamilyTargetMismatch Code = "RFQ-118"
+	// RootFamilyServerOutdated: raised by the web app, never the server — a
+	// Roots round came back without targets, so the server predates them and
+	// would neither save nor report the session's roots correctly.
+	RootFamilyServerOutdated Code = "RFQ-119"
 )
 
 const (

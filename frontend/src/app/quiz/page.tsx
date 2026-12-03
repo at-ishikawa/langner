@@ -571,6 +571,15 @@ export default function QuizHubPage() {
     const standardCards = standardRes.value.flashcards ?? [];
     const reverseCards = reverseRes.value.flashcards ?? [];
     const rounds = rootsRes.value.rounds ?? [];
+    // Every Roots round has a target (a due family it saves); a round without
+    // one comes from a server older than this app, which would save and
+    // count the session's roots wrongly.
+    if (rounds.some((r) => (r.targets ?? []).length === 0)) {
+      setError(
+        "The server is older than this app, so it can't save the Roots part correctly. Update the server and start again. (Error RFQ-119)",
+      );
+      return;
+    }
     if (standardCards.length + reverseCards.length + rounds.length === 0) {
       setError(rootsOn ? "Nothing is due in this selection." : "No words are due in this selection.");
       return;
