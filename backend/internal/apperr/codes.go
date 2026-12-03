@@ -110,6 +110,10 @@ const (
 	// RelearnWindowInvalid: the requested look-back is negative or longer
 	// than the maximum Relearn window.
 	RelearnWindowInvalid Code = "RLN-104"
+	// RelearnRootFamilyUndrillable: a Relearn root family answered wrong can
+	// no longer be given a round to retry (nothing left to sort it against,
+	// e.g. the notebooks changed during the session).
+	RelearnRootFamilyUndrillable Code = "RLN-105"
 )
 
 // RFQ — the Root Family quiz couldn't start, check, save, exclude or resume a
@@ -187,14 +191,15 @@ const (
 // hints is what the learner can do about a failure, shown before its code (see
 // Message). Only codes the learner can act on have one.
 var hints = map[Code]string{
-	OverrideNotLatest:          "Only the latest answer to a word can be changed.",
-	ActionUnknownID:            hintRestartQuiz,
-	SaveSessionGone:            hintRestartQuiz,
-	SaveGrammarMistakeGone:     hintRestartQuiz,
-	RelearnCardGone:            hintRestartRelearn,
-	RelearnRootFamilyGone:      hintRestartRelearn,
-	RootFamilyNotFound:         hintRestartRootFamily,
-	RootFamilyWordNotInRound:   hintRestartRootFamily,
-	RootFamilyTargetMismatch:   "This round is out of date — start the quiz again.",
-	RootFamilyInvalidLookAlike: "A look-alike word in your etymology notebook is also a member of its root family; remove it from look_alikes.",
+	OverrideNotLatest:            "Only the latest answer to a word can be changed.",
+	ActionUnknownID:              hintRestartQuiz,
+	SaveSessionGone:              hintRestartQuiz,
+	SaveGrammarMistakeGone:       hintRestartQuiz,
+	RelearnCardGone:              hintRestartRelearn,
+	RelearnRootFamilyGone:        hintRestartRelearn,
+	RelearnRootFamilyUndrillable: hintRestartRelearn,
+	RootFamilyNotFound:           hintRestartRootFamily,
+	RootFamilyWordNotInRound:     hintRestartRootFamily,
+	RootFamilyTargetMismatch:     "This round is out of date — start the quiz again.",
+	RootFamilyInvalidLookAlike:   "A look-alike word in your etymology notebook is also a member of its root family; remove it from look_alikes.",
 }

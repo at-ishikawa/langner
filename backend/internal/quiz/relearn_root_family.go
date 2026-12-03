@@ -122,6 +122,62 @@ func (s *Service) LoadRelearnRootFamilies(ctx context.Context, userID int64, win
 	if err != nil || len(missed) == 0 {
 		return RelearnRootFamilies{}, err
 	}
+	candidates, err := relearnRootFamilyCandidates(catalog, state, missed)
+	if err != nil {
+		return RelearnRootFamilies{}, err
+	}
+	out := composeRelearnRootFamilyRounds(candidates, missed, relearnRecentlyCorrect(candidates, state, windowStart), rng)
+	nameRelearnRootFamilyNotebooks(&out, catalog)
+	if len(out.Undrillable) > 0 {
+		slog.WarnContext(ctx, "relearn root families without a round", "user_id", userID, "families", rootFamilyCanonicals(out.Undrillable))
+	}
+	return out, nil
+}
+
+// RetryRelearnRootFamilies composes fresh rounds for the targets of a Relearn
+// round answered wrong, so a retry mixes them with OTHER root families rather
+// than re-asking the same groups. avoid lists the families the learner just
+// sorted (the round's other families and those relearned this session): like
+// the families answered correctly in the window, they are companions only
+// when nothing else is available. Targets no longer missed since windowStart
+// are dropped (answered correctly elsewhere); with none left the retry is
+// RLN-103. A target no round can be built for any more is RLN-105.
+func (s *Service) RetryRelearnRootFamilies(ctx context.Context, userID int64, targets, avoid []learning.RootFamilyKey, windowStart time.Time, rng *rand.Rand) (RelearnRootFamilies, error) {
+	catalog, state, missed, err := s.loadRelearnMissedFamilies(ctx, userID, windowStart)
+	if err != nil {
+		return RelearnRootFamilies{}, err
+	}
+	retry := make(map[string]bool, len(targets))
+	for _, k := range targets {
+		if missed[k.Canonical()] {
+			retry[k.Canonical()] = true
+		}
+	}
+	if len(retry) == 0 {
+		return RelearnRootFamilies{}, apperr.Errorf(apperr.RelearnRootFamilyGone, "no retry target %v is missed since %s for user %d", rootFamilyCanonicals(targets), windowStart.Format(time.RFC3339), userID)
+	}
+	candidates, err := relearnRootFamilyCandidates(catalog, state, missed)
+	if err != nil {
+		return RelearnRootFamilies{}, err
+	}
+	lastResort := relearnRecentlyCorrect(candidates, state, windowStart)
+	for _, k := range avoid {
+		if !retry[k.Canonical()] {
+			lastResort[k.Canonical()] = true
+		}
+	}
+	out := composeRelearnRootFamilyRounds(candidates, retry, lastResort, rng)
+	if len(out.Undrillable) > 0 {
+		return RelearnRootFamilies{}, apperr.Errorf(apperr.RelearnRootFamilyUndrillable, "no retry round for %v of user %d", rootFamilyCanonicals(out.Undrillable), userID)
+	}
+	nameRelearnRootFamilyNotebooks(&out, catalog)
+	return out, nil
+}
+
+// relearnRootFamilyCandidates is every family a Relearn round may hold: the
+// non-excluded families of the missed families' notebooks and of every other
+// notebook the user has played the Roots quiz on.
+func relearnRootFamilyCandidates(catalog rootFamilyCatalog, state rootFamilyState, missed map[string]bool) ([]RootFamily, error) {
 	// Companions come from the missed families' own notebooks and from every
 	// other notebook the user has played the Roots quiz on (state.played:
 	// visible notebooks with a root_family_logs row of this user).
@@ -141,19 +197,20 @@ func (s *Service) LoadRelearnRootFamilies(ctx context.Context, userID int64, win
 		}
 	}
 	if err := validateLookAlikes(candidates); err != nil {
-		return RelearnRootFamilies{}, err
+		return nil, err
 	}
-	out := composeRelearnRootFamilyRounds(candidates, missed, relearnRecentlyCorrect(candidates, state, windowStart), rng)
+	return candidates, nil
+}
+
+// nameRelearnRootFamilyNotebooks names the notebook of every family of the
+// rounds.
+func nameRelearnRootFamilyNotebooks(out *RelearnRootFamilies, catalog rootFamilyCatalog) {
 	for i := range out.Rounds {
 		out.Rounds[i].NotebookNames = make(map[string]string)
 		for _, k := range out.Rounds[i].Round.Families {
 			out.Rounds[i].NotebookNames[k.NotebookID] = catalog.names[k.NotebookID]
 		}
 	}
-	if len(out.Undrillable) > 0 {
-		slog.WarnContext(ctx, "relearn root families without a round", "user_id", userID, "families", rootFamilyCanonicals(out.Undrillable))
-	}
-	return out, nil
 }
 
 // composeRelearnRootFamilyRounds builds one round per missed family not yet

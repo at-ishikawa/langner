@@ -46,7 +46,7 @@ func rootFamilyError(ctx context.Context, summary string, err error, attrs ...an
 	case apperr.RootFamilyWordNotInRound, apperr.RootFamilyInvalidSubmission, apperr.RootFamilyUndoInvalid,
 		apperr.RootFamilyTargetMismatch:
 		status = connect.CodeInvalidArgument
-	case apperr.RootFamilyAttemptNotLatest:
+	case apperr.RootFamilyAttemptNotLatest, apperr.RelearnRootFamilyUndrillable:
 		status = connect.CodeFailedPrecondition
 	}
 	return connect.NewError(status, errors.New(failureMessage(ctx, summary, apperr.RootFamilyFailed, err, attrs...)))
@@ -132,11 +132,16 @@ func (h *QuizHandler) SubmitRootFamilyRound(ctx context.Context, req *connect.Re
 	return connect.NewResponse(&apiv1.SubmitRootFamilyRoundResponse{Families: families, LookAlikes: lookAlikes}), nil
 }
 
-func rootFamilySubmissionFromProto(keys []*apiv1.RootFamilyKey, groups []*apiv1.RootFamilyGroup, notRelated []string) quiz.RootFamilySubmission {
-	sub := quiz.RootFamilySubmission{NotRelated: notRelated}
+func rootFamilyKeysFromProto(keys []*apiv1.RootFamilyKey) []learning.RootFamilyKey {
+	out := make([]learning.RootFamilyKey, 0, len(keys))
 	for _, k := range keys {
-		sub.Families = append(sub.Families, rootFamilyKeyFromProto(k))
+		out = append(out, rootFamilyKeyFromProto(k))
 	}
+	return out
+}
+
+func rootFamilySubmissionFromProto(keys []*apiv1.RootFamilyKey, groups []*apiv1.RootFamilyGroup, notRelated []string) quiz.RootFamilySubmission {
+	sub := quiz.RootFamilySubmission{Families: rootFamilyKeysFromProto(keys), NotRelated: notRelated}
 	for _, g := range groups {
 		sub.Groups = append(sub.Groups, quiz.RootFamilyGroup{Words: g.GetWords(), Meaning: g.GetMeaning()})
 	}

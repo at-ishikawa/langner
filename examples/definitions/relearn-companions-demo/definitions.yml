@@ -71,3 +71,19 @@
           part_of_speech: noun
           origin_parts:
             - { origin: taskare, language: Latin, from_form: task }
+    - metadata:
+        index: 1
+        title: "gend (to bend)"
+      expressions:
+        - expression: gendify
+          id: gendify-rcd
+          meaning: "to bend into shape"
+          part_of_speech: verb
+          origin_parts:
+            - { origin: gendare, language: Latin, from_form: gend }
+        - expression: regendant
+          id: regendant-rcd
+          meaning: "bending back again"
+          part_of_speech: adjective
+          origin_parts:
+            - { origin: gendare, language: Latin, from_form: gend }

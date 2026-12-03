@@ -109,7 +109,7 @@ export default function RelearnStart() {
 
   const handleStart = () => {
     if (empty) return;
-    seedQueue(cards, rootRounds);
+    seedQueue(cards, rootRounds, windowHours ?? 0);
     router.push("/quiz/relearn/session");
   };
 

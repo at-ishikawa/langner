@@ -70,6 +70,7 @@ service QuizService {
   // grading and writes NOTHING: no root family log, no word log. A round none
   // of whose families is still recently missed is RLN-103.
   rpc SubmitRelearnRootFamilyRound(SubmitRelearnRootFamilyRoundRequest) returns (SubmitRelearnRootFamilyRoundResponse);
+  rpc RetryRelearnRootFamilies(RetryRelearnRootFamiliesRequest) returns (RetryRelearnRootFamiliesResponse);
 
   // Grammar Quiz — corrects grammar mistakes annotated in journal notebooks.
   // Each card shows a sentence with an incorrect span; the user types the fix,
@@ -634,6 +635,25 @@ message RelearnRootFamilyRound {
   // notebook_names maps the notebook id of every family in the round to its
   // display name.
   map<string, string> notebook_names = 3;
+}
+
+// RetryRelearnRootFamiliesRequest asks for fresh rounds for the targets of a
+// Relearn round answered wrong, mixed with other root families than the ones
+// just sorted. It saves nothing.
+message RetryRelearnRootFamiliesRequest {
+  repeated RootFamilyKey targets = 1 [
+    (buf.validate.field).repeated.min_items = 1
+  ];
+  // avoid are the families the learner just sorted (the round's families and
+  // those relearned this session); they join a round only when no other
+  // family is available.
+  repeated RootFamilyKey avoid = 2;
+  // window_hours is the session's look-back, as in StartRelearnQuizRequest.
+  int32 window_hours = 3;
+}
+
+message RetryRelearnRootFamiliesResponse {
+  repeated RelearnRootFamilyRound rounds = 1;
 }
 
 // SubmitRelearnRootFamilyRoundRequest is a sorted Relearn root-family round,

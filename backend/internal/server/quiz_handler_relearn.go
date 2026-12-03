@@ -66,6 +66,7 @@ func relearnCardID(card quiz.RelearnCard) int64 {
 const (
 	msgRelearnStartFailed           = "Couldn't load what to relearn."
 	msgRelearnRootFamilyRoundFailed = "Couldn't check this round."
+	msgRelearnRootFamilyRetryFailed = "Couldn't set up the retry of this round."
 )
 
 // relearnDefaultWindowHours is used when the request leaves window_hours unset
@@ -182,15 +183,23 @@ func (h *QuizHandler) StartRelearnQuiz(ctx context.Context, req *connect.Request
 	}
 	h.mu.Unlock()
 
-	res := &apiv1.StartRelearnQuizResponse{Cards: protoCards, UndrillableRootFamilies: int32(len(rootFamilies.Undrillable))}
-	for _, r := range rootFamilies.Rounds {
+	return connect.NewResponse(&apiv1.StartRelearnQuizResponse{
+		Cards:                   protoCards,
+		UndrillableRootFamilies: int32(len(rootFamilies.Undrillable)),
+		RootFamilyRounds:        relearnRootFamilyRoundsToProto(rootFamilies.Rounds),
+	}), nil
+}
+
+func relearnRootFamilyRoundsToProto(rounds []quiz.RelearnRootFamilyRound) []*apiv1.RelearnRootFamilyRound {
+	var out []*apiv1.RelearnRootFamilyRound
+	for _, r := range rounds {
 		pr := &apiv1.RelearnRootFamilyRound{Round: rootFamilyRoundToProto(r.Round), NotebookNames: r.NotebookNames}
 		for _, k := range r.Targets {
 			pr.Targets = append(pr.Targets, rootFamilyKeyToProto(k))
 		}
-		res.RootFamilyRounds = append(res.RootFamilyRounds, pr)
+		out = append(out, pr)
 	}
-	return connect.NewResponse(res), nil
+	return out
 }
 
 // SubmitRelearnRootFamilyRound grades a Relearn root-family round with the
@@ -210,6 +219,26 @@ func (h *QuizHandler) SubmitRelearnRootFamilyRound(ctx context.Context, req *con
 	}
 	families, lookAlikes := rootFamilyRoundResultToProto(result)
 	return connect.NewResponse(&apiv1.SubmitRelearnRootFamilyRoundResponse{Families: families, LookAlikes: lookAlikes}), nil
+}
+
+// RetryRelearnRootFamilies composes fresh rounds for a Relearn round's wrong
+// targets (quiz.RetryRelearnRootFamilies); nothing is saved.
+func (h *QuizHandler) RetryRelearnRootFamilies(ctx context.Context, req *connect.Request[apiv1.RetryRelearnRootFamiliesRequest]) (*connect.Response[apiv1.RetryRelearnRootFamiliesResponse], error) {
+	if err := validateRequest(req.Msg); err != nil {
+		return nil, err
+	}
+	userID, _ := auth.UserIDFromContext(ctx)
+	hours := req.Msg.GetWindowHours()
+	windowStart, err := relearnWindowStart(time.Now(), hours)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New(failureMessage(ctx, msgRelearnWindowInvalid, apperr.RelearnWindowInvalid, err, "window_hours", hours)))
+	}
+	targets := rootFamilyKeysFromProto(req.Msg.GetTargets())
+	out, err := h.svc.RetryRelearnRootFamilies(ctx, userID, targets, rootFamilyKeysFromProto(req.Msg.GetAvoid()), windowStart, rand.New(rand.NewSource(time.Now().UnixNano())))
+	if err != nil {
+		return nil, rootFamilyError(ctx, msgRelearnRootFamilyRetryFailed, err, "targets", rootFamilyKeyStrings(targets))
+	}
+	return connect.NewResponse(&apiv1.RetryRelearnRootFamiliesResponse{Rounds: relearnRootFamilyRoundsToProto(out.Rounds)}), nil
 }
 
 // resolveRelearnCard returns the relearn card a submit refers to. Store-first

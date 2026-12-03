@@ -14,6 +14,7 @@ const submitRootFamilyRound = vi.fn();
 const excludeRootFamily = vi.fn();
 const overrideRootFamilyMeaning = vi.fn();
 const undoRootFamilyOverride = vi.fn();
+const retryRelearnRootFamilies = vi.fn();
 vi.mock("@/lib/client", async () => {
   const actual = await vi.importActual<typeof import("@/lib/client")>("@/lib/client");
   return {
@@ -26,6 +27,7 @@ vi.mock("@/lib/client", async () => {
       excludeRootFamily: (...args: unknown[]) => excludeRootFamily(...args),
       overrideRootFamilyMeaning: (...args: unknown[]) => overrideRootFamilyMeaning(...args),
       undoRootFamilyOverride: (...args: unknown[]) => undoRootFamilyOverride(...args),
+      retryRelearnRootFamilies: (...args: unknown[]) => retryRelearnRootFamilies(...args),
     },
   };
 });
@@ -145,10 +147,16 @@ describe("Relearn session — root families", () => {
     expect(screen.queryByRole("button", { name: /Exclude/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Next review/)).not.toBeInTheDocument();
 
+    // The retry round comes from the server; with no other root to mix in it
+    // pairs glorbare with the same companion.
+    retryRelearnRootFamilies.mockResolvedValueOnce({ rounds: [missedRound] });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    const queue = useRelearnStore.getState().queue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind === "roots" && queue[0].roots.attempt).toBe(1);
+    await waitFor(() => {
+      const queue = useRelearnStore.getState().queue;
+      expect(queue).toHaveLength(1);
+      expect(queue[0].kind === "roots" && queue[0].roots.attempt).toBe(1);
+    });
+    expect(retryRelearnRootFamilies).toHaveBeenCalledWith({ targets: [glorb], avoid: [glorb, vexan], windowHours: 0 });
     expect(pushMock).not.toHaveBeenCalled();
 
     // Pass 2: the re-queued round, fresh, answered right.
