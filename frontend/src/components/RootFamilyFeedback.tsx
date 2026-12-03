@@ -7,6 +7,7 @@ import {
   messageForActionError,
   type RootFamilyKey,
   type RootFamilyLookAlikeResult,
+  type RootFamilyOverrideValues,
   type RootFamilyResult,
 } from "@/lib/client";
 import { PronounceButton } from "@/components/PronounceButton";
@@ -24,6 +25,15 @@ export interface RootFamilyRoundResult {
 // they were put — then the look-alikes. Each card has its own Exclude action, a
 // deliberate "stop quizzing this root family" that is separate from answering
 // wrong; its state changes only after the server confirmed it.
+//
+// Each card can flip its MEANING verdict — "Mark as correct" / "Mark as
+// incorrect", then "Undo" — never the sort verdict; the overall verdict is
+// sorted AND meaning, so a meaning marked correct on a wrong sort stays wrong
+// overall ("sorting"). In the Roots quiz the flip is saved
+// (OverrideRootFamilyMeaning / UndoRootFamilyOverride on the result's
+// attempt_id) and shows only after the server confirmed it. In Relearn it is
+// local state only — no RPC, nothing written — and drives the in-session
+// re-queue through onChange.
 //
 // In Relearn (relearnTargets set) nothing was saved: a card has no Exclude
 // (Relearn never excludes) and no schedule. It says instead whether the family
@@ -60,10 +70,76 @@ function relearnStatus(family: RootFamilyResult, role: RelearnFamilyRole): strin
   return family.correct ? "Relearned — cleared for this session." : "Comes back later this session.";
 }
 
-function FamilyCard({ family, relearn }: { family: RootFamilyResult; relearn?: RelearnFamilyRole }) {
+// overallLabel names the overall verdict and, when wrong, what was wrong.
+function overallLabel(family: RootFamilyResult): string {
+  if (family.correct) return "Correct";
+  if (!family.sortedCorrectly && !family.meaningCorrect) return "Incorrect — sorting and meaning";
+  return family.sortedCorrectly ? "Incorrect — meaning" : "Incorrect — sorting";
+}
+
+// withMeaning is the family with its meaning verdict set and the overall
+// verdict recomputed (sorted AND meaning).
+function withMeaning(family: RootFamilyResult, meaningCorrect: boolean): RootFamilyResult {
+  return { ...family, meaningCorrect, correct: family.sortedCorrectly && meaningCorrect };
+}
+
+function FamilyCard({
+  family,
+  relearn,
+  onChange,
+}: {
+  family: RootFamilyResult;
+  relearn?: RelearnFamilyRole;
+  onChange: (family: RootFamilyResult) => void;
+}) {
   const [excluded, setExcluded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // flipped is set once the meaning was marked; it holds what Undo restores
+  // (the saved values in the Roots quiz, the graded verdict in Relearn).
+  const [flipped, setFlipped] = useState<{ meaningCorrect: boolean; saved?: RootFamilyOverrideValues } | null>(null);
+  const [marking, setMarking] = useState(false);
+  // In Relearn only a target can be marked: a companion is not counted.
+  const canMark = relearn ? relearn.isTarget : family.attemptId > BigInt(0);
+
+  const mark = async () => {
+    setError(null);
+    if (relearn) {
+      setFlipped({ meaningCorrect: family.meaningCorrect });
+      onChange(withMeaning(family, !family.meaningCorrect));
+      return;
+    }
+    setMarking(true);
+    try {
+      const res = await quizClient.overrideRootFamilyMeaning({ attemptId: family.attemptId, markCorrect: !family.meaningCorrect });
+      setFlipped({ meaningCorrect: family.meaningCorrect, saved: res.original });
+      onChange({ ...withMeaning(family, res.meaningCorrect), correct: res.correct, nextReviewDate: res.nextReviewDate });
+    } catch (e) {
+      setError(messageForActionError(e, "Couldn't change this answer."));
+    } finally {
+      setMarking(false);
+    }
+  };
+
+  const undo = async () => {
+    if (!flipped) return;
+    setError(null);
+    if (relearn || !flipped.saved) {
+      onChange(withMeaning(family, flipped.meaningCorrect));
+      setFlipped(null);
+      return;
+    }
+    setMarking(true);
+    try {
+      const res = await quizClient.undoRootFamilyOverride({ attemptId: family.attemptId, original: flipped.saved });
+      onChange({ ...withMeaning(family, res.meaningCorrect), correct: res.correct, nextReviewDate: res.nextReviewDate });
+      setFlipped(null);
+    } catch (e) {
+      setError(messageForActionError(e, "Couldn't undo this change."));
+    } finally {
+      setMarking(false);
+    }
+  };
 
   const toggleExclude = async () => {
     setBusy(true);
@@ -129,9 +205,17 @@ function FamilyCard({ family, relearn }: { family: RootFamilyResult; relearn?: R
         </Text>
       )}
 
-      <Box display="flex" gap={4} mt={3} flexWrap="wrap">
+      <Box display="flex" gap={4} mt={3} flexWrap="wrap" alignItems="center">
         <Mark ok={family.sortedCorrectly} label="Sorted" />
         <Mark ok={family.meaningCorrect} label="Meaning" />
+        {canMark && (
+          <Button size="xs" variant="outline" disabled={marking} onClick={flipped ? undo : mark}>
+            {marking ? <Spinner size="xs" /> : flipped ? "Undo" : family.meaningCorrect ? "Mark as incorrect" : "Mark as correct"}
+          </Button>
+        )}
+      </Box>
+      <Box mt={1} data-testid="root-family-overall">
+        <Mark ok={family.correct} label={overallLabel(family)} />
       </Box>
       <Text fontSize="sm" mt={1} css={{ overflowWrap: "anywhere" }}>
         You wrote: {family.meaningAnswer ? `“${family.meaningAnswer}”` : "(nothing)"} · Root meaning: “{family.meaning}”
@@ -212,10 +296,13 @@ export default function RootFamilyFeedback({
   result,
   relearnTargets,
   relearnNotebookNames = {},
+  onChange,
 }: {
   result: RootFamilyRoundResult;
   relearnTargets?: RootFamilyKey[];
   relearnNotebookNames?: Record<string, string>;
+  // onChange reports a family whose meaning verdict was marked or undone.
+  onChange: (index: number, family: RootFamilyResult) => void;
 }) {
   const targetIds = new Set((relearnTargets ?? []).map(rootFamilyKeyId));
   const targetNotebooks = new Set((relearnTargets ?? []).map((k) => k.notebookId));
@@ -227,11 +314,12 @@ export default function RootFamilyFeedback({
   };
   return (
     <VStack align="stretch" gap={3}>
-      {result.families.map((f) => (
+      {result.families.map((f, i) => (
         <FamilyCard
           key={rootFamilyKeyId(f.key)}
           family={f}
           relearn={relearnTargets ? role(f) : undefined}
+          onChange={(updated) => onChange(i, updated)}
         />
       ))}
       {result.lookAlikes.length > 0 && (

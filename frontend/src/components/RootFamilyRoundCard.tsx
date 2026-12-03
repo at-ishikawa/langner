@@ -191,7 +191,14 @@ export default function RootFamilyRoundCard({ round, nextLabel, onNext, relearnT
   if (step === "feedback" && result) {
     return (
       <VStack align="stretch" gap={4}>
-        <RootFamilyFeedback result={result} relearnTargets={relearnTargets} relearnNotebookNames={relearnNotebookNames} />
+        <RootFamilyFeedback
+          result={result}
+          relearnTargets={relearnTargets}
+          relearnNotebookNames={relearnNotebookNames}
+          onChange={(i, family) =>
+            setResult({ ...result, families: result.families.map((f, j) => (j === i ? family : f)) })
+          }
+        />
         <Button colorPalette="brand" w="full" onClick={() => onNext(result)}>
           {nextLabel}
         </Button>
