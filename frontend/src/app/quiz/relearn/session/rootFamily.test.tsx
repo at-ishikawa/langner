@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import RelearnSessionPage from "./page";
 import { useRelearnStore } from "@/store/relearnStore";
@@ -12,6 +12,8 @@ import type { RelearnRootFamilyRound } from "@/lib/client";
 const submitRelearnRootFamilyRound = vi.fn();
 const submitRootFamilyRound = vi.fn();
 const excludeRootFamily = vi.fn();
+const overrideRootFamilyMeaning = vi.fn();
+const undoRootFamilyOverride = vi.fn();
 vi.mock("@/lib/client", async () => {
   const actual = await vi.importActual<typeof import("@/lib/client")>("@/lib/client");
   return {
@@ -22,6 +24,8 @@ vi.mock("@/lib/client", async () => {
       submitRelearnRootFamilyRound: (...args: unknown[]) => submitRelearnRootFamilyRound(...args),
       submitRootFamilyRound: (...args: unknown[]) => submitRootFamilyRound(...args),
       excludeRootFamily: (...args: unknown[]) => excludeRootFamily(...args),
+      overrideRootFamilyMeaning: (...args: unknown[]) => overrideRootFamilyMeaning(...args),
+      undoRootFamilyOverride: (...args: unknown[]) => undoRootFamilyOverride(...args),
     },
   };
 });
@@ -108,6 +112,8 @@ describe("Relearn session — root families", () => {
     submitRelearnRootFamilyRound.mockReset();
     submitRootFamilyRound.mockReset();
     excludeRootFamily.mockReset();
+    overrideRootFamilyMeaning.mockReset();
+    undoRootFamilyOverride.mockReset();
     pushMock.mockReset();
     useRelearnStore.getState().reset();
     useRelearnStore.getState().seedQueue([], [missedRound]);
@@ -195,5 +201,65 @@ describe("Relearn session — root families", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("(Error RLN-103)");
     expect(useRelearnStore.getState().queue).toHaveLength(1);
     expect(useRelearnStore.getState().totalAnswers).toBe(0);
+  });
+
+  describe("Mark as correct / incorrect — local only", () => {
+    const targetCard = () =>
+      within(screen.getAllByTestId("root-family-feedback").find((c) => c.textContent?.includes("glorbare")) as HTMLElement);
+
+    it("marking a wrong meaning correct (sort right) clears the family; no RPC, nothing saved", async () => {
+      const res = response(false);
+      res.families[0].sortedCorrectly = true; // only the meaning was wrong
+      submitRelearnRootFamilyRound.mockResolvedValueOnce(res);
+      renderPage();
+      await playRound();
+      expect(targetCard().getByText("Comes back later this session.")).toBeInTheDocument();
+      expect(targetCard().queryByRole("button", { name: /Exclude/ })).not.toBeInTheDocument();
+      // A companion is not counted, so it has no mark button.
+      const companion = within(screen.getAllByTestId("root-family-feedback").find((c) => c.textContent?.includes("vexanare")) as HTMLElement);
+      expect(companion.queryByRole("button", { name: /Mark as/ })).not.toBeInTheDocument();
+
+      fireEvent.click(targetCard().getByRole("button", { name: "Mark as correct" }));
+      expect(targetCard().getByText("✓ Meaning")).toBeInTheDocument();
+      expect(targetCard().getByText("✓ Correct")).toBeInTheDocument();
+      expect(targetCard().getByText("Relearned — cleared for this session.")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+      expect(useRelearnStore.getState().queue).toHaveLength(0);
+      expect(useRelearnStore.getState().clearedFamilies).toBe(1);
+      expect(overrideRootFamilyMeaning).not.toHaveBeenCalled();
+      expect(undoRootFamilyOverride).not.toHaveBeenCalled();
+      expect(submitRootFamilyRound).not.toHaveBeenCalled();
+    });
+
+    it("a correct meaning on a wrong sort still comes back", async () => {
+      submitRelearnRootFamilyRound.mockResolvedValueOnce(response(false)); // sort and meaning wrong
+      renderPage();
+      await playRound();
+      fireEvent.click(targetCard().getByRole("button", { name: "Mark as correct" }));
+      expect(targetCard().getByText("✗ Incorrect — sorting")).toBeInTheDocument();
+      expect(targetCard().getByText("Comes back later this session.")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(useRelearnStore.getState().queue).toHaveLength(1);
+      expect(overrideRootFamilyMeaning).not.toHaveBeenCalled();
+    });
+
+    it("marking a right meaning incorrect re-queues it; Undo puts it back", async () => {
+      submitRelearnRootFamilyRound.mockResolvedValueOnce(response(true));
+      renderPage();
+      await playRound();
+      fireEvent.click(targetCard().getByRole("button", { name: "Mark as incorrect" }));
+      expect(targetCard().getByText("Comes back later this session.")).toBeInTheDocument();
+      fireEvent.click(targetCard().getByRole("button", { name: "Undo" }));
+      expect(targetCard().getByText("Relearned — cleared for this session.")).toBeInTheDocument();
+      fireEvent.click(targetCard().getByRole("button", { name: "Mark as incorrect" }));
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      const queue = useRelearnStore.getState().queue;
+      expect(queue).toHaveLength(1);
+      expect(queue[0].kind === "roots" && queue[0].roots.targets).toEqual([glorb]);
+      expect(useRelearnStore.getState().clearedFamilies).toBe(0);
+      expect(overrideRootFamilyMeaning).not.toHaveBeenCalled();
+      expect(undoRootFamilyOverride).not.toHaveBeenCalled();
+    });
   });
 });

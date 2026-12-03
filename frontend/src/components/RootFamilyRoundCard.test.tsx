@@ -14,6 +14,8 @@ vi.mock("@/lib/client", async () => {
       submitRootFamilyRound: vi.fn(),
       excludeRootFamily: vi.fn(),
       resumeRootFamily: vi.fn(),
+      overrideRootFamilyMeaning: vi.fn(),
+      undoRootFamilyOverride: vi.fn(),
     },
   };
 });
@@ -114,6 +116,8 @@ describe("RootFamilyRoundCard", () => {
     vi.mocked(quizClient.submitRootFamilyRound).mockReset();
     vi.mocked(quizClient.excludeRootFamily).mockReset();
     vi.mocked(quizClient.resumeRootFamily).mockReset();
+    vi.mocked(quizClient.overrideRootFamilyMeaning).mockReset();
+    vi.mocked(quizClient.undoRootFamilyOverride).mockReset();
   });
 
   it("sorts by tapping a word and then a group, and words can be moved again", () => {
@@ -278,5 +282,76 @@ describe("RootFamilyRoundCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
     fireEvent.click(await screen.findByRole("button", { name: "Next round" }));
     await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+  });
+
+  describe("Mark as correct / incorrect (meaning only)", () => {
+    // glorbare: sorted ✗, meaning ✓ (attempt 6); vexanare: sorted ✓,
+    // meaning ✗ (attempt 7).
+    const saved = {
+      ...response,
+      families: [
+        { ...response.families[0], attemptId: BigInt(6) },
+        { ...response.families[1], sortedCorrectly: true, attemptId: BigInt(7), nextReviewDate: "" },
+      ],
+    } as unknown as SubmitRootFamilyRoundResponse;
+    const original = { meaningCorrect: false, status: "misunderstood", quality: 1, intervalDays: 1 };
+
+    async function feedbackCards() {
+      vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(saved);
+      renderCard();
+      sortAll();
+      nameGroups();
+      fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+      const cards = await screen.findAllByTestId("root-family-feedback");
+      return { glorbCard: within(cards[0]), vexanCard: within(cards[1]) };
+    }
+
+    it("flips only the meaning, after the server confirms, and Undo restores it", async () => {
+      const { vexanCard } = await feedbackCards();
+      expect(vexanCard.getByText("✗ Meaning")).toBeInTheDocument();
+      expect(vexanCard.getByText("✗ Incorrect — meaning")).toBeInTheDocument();
+
+      let confirm: (v: unknown) => void = () => {};
+      vi.mocked(quizClient.overrideRootFamilyMeaning).mockReturnValue(new Promise((r) => (confirm = r)) as never);
+      fireEvent.click(vexanCard.getByRole("button", { name: "Mark as correct" }));
+      expect(quizClient.overrideRootFamilyMeaning).toHaveBeenCalledWith({ attemptId: BigInt(7), markCorrect: true });
+      // In flight: disabled, and nothing flipped yet.
+      expect(vexanCard.getByText("✗ Meaning")).toBeInTheDocument();
+      expect(vexanCard.queryByRole("button", { name: "Mark as correct" })).not.toBeInTheDocument();
+      expect(vexanCard.getAllByRole("button").filter((b) => (b as HTMLButtonElement).disabled)).toHaveLength(1);
+
+      confirm({ sortedCorrectly: true, meaningCorrect: true, correct: true, nextReviewDate: "2026-06-13", original });
+      expect(await vexanCard.findByText("✓ Meaning")).toBeInTheDocument();
+      expect(vexanCard.getByText("✓ Sorted")).toBeInTheDocument();
+      expect(vexanCard.getByText("✓ Correct")).toBeInTheDocument();
+      expect(vexanCard.getByText("Next review: 2026-06-13")).toBeInTheDocument();
+
+      vi.mocked(quizClient.undoRootFamilyOverride).mockResolvedValue({ sortedCorrectly: true, meaningCorrect: false, correct: false, nextReviewDate: "" } as never);
+      fireEvent.click(vexanCard.getByRole("button", { name: "Undo" }));
+      expect(await vexanCard.findByText("✗ Meaning")).toBeInTheDocument();
+      expect(quizClient.undoRootFamilyOverride).toHaveBeenCalledWith({ attemptId: BigInt(7), original });
+      expect(vexanCard.getByRole("button", { name: "Mark as correct" })).toBeInTheDocument();
+    });
+
+    it("a correct meaning on a wrong sort stays wrong overall, because of the sorting", async () => {
+      const { glorbCard } = await feedbackCards();
+      expect(glorbCard.getByText("✗ Incorrect — sorting")).toBeInTheDocument();
+      vi.mocked(quizClient.overrideRootFamilyMeaning).mockResolvedValue({ sortedCorrectly: false, meaningCorrect: false, correct: false, nextReviewDate: "", original } as never);
+      fireEvent.click(glorbCard.getByRole("button", { name: "Mark as incorrect" }));
+      expect(await glorbCard.findByText("✗ Meaning")).toBeInTheDocument();
+      expect(glorbCard.getByText("✗ Sorted")).toBeInTheDocument();
+      expect(glorbCard.getByText("✗ Incorrect — sorting and meaning")).toBeInTheDocument();
+    });
+
+    it("a coded error leaves the card unchanged and shows the code", async () => {
+      const { vexanCard } = await feedbackCards();
+      vi.mocked(quizClient.overrideRootFamilyMeaning).mockRejectedValue(
+        new ConnectError("Couldn't change this answer. (Error RFQ-115)", Code.FailedPrecondition),
+      );
+      fireEvent.click(vexanCard.getByRole("button", { name: "Mark as correct" }));
+      expect(await vexanCard.findByRole("alert")).toHaveTextContent("(Error RFQ-115)");
+      expect(vexanCard.getByText("✗ Meaning")).toBeInTheDocument();
+      expect(vexanCard.getByRole("button", { name: "Mark as correct" })).toBeEnabled();
+    });
   });
 });
