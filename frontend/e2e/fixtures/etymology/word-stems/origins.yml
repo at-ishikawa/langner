@@ -1,7 +1,9 @@
 # A second etymology notebook so a scenario can run the Etymology Origin
 # quiz against its own pair of origins (scribo, dico) independently of
 # Word Roots. Both origins have a derived-word family in the matching
-# definitions notebook, so each shows up as a grouped origin card.
+# definitions notebook, so each shows up as a grouped origin card. The two
+# roots (two words each) also make one Root Family quiz round; dicey is a
+# look-alike decoy for its "Not related" group.
 metadata:
   title: "Word Stems"
 origins:
@@ -13,3 +15,6 @@ origins:
     type: root
     language: Latin
     meaning: say
+    look_alikes:
+      - word: dicey
+        note: "from dice, not from Latin dico"

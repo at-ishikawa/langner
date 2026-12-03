@@ -14,6 +14,10 @@ const (
 	// etymology modes; the origin carries exactly one learning-log series.
 	QuizTypeEtymologyOrigin QuizType = "etymology_origin"
 	QuizTypeGrammar         QuizType = "grammar"
+	// QuizTypeRootFamily is the Root Family quiz: sort words into root
+	// families and name each root's meaning. Its series is per root family
+	// (root_family_logs), never a word's learning log.
+	QuizTypeRootFamily QuizType = "root_family"
 )
 
 // Quality represents the quality of a response in the SM-2 algorithm

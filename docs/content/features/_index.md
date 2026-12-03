@@ -16,6 +16,16 @@ Interactive quizzes to test your knowledge. Two modes available:
 - **Notebook quiz** - Shows word, you provide the meaning
 - **Freeform quiz** - Recall both word and meaning from context
 
+## Root Family Quiz
+
+Sort a mix of words into groups that share an etymological root (plus a
+"Not related" group for look-alike decoys), then type each root's meaning.
+Each root family has its own review schedule, separate from the words'
+Standard/Reverse schedules. Decoys come from the optional `look_alikes`
+list on an etymology origin (see `examples/etymology/SCHEMA.md`).
+Root families answered wrong are re-drilled in Relearn (practice only, nothing
+is saved) until they are answered correctly.
+
 ## Spaced Repetition
 
 Langner uses [spaced repetition]({{< relref "spaced-repetition" >}}) to optimize learning. Words are reviewed at increasing intervals based on how well you know them.

@@ -103,19 +103,89 @@ const (
 	// RelearnCardGone: the card is no longer among the recently missed words
 	// (answered correctly since, or the session ended).
 	RelearnCardGone Code = "RLN-102"
+	// RelearnRootFamilyGone: none of the root families of a submitted Relearn
+	// round is still among the recently missed root families (answered
+	// correctly in the Roots quiz since, excluded, or aged out of the window).
+	RelearnRootFamilyGone Code = "RLN-103"
+	// RelearnWindowInvalid: the requested look-back is negative or longer
+	// than the maximum Relearn window.
+	RelearnWindowInvalid Code = "RLN-104"
+)
+
+// RFQ — the Root Family quiz couldn't start, check, save, exclude or resume a
+// root family.
+const (
+	// RootFamilyFailed is an unexpected failure with no more specific code.
+	RootFamilyFailed Code = "RFQ-100"
+	// RootFamilySaveFailed: writing a round's per-family results to the
+	// database failed; nothing was saved.
+	RootFamilySaveFailed Code = "RFQ-101"
+	// RootFamilySaveIncomplete: the database wrote fewer result rows than the
+	// round has families; the write was rolled back, nothing was saved.
+	RootFamilySaveIncomplete Code = "RFQ-102"
+	// RootFamilyNotFound: a root family the request names (a round's family,
+	// or the family to exclude / resume) is no longer in the notebook — the
+	// notebook changed after the round started, or the request is stale.
+	RootFamilyNotFound Code = "RFQ-103"
+	// RootFamilyWordNotInRound: a submitted word is neither a member of one of
+	// the round's families nor one of their look-alikes.
+	RootFamilyWordNotInRound Code = "RFQ-104"
+	// RootFamilyInvalidSubmission: the submitted sort is malformed — a word is
+	// placed twice, a family of the round has no word in the submission, or
+	// there are more groups than families.
+	RootFamilyInvalidSubmission Code = "RFQ-105"
+	// RootFamilyContentLoadFailed: loading the notebooks (etymology origins,
+	// definitions) failed.
+	RootFamilyContentLoadFailed Code = "RFQ-106"
+	// RootFamilyInvalidLookAlike: an etymology origin lists a look_alikes
+	// word that is a member of that origin's own family, or has no word.
+	RootFamilyInvalidLookAlike Code = "RFQ-107"
+	// RootFamilyGradeFailed: grading the typed root meanings failed.
+	RootFamilyGradeFailed Code = "RFQ-108"
+	// RootFamilyScheduleLoadFailed: reading the families' review history or
+	// exclusions failed.
+	RootFamilyScheduleLoadFailed Code = "RFQ-109"
+	// RootFamilyNotExcluded: Resume was asked for a family that is not
+	// excluded, so nothing changed.
+	RootFamilyNotExcluded Code = "RFQ-110"
+	// RootFamilyExcludeFailed: writing or clearing a family's exclusion failed.
+	RootFamilyExcludeFailed Code = "RFQ-111"
+	// RootFamilyNoDatabase: the server has no database to keep the quiz's
+	// schedule in.
+	RootFamilyNoDatabase Code = "RFQ-112"
+	// RootFamilyNotebookNotFound: a requested notebook is not an etymology
+	// notebook the learner can see.
+	RootFamilyNotebookNotFound Code = "RFQ-113"
+	// RootFamilyAttemptNotFound: a Mark as correct / incorrect or Undo names a
+	// saved result (attempt id) that doesn't exist or isn't the learner's.
+	RootFamilyAttemptNotFound Code = "RFQ-114"
+	// RootFamilyAttemptNotLatest: the result to mark or undo is not the
+	// newest of its root family's series (the family was answered again).
+	RootFamilyAttemptNotLatest Code = "RFQ-115"
+	// RootFamilyOverrideFailed: writing a marked or restored result failed;
+	// nothing changed.
+	RootFamilyOverrideFailed Code = "RFQ-116"
+	// RootFamilyUndoInvalid: an Undo carries original values no saved result
+	// can have (an unknown status, a quality outside 0–5, a negative interval).
+	RootFamilyUndoInvalid Code = "RFQ-117"
 )
 
 const (
-	hintRestartQuiz    = "This quiz session has expired — start the quiz again."
-	hintRestartRelearn = "This Relearn session has expired — start Relearn again."
+	hintRestartQuiz       = "This quiz session has expired — start the quiz again."
+	hintRestartRelearn    = "This Relearn session has expired — start Relearn again."
+	hintRestartRootFamily = "The notebook changed since this round started — start the quiz again."
 )
 
 // hints is what the learner can do about a failure, shown before its code (see
 // Message). Only codes the learner can act on have one.
 var hints = map[Code]string{
-	OverrideNotLatest:      "Only the latest answer to a word can be changed.",
-	ActionUnknownID:        hintRestartQuiz,
-	SaveSessionGone:        hintRestartQuiz,
-	SaveGrammarMistakeGone: hintRestartQuiz,
-	RelearnCardGone:        hintRestartRelearn,
+	OverrideNotLatest:          "Only the latest answer to a word can be changed.",
+	ActionUnknownID:            hintRestartQuiz,
+	SaveSessionGone:            hintRestartQuiz,
+	SaveGrammarMistakeGone:     hintRestartQuiz,
+	RelearnCardGone:            hintRestartRelearn,
+	RelearnRootFamilyGone:      hintRestartRelearn,
+	RootFamilyNotFound:         hintRestartRootFamily,
+	RootFamilyWordNotInRound:   hintRestartRootFamily,
+	RootFamilyInvalidLookAlike: "A look-alike word in your etymology notebook is also a member of its root family; remove it from look_alikes.",
 }

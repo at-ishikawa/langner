@@ -62,6 +62,7 @@ var contentColumns = map[string][]string{
 	"content_note_references":        {"notebook_id", "family", "file_no", "entry_no", "scene_no", "note_no", "item_no", "url", "description"},
 	"content_origins":                {"notebook_id", "family", "file_no", "entry_no", "scene_no", "origin_no", "origin", "type", "language", "meaning", "sense", "note", "english_forms"},
 	"content_origin_forms":           {"notebook_id", "family", "file_no", "entry_no", "scene_no", "origin_no", "item_no", "form", "role", "note"},
+	"content_origin_look_alikes":     {"notebook_id", "family", "file_no", "entry_no", "scene_no", "origin_no", "item_no", "word", "note"},
 	"content_definition_concepts":    {"notebook_id", "family", "file_no", "entry_no", "concept_no", "head", "meaning", "kind", "expressions"},
 	"content_origin_concepts":        {"notebook_id", "family", "file_no", "entry_no", "concept_no", "key", "meaning", "note"},
 	"content_origin_concept_members": {"notebook_id", "family", "file_no", "entry_no", "concept_no", "item_no", "origin", "language"},
@@ -74,6 +75,7 @@ var contentTables = []string{
 	"content_indexes", "content_files", "content_entries", "content_scenes",
 	"content_lines", "content_notes", "content_note_examples", "content_note_origin_parts",
 	"content_note_phrases", "content_note_references", "content_origins", "content_origin_forms",
+	"content_origin_look_alikes",
 	"content_definition_concepts", "content_origin_concepts", "content_origin_concept_members",
 	"content_relations", "content_corrections",
 }
@@ -271,6 +273,9 @@ func addOriginRows(rows contentRows, k itemKey, o EtymologyOrigin) {
 		o.Origin, o.Type, o.Language, o.Meaning, o.Sense, o.Note, textArray(o.EnglishForms))
 	for i, f := range o.Forms {
 		rows.add("content_origin_forms", k.notebook, k.family, k.file, k.entry, k.scene, k.item, i, f.Form, f.Role, f.Note)
+	}
+	for i, la := range o.LookAlikes {
+		rows.add("content_origin_look_alikes", k.notebook, k.family, k.file, k.entry, k.scene, k.item, i, la.Word, la.Note)
 	}
 }
 

@@ -1,0 +1,126 @@
+# Invented words for the Root Family quiz demo, joined to
+# examples/etymology/root-families-demo by the same `id`. Each unit title
+# mirrors the etymology notebook's event title. All words, meanings and
+# sentences are invented.
+- metadata:
+    title: "UNIT ONE"
+  scenes:
+    - metadata:
+        index: 0
+        title: "glorb (to shine)"
+      expressions:
+        - expression: glorbify
+          id: glorbify-rfd
+          meaning: "to make something shine"
+          part_of_speech: verb
+          examples:
+            - text: "She glorbified the old lamp until it looked new."
+              highlight: glorbified
+          origin_parts:
+            - { origin: glorbare, language: Latin, from_form: glorb }
+        - expression: reglorbant
+          id: reglorbant-rfd
+          meaning: "shining again; bright once more"
+          part_of_speech: adjective
+          origin_parts:
+            - { origin: re, language: Latin }
+            - { origin: glorbare, language: Latin, from_form: glorb }
+            - { origin: ant, language: Latin }
+        - expression: glorpish
+          id: glorpish-rfd
+          meaning: "slightly shiny"
+          part_of_speech: adjective
+          origin_parts:
+            - { origin: glorbare, language: Latin, from_form: glorp }
+    - metadata:
+        index: 1
+        title: "vexan (to carry)"
+      expressions:
+        - expression: vexanate
+          id: vexanate-rfd
+          meaning: "to carry from place to place"
+          part_of_speech: verb
+          origin_parts:
+            - { origin: vexanare, language: Latin, from_form: vexan }
+        - expression: transvexant
+          id: transvexant-rfd
+          meaning: "carried across"
+          part_of_speech: adjective
+          origin_parts:
+            - { origin: trans, language: Latin }
+            - { origin: vexanare, language: Latin, from_form: vexant }
+        - expression: vexantry
+          id: vexantry-rfd
+          meaning: "the work of carrying loads"
+          part_of_speech: noun
+          origin_parts:
+            - { origin: vexanare, language: Latin, from_form: vexant }
+        # A word built from TWO roots: it belongs to both families, so a round
+        # that holds both leaves it out (it would have no single right group).
+        - expression: glorbivexant
+          id: glorbivexant-rfd
+          meaning: "carrying light"
+          part_of_speech: adjective
+          origin_parts:
+            - { origin: glorbare, language: Latin, from_form: glorb }
+            - { origin: vexanare, language: Latin, from_form: vexant }
+        # Only a prefix: belongs to no root family.
+        - expression: retrans
+          id: retrans-rfd
+          meaning: "to send across again"
+          part_of_speech: verb
+          origin_parts:
+            - { origin: re, language: Latin }
+            - { origin: trans, language: Latin }
+- metadata:
+    title: "UNIT TWO"
+  scenes:
+    - metadata:
+        index: 0
+        title: "fear roots"
+      expressions:
+        - expression: plimtic
+          id: plimtic-rfd
+          meaning: "easily frightened"
+          part_of_speech: adjective
+          origin_parts:
+            - { origin: plimtor, language: Greek, from_form: plimt }
+        - expression: plimtomania
+          id: plimtomania-rfd
+          meaning: "an excessive fear of everything"
+          part_of_speech: noun
+          origin_parts:
+            - { origin: plimtor, language: Greek, from_form: plimt }
+        - expression: skarvid
+          id: skarvid-rfd
+          meaning: "timid"
+          part_of_speech: adjective
+          origin_parts:
+            - { origin: skarvus, language: Latin, from_form: skarv }
+        - expression: unskarvable
+          id: unskarvable-rfd
+          meaning: "impossible to frighten"
+          part_of_speech: adjective
+          origin_parts:
+            - { origin: skarvus, language: Latin, from_form: skarv }
+    - metadata:
+        index: 1
+        title: "glorb review"
+      expressions:
+        - expression: glorbescent
+          id: glorbescent-rfd
+          meaning: "beginning to shine"
+          part_of_speech: adjective
+          origin_parts:
+            - { origin: glorbare, language: Latin, from_form: glorb }
+    - metadata:
+        index: 2
+        title: "zundr (to bind)"
+      expressions:
+        # The ONLY word of zundrare: a one-word family is not quizzed.
+        - expression: zundrate
+          id: zundrate-rfd
+          meaning: "to tie up tightly"
+          part_of_speech: verb
+          origin_parts:
+            - { origin: zundrare, language: Latin, from_form: zundr }

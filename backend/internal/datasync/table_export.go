@@ -70,12 +70,15 @@ func DataTablesInDependencyOrder() []string {
 		"cli_device_codes",     // -> users (migration 029 CLI device flow); child of users
 		"cli_refresh_tokens",   // -> users (migration 030 CLI refresh tokens); child of users
 		"user_llm_credentials", // -> users (migration 034 per-user LLM keys); child of users
+		"root_family_logs",     // -> users (migration 043 Root Family quiz series)
+		"root_family_skips",    // -> users (migration 043 Root Family exclusions)
 		// Notebook content (migration 038), children first; all -> notebooks.
 		"content_corrections",
 		"content_relations",
 		"content_origin_concept_members",
 		"content_origin_concepts",
 		"content_definition_concepts",
+		"content_origin_look_alikes", // migration 043
 		"content_origin_forms",
 		"content_origins",
 		"content_note_references",

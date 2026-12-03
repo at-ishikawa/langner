@@ -94,8 +94,9 @@ enum QuizType {
 
 ```proto
 message StartRelearnQuizRequest {
-  // Look-back window in hours. Default 24 when unset; clamped to [1, 168].
-  int32 window_hours = 1 [(buf.validate.field).int32 = {gte: 1, lte: 168}];
+  // Look-back window in whole hours. 0 (unset) means the 12-hour default;
+  // 1..720 is accepted; anything else is InvalidArgument RLN-104.
+  int32 window_hours = 1;
 }
 
 message StartRelearnQuizResponse {
@@ -109,6 +110,8 @@ message RelearnCard {
   repeated Example examples = 4;  // reuses the existing Example message
 }
 ```
+
+*Current behaviour:* the handler resolves the window in one helper (`relearnWindowStart`): 0 → 12 hours, 1..720 accepted, negative or over 720 → InvalidArgument with "Choose a look-back between 1 and 720 hours. (Error RLN-104)" — no silent clamp. The word pool, the root-family pool and the submits' max-window checks all use it. The original note below describes the first design.
 
 Note on validation: the proto set has no existing two-sided ranged-int precedent (the only ranged int today is one-sided `int32.gte = 0` at `analytics.proto:40`). The `{gte: 1, lte: 168}` form above is the natural expression of a clamp; because unset/`0` must map to the default 24, the handler also normalizes in code:
 

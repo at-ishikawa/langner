@@ -44,6 +44,13 @@ type EtymologyOrigin struct {
 	// lookout for words with fic, fect, and fy…"). Study context only.
 	Note string `yaml:"note,omitempty"`
 
+	// LookAlikes are English words that LOOK like they contain this origin but
+	// come from something unrelated. The Root Family quiz mixes them into a
+	// round as decoys for its "Not related" group. A look-alike must not be a
+	// member of this origin's own family (a definition whose origin_parts
+	// reference it). Optional.
+	LookAlikes []LookAlike `yaml:"look_alikes,omitempty"`
+
 	// SessionTitle is the parent session's title. Set at read time from
 	// the surrounding event/metadata block; not serialised.
 	SessionTitle string `yaml:"-"`
@@ -55,6 +62,13 @@ type EtymologyOrigin struct {
 	// this origin (same-notebook+session preferred, then any-notebook
 	// fallback, finally a synthetic scene = session title). Not serialised.
 	SceneTitle string `yaml:"-"`
+}
+
+// LookAlike is a word that looks like it shares an origin but does not. Word
+// is required; Note (why it is unrelated) is optional and shown in feedback.
+type LookAlike struct {
+	Word string `yaml:"word"`
+	Note string `yaml:"note,omitempty"`
 }
 
 // EtymologyNotebookEntry mirrors the story/definitions notebook structure.

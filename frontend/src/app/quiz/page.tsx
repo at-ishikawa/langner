@@ -21,10 +21,18 @@ import {
 import { useQuizStore } from "@/store/quizStore";
 import RelearnStart from "@/components/RelearnStart";
 import GrammarStart from "@/components/GrammarStart";
+import RootFamilyStart from "@/components/RootFamilyStart";
 import { useSession } from "@/components/SessionProvider";
 
-type Tab = "vocabulary" | "relearn" | "grammar";
+type Tab = "vocabulary" | "relearn" | "grammar" | "roots";
 type VocabMode = "standard" | "reverse" | "freeform";
+
+const tabLabels: Record<Tab, string> = {
+  vocabulary: "Vocabulary",
+  relearn: "Relearn",
+  grammar: "Grammar",
+  roots: "Roots",
+};
 
 const vocabularyModes: { key: VocabMode; title: string; description: string }[] = [
   { key: "standard", title: "Standard", description: "See a word, type its meaning" },
@@ -88,7 +96,7 @@ export default function QuizHubPage() {
   // relearn complete screen's "Relearn again", or a session that ended empty).
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "relearn" || t === "grammar") {
+    if (t === "relearn" || t === "grammar" || t === "roots") {
       setTab(t as Tab);
     }
   }, []);
@@ -425,10 +433,10 @@ export default function QuizHubPage() {
         </Box>
       )}
 
-      {/* Tabs — Vocabulary switches mode cards in place; Relearn and Grammar are
+      {/* Tabs — Vocabulary switches mode cards in place; Relearn, Grammar and Roots are
           cross-quiz-type flows whose tabs navigate to their own start screens. */}
       <Box bg="bg" borderBottomWidth="1px" borderColor="border" display="flex">
-        {(["vocabulary", "relearn", "grammar"] as Tab[]).map((t) => (
+        {(["vocabulary", "relearn", "grammar", "roots"] as Tab[]).map((t) => (
           <Box
             key={t}
             flex={1}
@@ -443,7 +451,7 @@ export default function QuizHubPage() {
               fontWeight={tab === t ? "semibold" : "normal"}
               color={tab === t ? "brand.fg" : "fg.muted"}
             >
-              {t === "vocabulary" ? "Vocabulary" : t === "relearn" ? "Relearn" : "Grammar"}
+              {tabLabels[t]}
             </Text>
             {tab === t && (
               <Box
@@ -467,6 +475,8 @@ export default function QuizHubPage() {
         <RelearnStart />
       ) : tab === "grammar" ? (
         <GrammarStart />
+      ) : tab === "roots" ? (
+        <RootFamilyStart />
       ) : (
       <Box p={4} display="flex" flexDirection="column" gap={3}>
         {modes.map((mode) => {

@@ -24,6 +24,7 @@ origins:
     forms: [...]                   # optional, see "Forms"
     english_forms: [...]           # optional, see "English forms"
     note: ...                      # optional, see "Origin note"
+    look_alikes: [...]             # optional, see "Look-alikes"
 
 concepts:                          # optional, see "Concepts"
   - key: ...
@@ -147,6 +148,28 @@ the concept-level `note`.)
   language: Latin
   meaning: "to make, to do"
   note: "Be on the lookout for words with fic, fect, and fy."
+```
+
+## Look-alikes
+
+`look_alikes` is an optional list of English words that LOOK like they
+contain the origin but come from something unrelated. The Root Family quiz
+mixes them into a round as decoys for its "Not related" group. `word` is
+required; `note` (why the word is unrelated) is optional and shown in the
+quiz feedback. A look-alike must not be one of the origin's own words (a
+definition whose `origin_parts` reference the origin) — the quiz refuses to
+start with an error code until it is removed. A notebook without
+`look_alikes` still works; its rounds just have no decoys. See
+`examples/etymology/root-families-demo/origins.yml`.
+
+```yaml
+- origin: glorbare
+  type: root
+  language: Latin
+  meaning: "to shine"
+  english_forms: [glorb, glorp]
+  look_alikes:
+    - { word: glorbin, note: "from an unrelated Old English word for a small cup" }
 ```
 
 ## Concepts

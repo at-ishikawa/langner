@@ -39,6 +39,10 @@ type StateRepositories struct {
 	// every read path filters out notebooks the requesting user can't see. Nil
 	// (no DB) means every notebook is visible.
 	ACL notebook.NotebookVisibility
+	// RootFamily stores the Root Family quiz's per-family series and
+	// exclusions, non-nil only in DB mode. Nil makes the quiz fail with a
+	// coded "needs a database" error.
+	RootFamily learning.RootFamilyRepository
 }
 
 // BuildStateRepositories wires the user-state repositories the way
@@ -95,5 +99,6 @@ func BuildStateRepositories(notebooksCfg config.NotebooksConfig, quizCfg config.
 		SkipFlags:    dbSkipFlagRepo,
 		Origin:       dbOriginRepo,
 		ACL:          notebook.NewNotebookACLRepository(db),
+		RootFamily:   learning.NewDBRootFamilyRepository(db),
 	}
 }

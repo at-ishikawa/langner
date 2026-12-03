@@ -10,7 +10,9 @@ import { FeedbackActions } from "@/components/FeedbackActions";
 import { PronounceButton } from "@/components/PronounceButton";
 import { RelearnGrammarPost } from "@/components/RelearnGrammarPost";
 import { RelearnOriginPost } from "@/components/RelearnOriginPost";
-import { useRelearnStore } from "@/store/relearnStore";
+import RootFamilyRoundCard from "@/components/RootFamilyRoundCard";
+import { relearnCountLabel, rootFamilyRetry, useRelearnStore } from "@/store/relearnStore";
+import { rootFamilyKeyId } from "@/lib/rootFamily";
 import RelearnContext from "@/components/RelearnContext";
 
 // sourceLabel names which quiz produced the wrong answer that pooled this card —
@@ -33,6 +35,7 @@ export default function RelearnSessionPage() {
   const resolveFront = useRelearnStore((s) => s.resolveFront);
   const completeGrammarPost = useRelearnStore((s) => s.completeGrammarPost);
   const completeOrigin = useRelearnStore((s) => s.completeOrigin);
+  const completeRootFamilyRound = useRelearnStore((s) => s.completeRootFamilyRound);
 
   const front = queue[0];
   const [phase, setPhase] = useState<Phase>("answering");
@@ -49,17 +52,23 @@ export default function RelearnSessionPage() {
 
   // Words left across every remaining screen: a card is one word, a grammar
   // post contributes one per due blank, an origin family one per missed word.
-  const wordsLeft = queue.reduce((n, item) => {
-    if (item.kind === "card") return n + 1;
-    if (item.kind === "post") return n + item.post.blanks.length;
-    return n + item.group.words.length;
-  }, 0);
+  // Root-family rounds count their target families separately.
+  let wordsLeft = 0;
+  let familiesLeft = 0;
+  for (const item of queue) {
+    if (item.kind === "card") wordsLeft += 1;
+    else if (item.kind === "post") wordsLeft += item.post.blanks.length;
+    else if (item.kind === "origin") wordsLeft += item.group.words.length;
+    else familiesLeft += item.roots.targets.length;
+  }
+  const itemsLeft = wordsLeft + familiesLeft;
 
   // Shared header values so every relearn screen (single card, grammar post,
-  // origin family) shows the identical progress chrome the other quiz modes do.
-  const relearnLabel = `${wordsLeft} ${wordsLeft === 1 ? "word" : "words"} left`;
+  // origin family, root-family round) shows the identical progress chrome the
+  // other quiz modes do.
+  const relearnLabel = `${relearnCountLabel(wordsLeft, familiesLeft)} left`;
   const relearnProgress =
-    totalAnswers + wordsLeft > 0 ? (totalAnswers / (totalAnswers + wordsLeft)) * 100 : 0;
+    totalAnswers + itemsLeft > 0 ? (totalAnswers / (totalAnswers + itemsLeft)) * 100 : 0;
 
   // Leaving the queue empty ends the session. A direct visit with no answers
   // yet bounces back to the start screen instead of a hollow complete page.
@@ -117,6 +126,36 @@ export default function RelearnSessionPage() {
           words={front.group.words}
           onComplete={(wrongWords, correctCount) => completeOrigin(wrongWords, correctCount)}
         />
+      </QuizScaffold>
+    );
+  }
+
+  // A root-family round re-drills recently missed root families with the
+  // Roots quiz's round (sort, then name each group); it is graded without
+  // saving anything. Its targets answered wrong re-queue as a smaller round
+  // (rootFamilyRetry → completeRootFamilyRound) until each is right; the key
+  // includes attempt so a re-queued round remounts fresh.
+  if (front.kind === "roots") {
+    const { round, targets, notebookNames, attempt } = front.roots;
+    return (
+      <QuizScaffold label={relearnLabel} progress={relearnProgress}>
+        <Box pb={8}>
+          <Text fontSize="xs" color="brand.fg" fontWeight="medium" mb={3}>
+            Root families — sort by root, then name each root
+          </Text>
+          <RootFamilyRoundCard
+            key={`${targets.map(rootFamilyKeyId).join(",")} #${attempt}`}
+            round={round}
+            relearnTargets={targets}
+            relearnNotebookNames={notebookNames}
+            nextLabel="Continue"
+            onNext={(result) => {
+              const targetIds = new Set(targets.map(rootFamilyKeyId));
+              const correct = result.families.filter((f) => f.correct && targetIds.has(rootFamilyKeyId(f.key))).length;
+              completeRootFamilyRound(rootFamilyRetry(front.roots, result), correct);
+            }}
+          />
+        </Box>
       </QuizScaffold>
     );
   }

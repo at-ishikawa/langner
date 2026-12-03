@@ -119,8 +119,13 @@ func NewMigrateSeedE2ECommand() *cobra.Command {
 // user_llm_credentials is per-user STATE a scenario can create (the Settings
 // register flow) — cleared each reset so every scenario starts with no key. It
 // references users (preserved), so truncating it alone is safe.
+//
+// root_family_logs / root_family_skips are the Root Family quiz's per-family
+// series and exclusions, state a scenario writes like learning_logs.
 var e2eStateTables = []string{
 	"learning_logs",
+	"root_family_logs",
+	"root_family_skips",
 	"notebook_notes",
 	"note_skip_flags",
 	"origin_skip_flags",

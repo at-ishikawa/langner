@@ -46,7 +46,7 @@ The existing quiz modes are represented in three parallel places (the `quizStore
 Unlike the other modes, Relearn has **no notebook selection**. The screen holds a window selector and a live pool count.
 
 - On mount (and whenever the window changes), call `quizClient.startRelearnQuiz({ windowHours })` to get the pool. The start screen can either call it once on Start, or use a lightweight count — the [Backend Design]({{< relref "backend-design" >}}) specifies `StartRelearnQuiz` returning the cards, so the simplest approach is to call it on Start and show the count from a prior fetch; a dedicated count RPC is not required for v1.
-- The window presets (6/12/24/48h) map to the `window_hours` request field. 24 is the default.
+- The window is a number input (whole hours, 1–720, default 12) with quick-pick chips 6/12/24/48/168, mapped to the `window_hours` request field; applied on blur/Enter, validated inline, remembered in localStorage.
 - On **Start**: seed the working queue (below) from `response.cards` and `router.push("/quiz/relearn/session")`.
 - Empty pool → the positive empty state; the learner can widen the window inline.
 

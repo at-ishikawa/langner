@@ -41,6 +41,8 @@ actual navigation).
 | `/quiz/complete`                    | quiz-reverse      | (both reverse scenarios reach it)                       |
 | `/quiz/complete`                    | quiz-freeform     | Submit one freeform answer and finish                   |
 | `/quiz/complete`                    | quiz-etymology    | Finish the Etymology Origin quiz by skipping each origin |
+| `/quiz`                             | quiz-root-family  | Sort a round of root families on a phone and see every family's words |
+| `/quiz/root-family`                 | quiz-root-family  | Sort a round of root families on a phone and see every family's words |
 | `/quiz/relearn/session`             | relearn           | Relearn a word missed moments ago in a Standard quiz    |
 | `/quiz/relearn/complete`            | relearn           | Relearn a word missed moments ago in a Standard quiz    |
 | `/analytics`                        | analytics         | Open the Analytics Day List from home                   |
@@ -145,6 +147,15 @@ of Google, with the API on a different host than the frontend (as in production)
 - [x] See the origin header and one "type the meaning..." input per derived family word
 - [x] Skip an origin screen with "Don't Know" and continue
 - [x] Reach `/quiz/complete`
+
+### `/quiz/root-family`
+
+- [x] Open the Roots tab on `/quiz`, select a notebook, click "Start"
+- [x] See "Sort these words into N groups" with unlabeled groups and "Not related"
+- [x] Tap a word, then tap a group (at 375px width, no sideways scroll)
+- [x] Type each group's root meaning and click "Check answers"
+- [x] See ✓ Sorted / ✓ Meaning per root, every word of the root, the look-alike's note
+- [x] Click "Finish" → see "Session complete"
 
 ### `/quiz/complete`
 

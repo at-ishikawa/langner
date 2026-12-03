@@ -480,7 +480,9 @@ func TestDBEgress_ServerReadsLittleFromPostgres_LivePostgres_Integration(t *test
 	require.NotEmpty(t, quizzed, "an example notebook must have at least 3 reverse cards")
 	answers := make([]string, 0, len(reverse.Flashcards))
 	for _, c := range reverse.Flashcards {
-		answers = append(answers, `{"noteId":"`+c.NoteID+`","notebookName":"`+c.NotebookName+`","answer":"x"}`)
+		// An answer no example word contains: the mock grader classifies a
+		// substring of the word as a synonym, which is not saved.
+		answers = append(answers, `{"noteId":"`+c.NoteID+`","notebookName":"`+c.NotebookName+`","answer":"qqq"}`)
 	}
 	coldHandler, _, coldCleanup, err := serverapp.BuildHandler(f.cfg)
 	require.NoError(t, err)

@@ -1,0 +1,73 @@
+# Invented words for the Relearn companion demo, joined to
+# examples/etymology/relearn-companions-demo by the same `id`. All words,
+# meanings and sentences are invented.
+- metadata:
+    title: "UNIT ONE"
+  scenes:
+    - metadata:
+        index: 0
+        title: "brind (to stand)"
+      expressions:
+        - expression: brindable
+          id: brindable-rcd
+          meaning: "able to stand on its own"
+          part_of_speech: adjective
+          origin_parts:
+            - { origin: brindare, language: Latin, from_form: brind }
+        - expression: unbrindant
+          id: unbrindant-rcd
+          meaning: "not standing; fallen over"
+          part_of_speech: adjective
+          origin_parts:
+            - { origin: brindare, language: Latin, from_form: brind }
+    - metadata:
+        index: 1
+        title: "kelv (to place)"
+      expressions:
+        - expression: kelvate
+          id: kelvate-rcd
+          meaning: "to put something in its place"
+          part_of_speech: verb
+          origin_parts:
+            - { origin: kelvare, language: Latin, from_form: kelv }
+        - expression: rekelvance
+          id: rekelvance-rcd
+          meaning: "the act of placing something again"
+          part_of_speech: noun
+          origin_parts:
+            - { origin: kelvare, language: Latin, from_form: kelv }
+    - metadata:
+        index: 2
+        title: "morv (to stay)"
+      expressions:
+        - expression: morvish
+          id: morvish-rcd
+          meaning: "inclined to stay put"
+          part_of_speech: adjective
+          origin_parts:
+            - { origin: morvare, language: Latin, from_form: morv }
+        - expression: morvance
+          id: morvance-rcd
+          meaning: "a long stay in one place"
+          part_of_speech: noun
+          origin_parts:
+            - { origin: morvare, language: Latin, from_form: morv }
+- metadata:
+    title: "UNIT TWO"
+  scenes:
+    - metadata:
+        index: 0
+        title: "task (to write)"
+      expressions:
+        - expression: taskify
+          id: taskify-rcd
+          meaning: "to write something down"
+          part_of_speech: verb
+          origin_parts:
+            - { origin: taskare, language: Latin, from_form: task }
+        - expression: taskery
+          id: taskery-rcd
+          meaning: "a place where letters are written"
+          part_of_speech: noun
+          origin_parts:
+            - { origin: taskare, language: Latin, from_form: task }
