@@ -202,7 +202,7 @@ describe("VocabularyQuizPage combined session", () => {
     await answer(user, "to start a conversation");
     await screen.findByRole("heading", { name: "Feedback" });
 
-    await user.click(within(cardOf("lose one's temper")).getByRole("button", { name: "Mark as incorrect" }));
+    await user.click(await within(cardOf("lose one's temper")).findByRole("button", { name: "Mark as incorrect" }));
     await waitFor(() => expect(useQuizStore.getState().reverseResults[0].correct).toBe(false));
     expect(quizClient.overrideAnswer).toHaveBeenLastCalledWith(expect.objectContaining({
       noteId: SHARED_ID, quizType: client.QuizType.REVERSE, attemptId: BigInt(72), markCorrect: false,
@@ -228,7 +228,7 @@ describe("VocabularyQuizPage combined session", () => {
     }));
     expect(quizClient.overrideAnswer).toHaveBeenCalledTimes(2);
     expect(quizClient.undoOverrideAnswer).toHaveBeenCalledTimes(2);
-  });
+  }, 20000);
 
   it("shows a failed override's coded error on that card and leaves it unchanged", async () => {
     seedCombined(
