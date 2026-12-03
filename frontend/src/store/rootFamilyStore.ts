@@ -1,6 +1,6 @@
 import { create } from "zustand";
-import type { RootFamilyResult, RootFamilyRound } from "@/lib/client";
-import type { RootFamilyRoundResult } from "@/components/RootFamilyFeedback";
+import type { RootFamilyRound } from "@/lib/client";
+import type { RootFamilyRoundResult, RoundUpdate } from "@/components/RootFamilyFeedback";
 
 // The Roots part of a Notebook words session: the rounds StartRootFamilyQuiz
 // returned and the graded results of the rounds answered so far. The server
@@ -11,9 +11,10 @@ interface RootFamilyState {
   results: RootFamilyRoundResult[];
   setRounds: (rounds: RootFamilyRound[]) => void;
   addResult: (result: RootFamilyRoundResult) => void;
-  // updateFamily replaces one family result (after Mark as correct / Undo /
-  // Exclude / Resume on the summary).
-  updateFamily: (roundIndex: number, familyIndex: number, family: RootFamilyResult) => void;
+  // updateResult changes one round result (Mark as correct / Undo / Exclude /
+  // Resume on the summary). A result keeps its marks and exclusions, so the
+  // summary shows Undo for a meaning marked during the session.
+  updateResult: (roundIndex: number, update: RoundUpdate) => void;
   reset: () => void;
 }
 
@@ -22,11 +23,7 @@ export const useRootFamilyStore = create<RootFamilyState>((set) => ({
   results: [],
   setRounds: (rounds) => set({ rounds: [...rounds], results: [] }),
   addResult: (result) => set((s) => ({ results: [...s.results, result] })),
-  updateFamily: (roundIndex, familyIndex, family) =>
-    set((s) => ({
-      results: s.results.map((r, i) =>
-        i === roundIndex ? { ...r, families: r.families.map((f, j) => (j === familyIndex ? family : f)) } : r,
-      ),
-    })),
+  updateResult: (roundIndex, update) =>
+    set((s) => ({ results: s.results.map((r, i) => (i === roundIndex ? update(r) : r)) })),
   reset: () => set({ rounds: [], results: [] }),
 }));

@@ -625,7 +625,7 @@ describe("VocabularyQuizPage with Roots", () => {
     expect(quizClient.batchSubmitAnswers).toHaveBeenCalledTimes(1);
   });
 
-  it("marks a Roots meaning correct by its attempt, in the session and on the summary", async () => {
+  it("marks a word and a Roots meaning in the session; the summary shows Undo for both, and Undo works there", async () => {
     seedCombined([standardCard(BigInt(1002), "hit the road")], []);
     useQuizStore.getState().setQuizType("standard");
     useRootFamilyStore.getState().setRounds([rootRound]);
@@ -633,13 +633,18 @@ describe("VocabularyQuizPage with Roots", () => {
       standardResponse("to leave", { correct: false, attemptId: BigInt(31) }),
     ]));
     quizClient.submitRootFamilyRound.mockResolvedValue(rootResponse(false));
+    const savedOriginal = { status: "misunderstood", quality: 1, intervalDays: 0 };
     quizClient.overrideRootFamilyMeaning.mockResolvedValue({
-      meaningCorrect: true, correct: true, nextReviewDate: "2026-12-08", original: { status: "misunderstood" },
+      meaningCorrect: true, correct: true, nextReviewDate: "2026-12-08", original: savedOriginal,
     } as unknown as Resolved<typeof quizClient.overrideRootFamilyMeaning>);
+    quizClient.overrideAnswer.mockResolvedValue(overrideReply({ originalQuality: 1, originalStatus: "misunderstood", originalIntervalDays: 0 }));
     const user = userEvent.setup();
     const { unmount } = renderPage();
     await answer(user, "to go");
     await screen.findByRole("heading", { name: "Feedback" });
+    // The word, marked correct during the session.
+    await user.click(await within(cardOf("hit the road")).findByRole("button", { name: "Mark as correct" }));
+    await within(cardOf("hit the road")).findByRole("button", { name: "Undo override" });
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await answerRootRound(user, "to glow");
 
@@ -650,23 +655,37 @@ describe("VocabularyQuizPage with Roots", () => {
     await user.click(screen.getByRole("button", { name: "Finish" }));
     expect(useRootFamilyStore.getState().results[0].families[0].correct).toBe(true);
 
-    // The summary: words and root families side by side, labeled, all counted.
+    // The summary: words and root families side by side, labeled, all
+    // counted — and both marks still undoable, not offered again.
     unmount();
     render(<ChakraProvider value={defaultSystem}><SessionCompletePage /></ChakraProvider>);
     expect(await screen.findByText("Answered: 2 (1 word, 1 root family)")).toBeInTheDocument();
-    expect(screen.getByText("Correct: 1")).toBeInTheDocument();
-    expect(screen.getByText("Incorrect: 1")).toBeInTheDocument();
+    expect(screen.getByText("Correct: 2")).toBeInTheDocument();
+    expect(screen.getByText("Incorrect: 0")).toBeInTheDocument();
     expect(screen.getByTestId("result-quiz-type")).toHaveTextContent("Standard");
     const roots = screen.getByTestId("root-family-results");
     expect(within(roots).getByRole("heading", { name: "Roots" })).toBeInTheDocument();
     expect(within(roots).getByText("glorpish")).toBeInTheDocument();
+    expect(within(roots).queryByRole("button", { name: /Mark as/ })).toBeNull();
+    expect(within(cardOf("hit the road")).queryByRole("button", { name: /Mark as/ })).toBeNull();
 
-    quizClient.overrideRootFamilyMeaning.mockResolvedValue({
-      meaningCorrect: false, correct: false, nextReviewDate: "", original: { status: "understood" },
-    } as unknown as Resolved<typeof quizClient.overrideRootFamilyMeaning>);
-    await user.click(within(roots).getByRole("button", { name: "Mark as incorrect" }));
+    // Undo on the summary restores what the session's mark replaced.
+    quizClient.undoRootFamilyOverride.mockResolvedValue({
+      meaningCorrect: false, correct: false, nextReviewDate: "",
+    } as unknown as Resolved<typeof quizClient.undoRootFamilyOverride>);
+    await user.click(within(roots).getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(useRootFamilyStore.getState().results[0].families[0].correct).toBe(false));
-    expect(quizClient.overrideRootFamilyMeaning).toHaveBeenLastCalledWith({ attemptId: BigInt(91), markCorrect: false });
+    expect(quizClient.undoRootFamilyOverride).toHaveBeenCalledWith({ attemptId: BigInt(91), original: savedOriginal });
+    expect(await within(roots).findByRole("button", { name: "Mark as correct" })).toBeInTheDocument();
+
+    quizClient.undoOverrideAnswer.mockResolvedValue(
+      { correct: false, nextReviewDate: "" } as unknown as Resolved<typeof quizClient.undoOverrideAnswer>,
+    );
+    await user.click(within(cardOf("hit the road")).getByRole("button", { name: "Undo override" }));
+    await waitFor(() => expect(useQuizStore.getState().results[0].correct).toBe(false));
+    expect(quizClient.undoOverrideAnswer).toHaveBeenCalledWith(expect.objectContaining({
+      noteId: BigInt(1002), attemptId: BigInt(31), originalQuality: 1, originalStatus: "misunderstood",
+    }));
     expect(screen.getByText("Incorrect: 2")).toBeInTheDocument();
   });
 

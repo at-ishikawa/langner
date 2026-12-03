@@ -13,10 +13,45 @@ import {
 import { PronounceButton } from "@/components/PronounceButton";
 import { rootFamilyKeyId } from "@/lib/rootFamily";
 
-// RootFamilyRoundResult is a graded round, from the Roots quiz or Relearn.
+// RootFamilyMark is what Undo restores after a family's meaning was marked:
+// the verdict before the mark and, in the Roots quiz, the saved values.
+export interface RootFamilyMark {
+  meaningCorrect: boolean;
+  saved?: RootFamilyOverrideValues;
+}
+
+// RootFamilyRoundResult is a graded round, from the Roots quiz or Relearn,
+// with what the learner did on its cards since: marks (by family index, the
+// mark Undo restores) and excluded (by family index). This lives with the
+// result — not in a card — so every screen showing the round (the session's
+// feedback, the summary) shows the same Undo / Resume.
 export interface RootFamilyRoundResult {
   families: RootFamilyResult[];
   lookAlikes: RootFamilyLookAlikeResult[];
+  marks?: Record<number, RootFamilyMark>;
+  excluded?: Record<number, boolean>;
+}
+
+// RoundUpdate changes a round result; it gets the latest one, so two cards
+// changing at once don't overwrite each other.
+export type RoundUpdate = (prev: RootFamilyRoundResult) => RootFamilyRoundResult;
+
+// FamilyPatch is one card's change: its family result, its mark (null clears
+// it), whether it is excluded.
+interface FamilyPatch {
+  family?: RootFamilyResult;
+  mark?: RootFamilyMark | null;
+  excluded?: boolean;
+}
+
+function patchRound(prev: RootFamilyRoundResult, index: number, patch: FamilyPatch): RootFamilyRoundResult {
+  const marks = { ...(prev.marks ?? {}) };
+  if (patch.mark === null) delete marks[index];
+  else if (patch.mark) marks[index] = patch.mark;
+  const excluded = { ...(prev.excluded ?? {}) };
+  if (patch.excluded !== undefined) excluded[index] = patch.excluded;
+  const families = patch.family ? prev.families.map((f, i) => (i === index ? patch.family! : f)) : prev.families;
+  return { ...prev, families, marks, excluded };
 }
 
 // RootFamilyFeedback shows a graded round: one card per root family — the
@@ -89,19 +124,21 @@ function withMeaning(family: RootFamilyResult, meaningCorrect: boolean): RootFam
 
 function FamilyCard({
   family,
+  flipped,
+  excluded,
   relearn,
   onChange,
 }: {
   family: RootFamilyResult;
+  // flipped is set once the meaning was marked: what Undo restores (the saved
+  // values in the Roots quiz, the graded verdict in Relearn).
+  flipped?: RootFamilyMark;
+  excluded: boolean;
   relearn?: RelearnFamilyRole;
-  onChange: (family: RootFamilyResult) => void;
+  onChange: (patch: FamilyPatch) => void;
 }) {
-  const [excluded, setExcluded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // flipped is set once the meaning was marked; it holds what Undo restores
-  // (the saved values in the Roots quiz, the graded verdict in Relearn).
-  const [flipped, setFlipped] = useState<{ meaningCorrect: boolean; saved?: RootFamilyOverrideValues } | null>(null);
   const [marking, setMarking] = useState(false);
   // In Relearn only a target can be marked: a companion is not counted.
   const canMark = relearn ? relearn.isTarget : family.attemptId > BigInt(0);
@@ -109,15 +146,16 @@ function FamilyCard({
   const mark = async () => {
     setError(null);
     if (relearn) {
-      setFlipped({ meaningCorrect: family.meaningCorrect });
-      onChange(withMeaning(family, !family.meaningCorrect));
+      onChange({ family: withMeaning(family, !family.meaningCorrect), mark: { meaningCorrect: family.meaningCorrect } });
       return;
     }
     setMarking(true);
     try {
       const res = await quizClient.overrideRootFamilyMeaning({ attemptId: family.attemptId, markCorrect: !family.meaningCorrect });
-      setFlipped({ meaningCorrect: family.meaningCorrect, saved: res.original });
-      onChange({ ...withMeaning(family, res.meaningCorrect), correct: res.correct, nextReviewDate: res.nextReviewDate });
+      onChange({
+        family: { ...withMeaning(family, res.meaningCorrect), correct: res.correct, nextReviewDate: res.nextReviewDate },
+        mark: { meaningCorrect: family.meaningCorrect, saved: res.original },
+      });
     } catch (e) {
       setError(messageForActionError(e, "Couldn't change this answer."));
     } finally {
@@ -129,15 +167,16 @@ function FamilyCard({
     if (!flipped) return;
     setError(null);
     if (relearn || !flipped.saved) {
-      onChange(withMeaning(family, flipped.meaningCorrect));
-      setFlipped(null);
+      onChange({ family: withMeaning(family, flipped.meaningCorrect), mark: null });
       return;
     }
     setMarking(true);
     try {
       const res = await quizClient.undoRootFamilyOverride({ attemptId: family.attemptId, original: flipped.saved });
-      onChange({ ...withMeaning(family, res.meaningCorrect), correct: res.correct, nextReviewDate: res.nextReviewDate });
-      setFlipped(null);
+      onChange({
+        family: { ...withMeaning(family, res.meaningCorrect), correct: res.correct, nextReviewDate: res.nextReviewDate },
+        mark: null,
+      });
     } catch (e) {
       setError(messageForActionError(e, "Couldn't undo this change."));
     } finally {
@@ -154,7 +193,7 @@ function FamilyCard({
       } else {
         await quizClient.excludeRootFamily({ key: family.key });
       }
-      setExcluded(!excluded);
+      onChange({ excluded: !excluded });
     } catch (e) {
       setError(
         messageForActionError(e, excluded ? "Couldn't resume this root family." : "Couldn't exclude this root family."),
@@ -307,8 +346,9 @@ export default function RootFamilyFeedback({
   result: RootFamilyRoundResult;
   relearnTargets?: RootFamilyKey[];
   relearnNotebookNames?: Record<string, string>;
-  // onChange reports a family whose meaning verdict was marked or undone.
-  onChange: (index: number, family: RootFamilyResult) => void;
+  // onChange reports a change made on a card: a meaning marked or undone, a
+  // family excluded or resumed.
+  onChange: (update: RoundUpdate) => void;
 }) {
   const targetIds = new Set((relearnTargets ?? []).map(rootFamilyKeyId));
   const targetNotebooks = new Set((relearnTargets ?? []).map((k) => k.notebookId));
@@ -324,8 +364,10 @@ export default function RootFamilyFeedback({
         <FamilyCard
           key={rootFamilyKeyId(f.key)}
           family={f}
+          flipped={result.marks?.[i]}
+          excluded={result.excluded?.[i] ?? false}
           relearn={relearnTargets ? role(f) : undefined}
-          onChange={(updated) => onChange(i, updated)}
+          onChange={(patch) => onChange((prev) => patchRound(prev, i, patch))}
         />
       ))}
       {result.lookAlikes.length > 0 && (

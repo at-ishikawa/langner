@@ -196,9 +196,7 @@ export default function RootFamilyRoundCard({ round, nextLabel, onNext, relearnT
           result={result}
           relearnTargets={relearnTargets}
           relearnNotebookNames={relearnNotebookNames}
-          onChange={(i, family) =>
-            setResult({ ...result, families: result.families.map((f, j) => (j === i ? family : f)) })
-          }
+          onChange={(update) => setResult((prev) => (prev ? update(prev) : prev))}
         />
         <Button colorPalette="brand" w="full" onClick={() => onNext(result)}>
           {nextLabel}

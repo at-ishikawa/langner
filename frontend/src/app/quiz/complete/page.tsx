@@ -36,7 +36,7 @@ export default function SessionCompletePage() {
   const quizType = useQuizStore((s) => s.quizType);
   const reset = useQuizStore((s) => s.reset);
   const rootResults = useRootFamilyStore((s) => s.results);
-  const updateRootFamily = useRootFamilyStore((s) => s.updateFamily);
+  const updateRootResult = useRootFamilyStore((s) => s.updateResult);
   const resetRoots = useRootFamilyStore((s) => s.reset);
 
   // A combined session holds both Standard and Reverse results; list them in
@@ -131,7 +131,7 @@ export default function SessionCompletePage() {
               <RootFamilyFeedback
                 key={ri}
                 result={r}
-                onChange={(fi, family) => updateRootFamily(ri, fi, family)}
+                onChange={(update) => updateRootResult(ri, update)}
               />
             ))}
           </VStack>
