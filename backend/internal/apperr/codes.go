@@ -156,6 +156,18 @@ const (
 	// RootFamilyNotebookNotFound: a requested notebook is not an etymology
 	// notebook the learner can see.
 	RootFamilyNotebookNotFound Code = "RFQ-113"
+	// RootFamilyAttemptNotFound: a Mark as correct / incorrect or Undo names a
+	// saved result (attempt id) that doesn't exist or isn't the learner's.
+	RootFamilyAttemptNotFound Code = "RFQ-114"
+	// RootFamilyAttemptNotLatest: the result to mark or undo is not the
+	// newest of its root family's series (the family was answered again).
+	RootFamilyAttemptNotLatest Code = "RFQ-115"
+	// RootFamilyOverrideFailed: writing a marked or restored result failed;
+	// nothing changed.
+	RootFamilyOverrideFailed Code = "RFQ-116"
+	// RootFamilyUndoInvalid: an Undo carries original values no saved result
+	// can have (an unknown status, a quality outside 0–5, a negative interval).
+	RootFamilyUndoInvalid Code = "RFQ-117"
 )
 
 const (

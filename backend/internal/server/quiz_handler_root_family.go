@@ -24,6 +24,8 @@ const (
 	msgRootFamilyRoundFailed   = "Couldn't save this round."
 	msgRootFamilyExcludeFailed = "Couldn't exclude this root family."
 	msgRootFamilyResumeFailed  = "Couldn't resume this root family."
+	msgRootFamilyMarkFailed    = "Couldn't change this answer."
+	msgRootFamilyUndoFailed    = "Couldn't undo this change."
 )
 
 // rootFamilyError is the RPC error for a failed Root Family quiz call: the
@@ -38,10 +40,13 @@ func rootFamilyError(ctx context.Context, summary string, err error, attrs ...an
 	}
 	status := connect.CodeInternal
 	switch apperr.CodeOf(err) {
-	case apperr.RootFamilyNotFound, apperr.RootFamilyNotebookNotFound, apperr.RootFamilyNotExcluded, apperr.RelearnRootFamilyGone:
+	case apperr.RootFamilyNotFound, apperr.RootFamilyNotebookNotFound, apperr.RootFamilyNotExcluded, apperr.RelearnRootFamilyGone,
+		apperr.RootFamilyAttemptNotFound:
 		status = connect.CodeNotFound
-	case apperr.RootFamilyWordNotInRound, apperr.RootFamilyInvalidSubmission:
+	case apperr.RootFamilyWordNotInRound, apperr.RootFamilyInvalidSubmission, apperr.RootFamilyUndoInvalid:
 		status = connect.CodeInvalidArgument
+	case apperr.RootFamilyAttemptNotLatest:
+		status = connect.CodeFailedPrecondition
 	}
 	return connect.NewError(status, errors.New(failureMessage(ctx, summary, apperr.RootFamilyFailed, err, attrs...)))
 }
@@ -148,6 +153,7 @@ func rootFamilyRoundResultToProto(result quiz.RootFamilyRoundResult) ([]*apiv1.R
 			MatchedGroup:    int32(r.MatchedGroup + 1),
 			LearnedAt:       r.LearnedAt,
 			NextReviewDate:  r.NextReviewDate,
+			AttemptId:       r.AttemptID,
 		}
 		for _, m := range r.Members {
 			pr.Members = append(pr.Members, &apiv1.RootFamilyMemberResult{
@@ -197,4 +203,50 @@ func (h *QuizHandler) ResumeRootFamily(ctx context.Context, req *connect.Request
 		return nil, rootFamilyError(ctx, msgRootFamilyResumeFailed, err, "family", key.Canonical())
 	}
 	return connect.NewResponse(&apiv1.ResumeRootFamilyResponse{}), nil
+}
+
+// OverrideRootFamilyMeaning marks the meaning of one saved Roots quiz result
+// correct or incorrect (never its sort) and returns the values it had before.
+func (h *QuizHandler) OverrideRootFamilyMeaning(ctx context.Context, req *connect.Request[apiv1.OverrideRootFamilyMeaningRequest]) (*connect.Response[apiv1.OverrideRootFamilyMeaningResponse], error) {
+	if err := validateRequest(req.Msg); err != nil {
+		return nil, err
+	}
+	userID, _ := auth.UserIDFromContext(ctx)
+	res, err := h.svc.OverrideRootFamilyMeaning(ctx, userID, req.Msg.GetAttemptId(), req.Msg.GetMarkCorrect())
+	if err != nil {
+		return nil, rootFamilyError(ctx, msgRootFamilyMarkFailed, err, "attempt_id", req.Msg.GetAttemptId(), "mark_correct", req.Msg.GetMarkCorrect())
+	}
+	return connect.NewResponse(&apiv1.OverrideRootFamilyMeaningResponse{
+		SortedCorrectly: res.SortedCorrectly,
+		MeaningCorrect:  res.MeaningCorrect,
+		Correct:         res.Correct,
+		NextReviewDate:  res.NextReviewDate,
+		Original: &apiv1.RootFamilyOverrideValues{
+			MeaningCorrect: res.Original.MeaningCorrect,
+			Status:         res.Original.Status,
+			Quality:        int32(res.Original.Quality),
+			IntervalDays:   int32(res.Original.IntervalDays),
+		},
+	}), nil
+}
+
+// UndoRootFamilyOverride restores a marked result's previous values.
+func (h *QuizHandler) UndoRootFamilyOverride(ctx context.Context, req *connect.Request[apiv1.UndoRootFamilyOverrideRequest]) (*connect.Response[apiv1.UndoRootFamilyOverrideResponse], error) {
+	if err := validateRequest(req.Msg); err != nil {
+		return nil, err
+	}
+	userID, _ := auth.UserIDFromContext(ctx)
+	o := req.Msg.GetOriginal()
+	res, err := h.svc.UndoRootFamilyOverride(ctx, userID, req.Msg.GetAttemptId(), learning.RootFamilyLogValues{
+		MeaningCorrect: o.GetMeaningCorrect(), Status: o.GetStatus(), Quality: int(o.GetQuality()), IntervalDays: int(o.GetIntervalDays()),
+	})
+	if err != nil {
+		return nil, rootFamilyError(ctx, msgRootFamilyUndoFailed, err, "attempt_id", req.Msg.GetAttemptId())
+	}
+	return connect.NewResponse(&apiv1.UndoRootFamilyOverrideResponse{
+		SortedCorrectly: res.SortedCorrectly,
+		MeaningCorrect:  res.MeaningCorrect,
+		Correct:         res.Correct,
+		NextReviewDate:  res.NextReviewDate,
+	}), nil
 }

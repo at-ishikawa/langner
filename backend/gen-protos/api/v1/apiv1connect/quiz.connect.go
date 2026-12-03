@@ -117,6 +117,12 @@ const (
 	// QuizServiceResumeRootFamilyProcedure is the fully-qualified name of the QuizService's
 	// ResumeRootFamily RPC.
 	QuizServiceResumeRootFamilyProcedure = "/api.v1.QuizService/ResumeRootFamily"
+	// QuizServiceOverrideRootFamilyMeaningProcedure is the fully-qualified name of the QuizService's
+	// OverrideRootFamilyMeaning RPC.
+	QuizServiceOverrideRootFamilyMeaningProcedure = "/api.v1.QuizService/OverrideRootFamilyMeaning"
+	// QuizServiceUndoRootFamilyOverrideProcedure is the fully-qualified name of the QuizService's
+	// UndoRootFamilyOverride RPC.
+	QuizServiceUndoRootFamilyOverrideProcedure = "/api.v1.QuizService/UndoRootFamilyOverride"
 )
 
 // QuizServiceClient is a client for the api.v1.QuizService service.
@@ -190,6 +196,15 @@ type QuizServiceClient interface {
 	// a deliberate action, separate from answering a round wrong.
 	ExcludeRootFamily(context.Context, *connect.Request[v1.ExcludeRootFamilyRequest]) (*connect.Response[v1.ExcludeRootFamilyResponse], error)
 	ResumeRootFamily(context.Context, *connect.Request[v1.ResumeRootFamilyRequest]) (*connect.Response[v1.ResumeRootFamilyResponse], error)
+	// OverrideRootFamilyMeaning marks the MEANING of one saved Roots quiz result
+	// (attempt_id) correct or incorrect — never its sort. The result's overall
+	// verdict, status, quality and interval are recomputed like the original
+	// grade. Only the newest result of its family can be marked (RFQ-115); an
+	// unknown or foreign attempt is RFQ-114. Relearn never calls it.
+	OverrideRootFamilyMeaning(context.Context, *connect.Request[v1.OverrideRootFamilyMeaningRequest]) (*connect.Response[v1.OverrideRootFamilyMeaningResponse], error)
+	// UndoRootFamilyOverride restores the values a marked result had before
+	// (OverrideRootFamilyMeaningResponse's original_* fields).
+	UndoRootFamilyOverride(context.Context, *connect.Request[v1.UndoRootFamilyOverrideRequest]) (*connect.Response[v1.UndoRootFamilyOverrideResponse], error)
 }
 
 // NewQuizServiceClient constructs a client for the api.v1.QuizService service. By default, it uses
@@ -377,6 +392,18 @@ func NewQuizServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(quizServiceMethods.ByName("ResumeRootFamily")),
 			connect.WithClientOptions(opts...),
 		),
+		overrideRootFamilyMeaning: connect.NewClient[v1.OverrideRootFamilyMeaningRequest, v1.OverrideRootFamilyMeaningResponse](
+			httpClient,
+			baseURL+QuizServiceOverrideRootFamilyMeaningProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("OverrideRootFamilyMeaning")),
+			connect.WithClientOptions(opts...),
+		),
+		undoRootFamilyOverride: connect.NewClient[v1.UndoRootFamilyOverrideRequest, v1.UndoRootFamilyOverrideResponse](
+			httpClient,
+			baseURL+QuizServiceUndoRootFamilyOverrideProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("UndoRootFamilyOverride")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -411,6 +438,8 @@ type quizServiceClient struct {
 	submitRootFamilyRound        *connect.Client[v1.SubmitRootFamilyRoundRequest, v1.SubmitRootFamilyRoundResponse]
 	excludeRootFamily            *connect.Client[v1.ExcludeRootFamilyRequest, v1.ExcludeRootFamilyResponse]
 	resumeRootFamily             *connect.Client[v1.ResumeRootFamilyRequest, v1.ResumeRootFamilyResponse]
+	overrideRootFamilyMeaning    *connect.Client[v1.OverrideRootFamilyMeaningRequest, v1.OverrideRootFamilyMeaningResponse]
+	undoRootFamilyOverride       *connect.Client[v1.UndoRootFamilyOverrideRequest, v1.UndoRootFamilyOverrideResponse]
 }
 
 // GetQuizOptions calls api.v1.QuizService.GetQuizOptions.
@@ -558,6 +587,16 @@ func (c *quizServiceClient) ResumeRootFamily(ctx context.Context, req *connect.R
 	return c.resumeRootFamily.CallUnary(ctx, req)
 }
 
+// OverrideRootFamilyMeaning calls api.v1.QuizService.OverrideRootFamilyMeaning.
+func (c *quizServiceClient) OverrideRootFamilyMeaning(ctx context.Context, req *connect.Request[v1.OverrideRootFamilyMeaningRequest]) (*connect.Response[v1.OverrideRootFamilyMeaningResponse], error) {
+	return c.overrideRootFamilyMeaning.CallUnary(ctx, req)
+}
+
+// UndoRootFamilyOverride calls api.v1.QuizService.UndoRootFamilyOverride.
+func (c *quizServiceClient) UndoRootFamilyOverride(ctx context.Context, req *connect.Request[v1.UndoRootFamilyOverrideRequest]) (*connect.Response[v1.UndoRootFamilyOverrideResponse], error) {
+	return c.undoRootFamilyOverride.CallUnary(ctx, req)
+}
+
 // QuizServiceHandler is an implementation of the api.v1.QuizService service.
 type QuizServiceHandler interface {
 	GetQuizOptions(context.Context, *connect.Request[v1.GetQuizOptionsRequest]) (*connect.Response[v1.GetQuizOptionsResponse], error)
@@ -629,6 +668,15 @@ type QuizServiceHandler interface {
 	// a deliberate action, separate from answering a round wrong.
 	ExcludeRootFamily(context.Context, *connect.Request[v1.ExcludeRootFamilyRequest]) (*connect.Response[v1.ExcludeRootFamilyResponse], error)
 	ResumeRootFamily(context.Context, *connect.Request[v1.ResumeRootFamilyRequest]) (*connect.Response[v1.ResumeRootFamilyResponse], error)
+	// OverrideRootFamilyMeaning marks the MEANING of one saved Roots quiz result
+	// (attempt_id) correct or incorrect — never its sort. The result's overall
+	// verdict, status, quality and interval are recomputed like the original
+	// grade. Only the newest result of its family can be marked (RFQ-115); an
+	// unknown or foreign attempt is RFQ-114. Relearn never calls it.
+	OverrideRootFamilyMeaning(context.Context, *connect.Request[v1.OverrideRootFamilyMeaningRequest]) (*connect.Response[v1.OverrideRootFamilyMeaningResponse], error)
+	// UndoRootFamilyOverride restores the values a marked result had before
+	// (OverrideRootFamilyMeaningResponse's original_* fields).
+	UndoRootFamilyOverride(context.Context, *connect.Request[v1.UndoRootFamilyOverrideRequest]) (*connect.Response[v1.UndoRootFamilyOverrideResponse], error)
 }
 
 // NewQuizServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -812,6 +860,18 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(quizServiceMethods.ByName("ResumeRootFamily")),
 		connect.WithHandlerOptions(opts...),
 	)
+	quizServiceOverrideRootFamilyMeaningHandler := connect.NewUnaryHandler(
+		QuizServiceOverrideRootFamilyMeaningProcedure,
+		svc.OverrideRootFamilyMeaning,
+		connect.WithSchema(quizServiceMethods.ByName("OverrideRootFamilyMeaning")),
+		connect.WithHandlerOptions(opts...),
+	)
+	quizServiceUndoRootFamilyOverrideHandler := connect.NewUnaryHandler(
+		QuizServiceUndoRootFamilyOverrideProcedure,
+		svc.UndoRootFamilyOverride,
+		connect.WithSchema(quizServiceMethods.ByName("UndoRootFamilyOverride")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/api.v1.QuizService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case QuizServiceGetQuizOptionsProcedure:
@@ -872,6 +932,10 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 			quizServiceExcludeRootFamilyHandler.ServeHTTP(w, r)
 		case QuizServiceResumeRootFamilyProcedure:
 			quizServiceResumeRootFamilyHandler.ServeHTTP(w, r)
+		case QuizServiceOverrideRootFamilyMeaningProcedure:
+			quizServiceOverrideRootFamilyMeaningHandler.ServeHTTP(w, r)
+		case QuizServiceUndoRootFamilyOverrideProcedure:
+			quizServiceUndoRootFamilyOverrideHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -995,4 +1059,12 @@ func (UnimplementedQuizServiceHandler) ExcludeRootFamily(context.Context, *conne
 
 func (UnimplementedQuizServiceHandler) ResumeRootFamily(context.Context, *connect.Request[v1.ResumeRootFamilyRequest]) (*connect.Response[v1.ResumeRootFamilyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.ResumeRootFamily is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) OverrideRootFamilyMeaning(context.Context, *connect.Request[v1.OverrideRootFamilyMeaningRequest]) (*connect.Response[v1.OverrideRootFamilyMeaningResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.OverrideRootFamilyMeaning is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) UndoRootFamilyOverride(context.Context, *connect.Request[v1.UndoRootFamilyOverrideRequest]) (*connect.Response[v1.UndoRootFamilyOverrideResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.UndoRootFamilyOverride is not implemented"))
 }

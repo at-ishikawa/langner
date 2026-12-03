@@ -50,12 +50,36 @@ func (r *fakeRootFamilyRepo) FindSkips(context.Context, int64, []string) ([]lear
 	return out, nil
 }
 
-func (r *fakeRootFamilyRepo) CreateLogs(_ context.Context, logs []learning.RootFamilyLog) error {
+func (r *fakeRootFamilyRepo) CreateLogs(_ context.Context, logs []learning.RootFamilyLog) ([]int64, error) {
 	if r.createErr != nil {
-		return r.createErr
+		return nil, r.createErr
 	}
-	r.logs = append(r.logs, logs...)
-	return nil
+	ids := make([]int64, len(logs))
+	for i, l := range logs {
+		l.ID = int64(len(r.logs) + 1)
+		ids[i] = l.ID
+		r.logs = append(r.logs, l)
+	}
+	return ids, nil
+}
+
+func (r *fakeRootFamilyRepo) FindLog(_ context.Context, userID, id int64) (learning.RootFamilyLog, bool, error) {
+	for _, l := range r.logs {
+		if l.ID == id && l.UserID == userID {
+			return l, true, nil
+		}
+	}
+	return learning.RootFamilyLog{}, false, nil
+}
+
+func (r *fakeRootFamilyRepo) UpdateLog(_ context.Context, userID, id int64, v learning.RootFamilyLogValues) error {
+	for i, l := range r.logs {
+		if l.ID == id && l.UserID == userID {
+			r.logs[i].MeaningCorrect, r.logs[i].Status, r.logs[i].Quality, r.logs[i].IntervalDays = v.MeaningCorrect, v.Status, v.Quality, v.IntervalDays
+			return nil
+		}
+	}
+	return errors.New("no such log")
 }
 
 func (r *fakeRootFamilyRepo) Skip(_ context.Context, _ int64, key learning.RootFamilyKey, at time.Time) error {

@@ -104,6 +104,15 @@ service QuizService {
   // a deliberate action, separate from answering a round wrong.
   rpc ExcludeRootFamily(ExcludeRootFamilyRequest) returns (ExcludeRootFamilyResponse);
   rpc ResumeRootFamily(ResumeRootFamilyRequest) returns (ResumeRootFamilyResponse);
+  // OverrideRootFamilyMeaning marks the MEANING of one saved Roots quiz result
+  // (attempt_id) correct or incorrect — never its sort. The result's overall
+  // verdict, status, quality and interval are recomputed like the original
+  // grade. Only the newest result of its family can be marked (RFQ-115); an
+  // unknown or foreign attempt is RFQ-114. Relearn never calls it.
+  rpc OverrideRootFamilyMeaning(OverrideRootFamilyMeaningRequest) returns (OverrideRootFamilyMeaningResponse);
+  // UndoRootFamilyOverride restores the values a marked result had before
+  // (OverrideRootFamilyMeaningResponse's original_* fields).
+  rpc UndoRootFamilyOverride(UndoRootFamilyOverrideRequest) returns (UndoRootFamilyOverrideResponse);
 }
 
 message GetQuizOptionsRequest {
@@ -1055,6 +1064,9 @@ message RootFamilyResult {
   repeated RootFamilyMemberResult members = 14;
   string learned_at = 15;
   string next_review_date = 16;
+  // attempt_id is the saved result's id, which Mark as correct / incorrect
+  // and Undo name; 0 when nothing was saved (Relearn).
+  int64 attempt_id = 17;
 }
 
 message RootFamilyMemberResult {
@@ -1093,3 +1105,45 @@ message ResumeRootFamilyRequest {
 }
 
 message ResumeRootFamilyResponse {}
+
+message OverrideRootFamilyMeaningRequest {
+  int64 attempt_id = 1 [
+    (buf.validate.field).int64.gt = 0
+  ];
+  bool mark_correct = 2;
+}
+
+// RootFamilyOverrideValues are a saved result's graded values that an
+// override rewrites and Undo restores.
+message RootFamilyOverrideValues {
+  bool meaning_correct = 1;
+  string status = 2;
+  int32 quality = 3;
+  int32 interval_days = 4;
+}
+
+// OverrideRootFamilyMeaningResponse is the marked result. sorted_correctly is
+// unchanged; correct = sorted_correctly && meaning_correct.
+message OverrideRootFamilyMeaningResponse {
+  bool sorted_correctly = 1;
+  bool meaning_correct = 2;
+  bool correct = 3;
+  string next_review_date = 4;
+  RootFamilyOverrideValues original = 5;
+}
+
+message UndoRootFamilyOverrideRequest {
+  int64 attempt_id = 1 [
+    (buf.validate.field).int64.gt = 0
+  ];
+  RootFamilyOverrideValues original = 2 [
+    (buf.validate.field).required = true
+  ];
+}
+
+message UndoRootFamilyOverrideResponse {
+  bool sorted_correctly = 1;
+  bool meaning_correct = 2;
+  bool correct = 3;
+  string next_review_date = 4;
+}

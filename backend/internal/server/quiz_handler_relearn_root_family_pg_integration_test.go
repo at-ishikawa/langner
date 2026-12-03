@@ -147,9 +147,10 @@ func TestRelearnRootFamily_CrossNotebookCompanion_RealConfig_PG_Integration(t *t
 	// directly keeps every other notebook unplayed.
 	repo := bootstrap.BuildStateRepositories(f.cfg.Notebooks, f.cfg.Quiz, f.db).RootFamily
 	ducere := learning.RootFamilyKey{NotebookID: "roots-untyped", Origin: "ducere", Language: "Latin"}
-	require.NoError(t, repo.CreateLogs(context.Background(), []learning.RootFamilyLog{{
+	_, err = repo.CreateLogs(context.Background(), []learning.RootFamilyLog{{
 		UserID: userID, Key: ducere, Status: "misunderstood", Quality: 1, IntervalDays: 1, LearnedAt: time.Now().Add(-time.Hour),
-	}}))
+	}})
+	require.NoError(t, err)
 
 	t.Run("no other notebook played: counted as undrillable", func(t *testing.T) {
 		res := relearnStart(t, f.h, userID)

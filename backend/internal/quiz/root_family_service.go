@@ -314,6 +314,9 @@ type RootFamilyResult struct {
 	Members         []RootFamilyMemberResult
 	LearnedAt       string
 	NextReviewDate  string
+	// AttemptID is the saved root_family_logs row of this result, which Mark
+	// as correct / incorrect and Undo name; 0 when nothing was saved (Relearn).
+	AttemptID int64
 }
 
 // RootFamilyLookAlikeResult is the feedback for one look-alike of a round.
@@ -547,8 +550,7 @@ func (s *Service) SubmitRootFamilyRound(ctx context.Context, userID int64, sub R
 		if r.Correct {
 			status = notebook.LearnedStatusUnderstood
 		}
-		tentative := notebook.LearningRecord{Status: status, LearnedAt: notebook.NewDate(now), Quality: qualities[f], QuizType: string(notebook.QuizTypeRootFamily)}
-		interval, _ := s.calculator.NextIntervalForWrite(state.logs[r.Family.Key.Canonical()], tentative)
+		interval := s.rootFamilyInterval(state.logs[r.Family.Key.Canonical()], status, qualities[f], now)
 		logs[f] = learning.RootFamilyLog{
 			UserID: userID, Key: r.Family.Key, Status: string(status),
 			SortedCorrectly: r.SortedCorrectly, MeaningCorrect: r.MeaningCorrect, MeaningAnswer: r.MeaningAnswer,
@@ -557,13 +559,27 @@ func (s *Service) SubmitRootFamilyRound(ctx context.Context, userID int64, sub R
 		saved := savedAttempt(&learning.LearningLog{LearnedAt: now, IntervalDays: interval})
 		r.LearnedAt, r.NextReviewDate = saved.LearnedAt, saved.NextReviewDate
 	}
-	if err := s.rootFamilyRepo.CreateLogs(ctx, logs); err != nil {
+	ids, err := s.rootFamilyRepo.CreateLogs(ctx, logs)
+	if err != nil {
 		if apperr.CodeOf(err) == apperr.Unknown {
 			err = apperr.Errorf(apperr.RootFamilySaveFailed, "save root family round: %w", err)
 		}
 		return RootFamilyRoundResult{}, err
 	}
+	for f := range result.Families {
+		result.Families[f].AttemptID = ids[f]
+	}
 	return result, nil
+}
+
+// rootFamilyInterval is THE interval of a graded root family attempt: the
+// calculator's next interval after the family's earlier logs (older, newest
+// first) for an attempt of status and quality at learnedAt. Grading a round
+// and marking a result correct / incorrect both use it.
+func (s *Service) rootFamilyInterval(older []notebook.LearningRecord, status notebook.LearnedStatus, quality int, learnedAt time.Time) int {
+	tentative := notebook.LearningRecord{Status: status, LearnedAt: notebook.NewDate(learnedAt), Quality: quality, QuizType: string(notebook.QuizTypeRootFamily)}
+	interval, _ := s.calculator.NextIntervalForWrite(older, tentative)
+	return interval
 }
 
 func rootFamilyMemberResults(family RootFamily, familyIndex, matchedGroup int, placements []rootFamilyPlacement) []RootFamilyMemberResult {
