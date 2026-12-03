@@ -95,13 +95,25 @@ const partOptions: { key: Part; title: string; description: string }[] = [
 const sessionOrder: Part[] = ["reverse", "standard", "roots"];
 const partTitle: Record<Part, string> = { standard: "Standard", reverse: "Reverse", roots: "Roots" };
 
-// countText is a picker row's count: words for the ticked directions, root
-// families for Roots.
+// countText is a picker row's count: one total of what the ticked parts ask
+// (words for the directions plus root families for Roots). The line above
+// Start breaks the total down by kind.
 function countText(words: number, roots: number, wordsOn: boolean, rootsOn: boolean): string {
-  const parts: string[] = [];
-  if (wordsOn) parts.push(String(words));
-  if (rootsOn) parts.push(`${roots} ${roots === 1 ? "root" : "roots"}`);
-  return parts.join(" · ");
+  return String((wordsOn ? words : 0) + (rootsOn ? roots : 0));
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+// selectionText is the line above Start: the total selected, broken down by
+// kind when the session mixes words and root families.
+function selectionText(words: number, roots: number, wordsOn: boolean, rootsOn: boolean): string {
+  if (wordsOn && rootsOn) {
+    return `${plural(words + roots, "item", "items")} selected (${plural(words, "word", "words")}, ${plural(roots, "root family", "root families")})`;
+  }
+  if (rootsOn) return `${plural(roots, "root family", "root families")} selected`;
+  return `${plural(words, "word", "words")} selected`;
 }
 
 // partsHint says what the ticked parts ask, in session order.
@@ -449,12 +461,7 @@ export default function QuizHubPage() {
       },
       { words: 0, roots: 0 },
     );
-  const selectedText = [
-    wordsOn ? `${selectedTotals.words} words` : "",
-    rootsOn ? `${selectedTotals.roots} root ${selectedTotals.roots === 1 ? "family" : "families"}` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const selectedText = selectionText(selectedTotals.words, selectedTotals.roots, wordsOn, rootsOn);
 
   const handleTabChange = (newTab: Tab) => {
     setTab(newTab);
@@ -924,7 +931,7 @@ export default function QuizHubPage() {
 
             {displayedNotebooks.length > 0 && (
               <Box mt={4} textAlign="center">
-                <Text fontWeight="bold">{selectedText} selected</Text>
+                <Text fontWeight="bold">{selectedText}</Text>
               </Box>
             )}
           </Box>

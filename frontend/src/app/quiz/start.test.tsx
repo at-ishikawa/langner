@@ -334,8 +334,8 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     // Only notebooks with root families due are listed, counted in roots.
     expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /English Phrases/ })).not.toBeInTheDocument();
-    expect(countOf("Idioms")).toMatch(/2 roots$/);
-    expect(countOf("Word Roots")).toMatch(/1 root$/);
+    expect(countOf("Idioms")).toMatch(/2$/);
+    expect(countOf("Word Roots")).toMatch(/1$/);
     expect(screen.queryByText("Include unstudied words")).not.toBeInTheDocument();
 
     await toggle(user, /All notebooks/);
@@ -358,13 +358,13 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     await toggle(user, /^Roots/);
     expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
     // Counts per kind: Standard words, then root families.
-    expect(countOf("English Phrases")).toMatch(/2 · 0 roots$/);
-    expect(countOf("Idioms")).toMatch(/4 · 2 roots$/);
-    expect(countOf("Word Roots")).toMatch(/0 · 1 root$/);
+    expect(countOf("English Phrases")).toMatch(/2$/);
+    expect(countOf("Idioms")).toMatch(/6$/);
+    expect(countOf("Word Roots")).toMatch(/1$/);
     expect(screen.getByText("One session asks Standard, then Roots.")).toBeInTheDocument();
 
     await toggle(user, /All notebooks/);
-    expect(screen.getByText("6 words · 3 root families selected")).toBeInTheDocument();
+    expect(screen.getByText("9 items selected (6 words, 3 root families)")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start" }));
 
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/quiz/vocabulary"));
@@ -392,14 +392,14 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     expect(
       await screen.findByText("One session asks Reverse, then Standard, then Roots. A word due both ways is asked once, in Standard."),
     ).toBeInTheDocument();
-    expect(countOf("Idioms")).toMatch(/5 · 2 roots$/);
+    expect(countOf("Idioms")).toMatch(/7$/);
 
     // Narrow Idioms to Unit 1: its words and its root families.
     await user.click(screen.getAllByRole("button", { name: "Show sections" })[0]);
-    expect(countOf("Unit 1")).toMatch(/4 · 2 roots$/);
-    expect(countOf("Unit 2")).toMatch(/1 · 0 roots$/);
+    expect(countOf("Unit 1")).toMatch(/6$/);
+    expect(countOf("Unit 2")).toMatch(/1$/);
     await toggle(user, /Unit 1/);
-    expect(screen.getByText("4 words · 2 root families selected")).toBeInTheDocument();
+    expect(screen.getByText("6 items selected (4 words, 2 root families)")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start" }));
 
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/quiz/vocabulary"));
