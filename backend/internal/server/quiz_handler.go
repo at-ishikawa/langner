@@ -205,11 +205,15 @@ func toProtoWordDetail(wd quiz.WordDetail) *apiv1.WordDetail {
 	if wd.Origin == "" && wd.Pronunciation == "" && wd.PartOfSpeech == "" && len(wd.Synonyms) == 0 && len(wd.Antonyms) == 0 && wd.Memo == "" && len(wd.OriginParts) == 0 {
 		return nil
 	}
-	var parts []*apiv1.WordOriginPart
-	for _, p := range wd.OriginParts {
-		parts = append(parts, &apiv1.WordOriginPart{Origin: p.Origin, Type: p.Type, Language: p.Language, Meaning: p.Meaning})
+	return &apiv1.WordDetail{Origin: wd.Origin, Pronunciation: wd.Pronunciation, PartOfSpeech: wd.PartOfSpeech, Synonyms: wd.Synonyms, Antonyms: wd.Antonyms, Memo: wd.Memo, OriginParts: wordOriginPartsToProto(wd.OriginParts)}
+}
+
+func wordOriginPartsToProto(parts []quiz.WordOriginPart) []*apiv1.WordOriginPart {
+	var out []*apiv1.WordOriginPart
+	for _, p := range parts {
+		out = append(out, &apiv1.WordOriginPart{Origin: p.Origin, Type: p.Type, Language: p.Language, Meaning: p.Meaning})
 	}
-	return &apiv1.WordDetail{Origin: wd.Origin, Pronunciation: wd.Pronunciation, PartOfSpeech: wd.PartOfSpeech, Synonyms: wd.Synonyms, Antonyms: wd.Antonyms, Memo: wd.Memo, OriginParts: parts}
+	return out
 }
 
 // resolveNotebookSections normalises a quiz request's notebook selection.

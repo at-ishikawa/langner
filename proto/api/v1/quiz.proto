@@ -1125,6 +1125,9 @@ message RootFamilyMemberResult {
   // placed_group is the 1-based group the word was put in, 0 for "Not
   // related" (only meaningful when in_round).
   int32 placed_group = 5;
+  // parts is the word's full origin breakdown (prefixes, roots, suffixes) with
+  // their meanings, in its origin_parts order.
+  repeated WordOriginPart parts = 6;
 }
 
 message RootFamilyLookAlikeResult {

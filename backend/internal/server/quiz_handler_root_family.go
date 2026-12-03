@@ -176,6 +176,7 @@ func rootFamilyRoundResultToProto(result quiz.RootFamilyRoundResult) ([]*apiv1.R
 		for _, m := range r.Members {
 			pr.Members = append(pr.Members, &apiv1.RootFamilyMemberResult{
 				Word: m.Word, Meaning: m.Meaning, InRound: m.InRound, PlacedCorrectly: m.PlacedCorrectly, PlacedGroup: int32(m.PlacedGroup + 1),
+				Parts: wordOriginPartsToProto(m.Parts),
 			})
 		}
 		families = append(families, pr)

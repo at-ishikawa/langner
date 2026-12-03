@@ -12,6 +12,7 @@ import {
 } from "@/lib/client";
 import { PronounceButton } from "@/components/PronounceButton";
 import { rootFamilyKeyId } from "@/lib/rootFamily";
+import { OriginBreakdown } from "@/components/OriginBreakdown";
 
 // RootFamilyMark is what Undo restores after a family's meaning was marked:
 // the verdict before the mark and, in the Roots quiz, the saved values.
@@ -298,6 +299,7 @@ function FamilyCard({
               <Text fontSize="sm" color="fg.muted" css={{ overflowWrap: "anywhere" }}>
                 {m.meaning}
               </Text>
+              {(m.parts ?? []).length > 0 && <OriginBreakdown parts={m.parts} />}
               {misplaced && (
                 <Text fontSize="xs" color="red.fg">
                   You put it in {placedLabel(m.placedGroup)}; it belongs to {family.origin}.

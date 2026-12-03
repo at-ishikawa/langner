@@ -350,3 +350,35 @@ func TestRootFamily_RealConfig_PG_Integration(t *testing.T) {
 		assert.Equal(t, before, f.count(t, `SELECT count(*) FROM root_family_logs`))
 	})
 }
+
+// The feedback breaks every word of a family down into ALL its origin parts —
+// prefixes and suffixes too, with the meanings the etymology notebook
+// declares — resolved the same way the word joined the family.
+func TestRootFamily_MemberOriginBreakdown_RealConfig_PG_Integration(t *testing.T) {
+	f := setupRootFamilyFixture(t)
+	userID, err := dbseed.SeedUser(context.Background(), f.db, "root-family-breakdown", "")
+	require.NoError(t, err)
+
+	var parts []*apiv1.WordOriginPart
+	for _, round := range f.start(t, f.h, userID) {
+		res, err := f.h.SubmitRootFamilyRound(userCtx(userID), connect.NewRequest(answer(t, round, false)))
+		require.NoError(t, err)
+		for _, fam := range res.Msg.GetFamilies() {
+			for _, m := range fam.GetMembers() {
+				if fam.GetOrigin() == "glorbare" && m.GetWord() == "reglorbant" {
+					parts = m.GetParts()
+				}
+			}
+		}
+	}
+	type part struct{ Origin, Type, Meaning string }
+	var got []part
+	for _, p := range parts {
+		got = append(got, part{p.GetOrigin(), p.GetType(), p.GetMeaning()})
+	}
+	assert.Equal(t, []part{
+		{"re", "prefix", "again, back"},
+		{"glorbare", "root", "to shine"},
+		{"ant", "suffix", "one who, that which"},
+	}, got, "reglorbant's breakdown, in its origin_parts order")
+}

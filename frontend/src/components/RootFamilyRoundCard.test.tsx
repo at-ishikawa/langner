@@ -52,7 +52,13 @@ const response = {
       nextReviewDate: "",
       members: [
         { word: "glorbescent", meaning: "beginning to shine", inRound: false, placedCorrectly: false, placedGroup: 0 },
-        { word: "glorbify", meaning: "to make something shine", inRound: true, placedCorrectly: true, placedGroup: 1 },
+        {
+          word: "glorbify", meaning: "to make something shine", inRound: true, placedCorrectly: true, placedGroup: 1,
+          parts: [
+            { origin: "glorbare", type: "root", language: "Latin", meaning: "to shine" },
+            { origin: "-ify", type: "suffix", language: "Latin", meaning: "to make" },
+          ],
+        },
         { word: "glorpish", meaning: "slightly shiny", inRound: true, placedCorrectly: false, placedGroup: 2 },
       ],
     },
@@ -184,6 +190,21 @@ describe("RootFamilyRoundCard", () => {
     expect(within(cards[0]).getByText("You put it in Group 2; it belongs to glorbare.")).toBeInTheDocument();
     expect(within(cards[1]).getByText(/You wrote: “to throw”/)).toBeInTheDocument();
     expect(screen.getByText("from an unrelated word for a small cup")).toBeInTheDocument();
+  });
+
+  it("breaks each word of a family down into all its origin parts", async () => {
+    vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(response);
+    renderCard();
+    sortAll();
+    nameGroups();
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+    const word = (await screen.findByText("to make something shine")).parentElement!;
+    for (const text of ["glorbare", "(to shine)", "-ify", "(to make)", "suffix", "+"]) {
+      expect(within(word).getByText(text)).toBeInTheDocument();
+    }
+    // A word without parts shows no breakdown.
+    const other = screen.getByText("slightly shiny").parentElement!;
+    expect(within(other).queryByText("+")).not.toBeInTheDocument();
   });
 
   it("shows the error code of a failed submit and stays on the round", async () => {

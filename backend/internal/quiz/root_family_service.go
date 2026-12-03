@@ -385,6 +385,7 @@ type RootFamilySubmission struct {
 type RootFamilyMemberResult struct {
 	Word            string
 	Meaning         string
+	Parts           []WordOriginPart
 	InRound         bool
 	PlacedCorrectly bool
 	PlacedGroup     int // group index the word was put in, -1 for "Not related"
@@ -727,7 +728,7 @@ func rootFamilyMemberResults(family RootFamily, familyIndex, matchedGroup int, p
 	}
 	out := make([]RootFamilyMemberResult, len(family.Members))
 	for i, m := range family.Members {
-		out[i] = RootFamilyMemberResult{Word: m.Word, Meaning: m.Meaning, PlacedGroup: -1}
+		out[i] = RootFamilyMemberResult{Word: m.Word, Meaning: m.Meaning, Parts: m.Parts, PlacedGroup: -1}
 		g, inRound := where[normalizeRootField(m.Word)]
 		if !inRound {
 			continue

@@ -48,6 +48,9 @@ type RootFamily struct {
 type RootFamilyMember struct {
 	Word    string
 	Meaning string
+	// Parts is the word's full origin breakdown (prefixes, roots, suffixes,
+	// in its origin_parts order), each resolved the way family membership is.
+	Parts []WordOriginPart
 	// families holds the canonical keys of EVERY root family the word belongs
 	// to (two or more for a word built from several roots).
 	families []string
@@ -82,7 +85,7 @@ func isRootOrigin(o notebook.EtymologyOrigin) bool {
 // one notebook's origins, and whether that origin is a root. The reference's
 // sense must match; a reference without a sense falls back to the first
 // declared sense, and one without a language to any language.
-func resolveRootRef(nb rootFamilyOrigins, ref notebook.OriginPartRef) (learning.RootFamilyKey, bool, bool) {
+func resolveRootRef(nb rootFamilyOrigins, ref notebook.OriginPartRef) (learning.RootFamilyKey, notebook.EtymologyOrigin, bool) {
 	origin, language, sense := normalizeRootField(ref.Origin), normalizeRootField(ref.Language), normalizeRootField(ref.Sense)
 	matches := func(o notebook.EtymologyOrigin, exactSense bool) bool {
 		if normalizeRootField(o.Origin) != origin {
@@ -100,11 +103,11 @@ func resolveRootRef(nb rootFamilyOrigins, ref notebook.OriginPartRef) (learning.
 		for _, o := range nb.origins {
 			if matches(o, exact) {
 				key := learning.RootFamilyKey{NotebookID: nb.notebookID, Origin: o.Origin, Language: o.Language, Sense: o.Sense}
-				return key, isRootOrigin(o), true
+				return key, o, true
 			}
 		}
 	}
-	return learning.RootFamilyKey{}, false, false
+	return learning.RootFamilyKey{}, notebook.EtymologyOrigin{}, false
 }
 
 // buildRootFamilies groups words into root families. Only root-type origins
@@ -137,6 +140,7 @@ func buildRootFamilies(notebooks []rootFamilyOrigins, words []rootFamilyWord) []
 		word, meaning string
 		families      map[string]bool
 		order         []string
+		parts         []WordOriginPart
 	}
 	byWord := make(map[string]*wordInfo)
 	var wordOrder []string
@@ -154,20 +158,30 @@ func buildRootFamilies(notebooks []rootFamilyOrigins, words []rootFamilyWord) []
 		if info.meaning == "" {
 			info.meaning = w.meaning
 		}
+		var parts []WordOriginPart
 		for _, ref := range w.refs {
-			key, isRoot, ok := resolveRootRefInNotebooks(byID, notebooks, w.bookID, ref)
-			if !ok || !isRoot || info.families[key.Canonical()] {
+			key, o, ok := resolveRootRefInNotebooks(byID, notebooks, w.bookID, ref)
+			if !ok {
+				// Undeclared: shown as written, without a meaning.
+				parts = append(parts, WordOriginPart{Origin: ref.Origin, Language: ref.Language})
+				continue
+			}
+			parts = append(parts, WordOriginPart{Origin: o.Origin, Type: o.Type, Language: o.Language, Meaning: o.Meaning})
+			if !isRootOrigin(o) || info.families[key.Canonical()] {
 				continue
 			}
 			info.families[key.Canonical()] = true
 			info.order = append(info.order, key.Canonical())
+		}
+		if info.parts == nil {
+			info.parts = parts
 		}
 	}
 	for _, lower := range wordOrder {
 		info := byWord[lower]
 		for _, canon := range info.order {
 			f := &families[index[canon]]
-			f.Members = append(f.Members, RootFamilyMember{Word: info.word, Meaning: info.meaning, families: info.order})
+			f.Members = append(f.Members, RootFamilyMember{Word: info.word, Meaning: info.meaning, Parts: info.parts, families: info.order})
 		}
 	}
 	for i := range families {
@@ -178,21 +192,21 @@ func buildRootFamilies(notebooks []rootFamilyOrigins, words []rootFamilyWord) []
 	return families
 }
 
-func resolveRootRefInNotebooks(byID map[string]rootFamilyOrigins, sorted []rootFamilyOrigins, bookID string, ref notebook.OriginPartRef) (learning.RootFamilyKey, bool, bool) {
+func resolveRootRefInNotebooks(byID map[string]rootFamilyOrigins, sorted []rootFamilyOrigins, bookID string, ref notebook.OriginPartRef) (learning.RootFamilyKey, notebook.EtymologyOrigin, bool) {
 	if nb, ok := byID[bookID]; ok {
-		if key, isRoot, found := resolveRootRef(nb, ref); found {
-			return key, isRoot, true
+		if key, o, found := resolveRootRef(nb, ref); found {
+			return key, o, true
 		}
 	}
 	for _, nb := range sorted {
 		if nb.notebookID == bookID {
 			continue
 		}
-		if key, isRoot, found := resolveRootRef(nb, ref); found {
-			return key, isRoot, true
+		if key, o, found := resolveRootRef(nb, ref); found {
+			return key, o, true
 		}
 	}
-	return learning.RootFamilyKey{}, false, false
+	return learning.RootFamilyKey{}, notebook.EtymologyOrigin{}, false
 }
 
 // mergeRootOrigin folds one declaration of the family's origin into it: every
