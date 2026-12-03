@@ -126,7 +126,7 @@ Browse your vocabulary and etymology notebooks to review what you've been studyi
 Test yourself with several quiz modes, all powered by spaced repetition:
 
 **Vocabulary Quizzes**
-- **Notebook words** - Quiz the words in your notebooks. Tick any mix of:
+- **Notebook words** - Quiz the words in your notebooks. All three of these are ticked to start with; untick any you want to skip:
   - **Standard** - See a word, type its meaning
   - **Reverse** - See a meaning and context, type the word. Any form of the word counts, including the exact form the example sentence uses ("stepped on my toes" for "step on someone's toes"). A misspelled single word counts as wrong, while small typos in idioms and phrases are forgiven
   - **Roots** - Sort words by their root and name it (see **Roots** below)

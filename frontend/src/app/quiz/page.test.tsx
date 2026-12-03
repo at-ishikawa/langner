@@ -19,6 +19,7 @@ vi.mock("next/link", () => ({
 vi.mock("@/lib/client", () => ({
   quizClient: {
     getQuizOptions: vi.fn().mockResolvedValue({ notebooks: [] }),
+    getRootFamilyOptions: vi.fn().mockResolvedValue({ notebooks: [], excludedFamilies: [] }),
   },
 }));
 
@@ -101,14 +102,15 @@ describe("QuizHubPage", () => {
     expect(screen.queryByText("Reverse")).not.toBeInTheDocument();
   });
 
-  it("selecting notebook words shows the Standard and Reverse directions and Start", async () => {
+  it("selecting notebook words shows Standard, Reverse and Roots, all ticked, and Start", async () => {
     renderPage();
     await waitFor(() => {
       expect(screen.getByText("Notebook words")).toBeInTheDocument();
     });
     fireEvent.click(screen.getByText("Notebook words"));
     expect(screen.getByRole("checkbox", { name: /Standard/ })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /Reverse/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Reverse/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Roots/ })).toBeChecked();
     expect(screen.getByText("See a word, type its meaning")).toBeInTheDocument();
     expect(screen.getByText("See a meaning, type the word")).toBeInTheDocument();
     expect(screen.getByText("Start")).toBeInTheDocument();

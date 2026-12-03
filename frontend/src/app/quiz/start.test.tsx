@@ -100,11 +100,17 @@ const toggle = (user: ReturnType<typeof userEvent.setup>, name: RegExp) =>
 const countOf = (name: string) =>
   screen.getByRole("checkbox", { name: new RegExp(name) }).closest("label")!.textContent;
 
-async function openWords() {
+// openWords opens Notebook words with exactly the parts ticked (every part is
+// ticked by default).
+async function openWords(ticked: string[] = ["Standard"]) {
   const user = userEvent.setup();
   renderPage();
   await waitFor(() => expect(screen.getByText("Notebook words")).toBeInTheDocument());
   await user.click(screen.getByText("Notebook words"));
+  for (const part of ["Standard", "Reverse", "Roots"]) {
+    const box = screen.getByRole("checkbox", { name: new RegExp(`^${part}`) });
+    if ((box as HTMLInputElement).checked !== ticked.includes(part)) await user.click(box);
+  }
   return user;
 }
 
@@ -305,11 +311,23 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     expect(screen.getByText("Vocabulary")).toBeInTheDocument();
     expect(screen.getByText("Relearn")).toBeInTheDocument();
     expect(screen.queryByText("Roots")).not.toBeInTheDocument();
-    expect(client.quizClient.getRootFamilyOptions).not.toHaveBeenCalled();
 
     await userEvent.setup().click(screen.getByText("Notebook words"));
-    expect(screen.getByRole("checkbox", { name: /^Roots/ })).not.toBeChecked();
     expect(screen.getByText("Sort words by their root and name it")).toBeInTheDocument();
+  });
+
+  it("ticks Standard, Reverse and Roots by default and counts all three", async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Notebook words")).toBeInTheDocument());
+    await userEvent.setup().click(screen.getByText("Notebook words"));
+    for (const part of [/^Standard/, /^Reverse/, /^Roots/]) {
+      expect(screen.getByRole("checkbox", { name: part })).toBeChecked();
+    }
+    expect(screen.getByText("One session asks Reverse, then Standard, then Roots. A word due both ways is asked once, in Standard.")).toBeInTheDocument();
+    expect(client.quizClient.getRootFamilyOptions).toHaveBeenCalledTimes(1);
+    // Idioms: 5 words (Standard + Reverse, a word due both ways once) + 2 root families.
+    expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
+    expect(countOf("Idioms")).toMatch(/7$/);
   });
 
   it("opens the old /quiz?tab=roots link as Notebook words with only Roots ticked", async () => {

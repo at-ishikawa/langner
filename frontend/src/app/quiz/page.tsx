@@ -146,13 +146,14 @@ export default function QuizHubPage() {
   const { user } = useSession();
   const [tab, setTab] = useState<Tab>("vocabulary");
   const [selectedVocabMode, setSelectedVocabMode] = useState<VocabMode | null>(null);
-  // parts picks what a "words" session asks; at least one is needed.
+  // parts picks what a "words" session asks; at least one is needed. A
+  // session asks all three unless the learner unticks some.
   const [parts, setParts] = useState<Record<Part, boolean>>({
     standard: true,
-    reverse: false,
-    roots: false,
+    reverse: true,
+    roots: true,
   });
-  // rootOptions is GetRootFamilyOptions, loaded the first time Roots is ticked;
+  // rootOptions is GetRootFamilyOptions, loaded once Roots is ticked;
   // rootError is its coded failure, which blocks a session with Roots.
   const [rootOptions, setRootOptions] = useState<RootOptions | null>(null);
   const [rootError, setRootError] = useState<string | null>(null);
@@ -186,22 +187,16 @@ export default function QuizHubPage() {
     feedbackInterval.toString(),
   );
 
-  // Re-fetch the notebook summary list whenever includeUnstudied flips
-  // so per-notebook + per-section counts match what the actual quiz
-  // will load. Only the FIRST fetch shows the full-page spinner; toggle-
-  // driven refetches keep the current list visible and swap counts in
-  // place when the response arrives — toggling the switch shouldn't feel
-  // like a page reload. initialLoadRef gates that distinction.
-  // loadRootOptions fetches the root families once, when Roots is first
-  // ticked: a learner who never ticks Roots never needs them.
-  const loadRootOptions = () => {
-    if (rootOptionsRequested.current) return;
+  // Fetch the root families once, while Roots is ticked: a learner who
+  // unticks Roots before it loads never needs them.
+  useEffect(() => {
+    if (!parts.roots || rootOptionsRequested.current) return;
     rootOptionsRequested.current = true;
     quizClient
       .getRootFamilyOptions({})
       .then((res) => setRootOptions({ notebooks: res.notebooks ?? [], excluded: res.excludedFamilies ?? [] }))
       .catch((e) => setRootError(messageForActionError(e, "Couldn't load the root families.")));
-  };
+  }, [parts.roots]);
 
   // Open the Relearn tab when arrived at via /quiz?tab=relearn (from the
   // relearn complete screen's "Relearn again", or a session that ended empty).
@@ -214,10 +209,15 @@ export default function QuizHubPage() {
     } else if (t === "roots") {
       setSelectedVocabMode("words");
       setParts({ standard: false, reverse: false, roots: true });
-      loadRootOptions();
     }
   }, []);
 
+  // Re-fetch the notebook summary list whenever includeUnstudied flips
+  // so per-notebook + per-section counts match what the actual quiz
+  // will load. Only the FIRST fetch shows the full-page spinner; toggle-
+  // driven refetches keep the current list visible and swap counts in
+  // place when the response arrives — toggling the switch shouldn't feel
+  // like a page reload. initialLoadRef gates that distinction.
   const initialLoadRef = useRef(true);
   useEffect(() => {
     if (initialLoadRef.current) {
@@ -234,7 +234,8 @@ export default function QuizHubPage() {
   }, [includeUnstudied]);
 
   // Deep link from the Today dashboard: ?notebook=<id> opens the vocabulary
-  // planner focused on that one notebook — standard mode, the notebook
+  // planner focused on that one notebook — Standard only (the words due the
+  // Today page counted for it), the notebook
   // pre-picked and expanded to its chapters — so starting a bounded session is
   // one more tap. Applied ONCE, and only after the notebook list has loaded:
   // selecting before the fetch resolves would be wiped by the effect that
@@ -471,7 +472,6 @@ export default function QuizHubPage() {
   };
 
   const togglePart = (part: Part) => {
-    if (part === "roots" && !parts.roots) loadRootOptions();
     setParts((prev) => ({ ...prev, [part]: !prev[part] }));
   };
 
