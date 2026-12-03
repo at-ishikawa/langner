@@ -458,3 +458,57 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
   });
 });
+
+describe("QuizHubPage Roots count is what the session saves", () => {
+  // The server's rounds per notebook: each round's targets are the due
+  // families it saves; the other families are uncounted companions. Their
+  // targets add up to the options' due counts (idioms 2, word-roots 1).
+  const key = (notebookId: string, origin: string) => ({ notebookId, origin, language: "Latin", sense: "" });
+  const roundsOf: Record<string, unknown[]> = {
+    idioms: [{
+      families: [key("idioms", "glorbare"), key("idioms", "vexanare"), key("idioms", "plimtor")],
+      targets: [key("idioms", "glorbare"), key("idioms", "vexanare")],
+      words: [], hasNotRelatedGroup: false,
+    }],
+    "word-roots": [{
+      families: [key("word-roots", "dravare"), key("idioms", "glorbare")],
+      targets: [key("word-roots", "dravare")],
+      words: [], hasNotRelatedGroup: false,
+    }],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useQuizStore.getState().reset();
+    useRootFamilyStore.getState().reset();
+    pushMock.mockReset();
+    window.history.pushState({}, "", "/quiz");
+    vi.mocked(client.quizClient.getQuizOptions).mockResolvedValue({
+      notebooks: mockNotebooks,
+    } as unknown as Resolved<typeof client.quizClient.getQuizOptions>);
+    vi.mocked(client.quizClient.getRootFamilyOptions).mockResolvedValue({
+      notebooks: rootNotebooks, excludedFamilies: [],
+    } as unknown as Resolved<typeof client.quizClient.getRootFamilyOptions>);
+    vi.mocked(client.quizClient.startRootFamilyQuiz).mockImplementation((async (req: { notebookIds: string[] }) => ({
+      rounds: req.notebookIds.flatMap((id) => roundsOf[id]),
+    })) as unknown as typeof client.quizClient.startRootFamilyQuiz);
+  });
+
+  for (const selection of [["Idioms"], ["Word Roots"], ["Idioms", "Word Roots"]]) {
+    it(`counts the targets, not the companions: ${selection.join(" + ")}`, async () => {
+      const user = await openWords(["Roots"]);
+      for (const name of selection) {
+        await user.click(await screen.findByRole("checkbox", { name: new RegExp(name) }));
+      }
+      const shown = Number(/^(\d+) root famil/.exec(screen.getByText(/root famil(y|ies) selected$/).textContent!)![1]);
+      await user.click(screen.getByRole("button", { name: "Start" }));
+      await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/quiz/vocabulary"));
+
+      const rounds = useRootFamilyStore.getState().rounds;
+      const targets = rounds.reduce((n, r) => n + r.targets.length, 0);
+      const families = rounds.reduce((n, r) => n + r.families.length, 0);
+      expect(shown).toBe(targets);
+      expect(families).toBeGreaterThan(targets);
+    });
+  }
+});

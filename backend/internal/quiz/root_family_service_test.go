@@ -121,7 +121,7 @@ func sortRound(t *testing.T, svc *Service, round RootFamilyRound, meaning func(R
 	t.Helper()
 	catalog, err := svc.loadRootFamilyCatalog(0)
 	require.NoError(t, err)
-	sub := RootFamilySubmission{Families: round.Families, Groups: make([]RootFamilyGroup, len(round.Families))}
+	sub := RootFamilySubmission{Families: round.Families, Targets: round.Targets, Groups: make([]RootFamilyGroup, len(round.Families))}
 	for i, k := range round.Families {
 		f, ok := catalog.find(k)
 		require.True(t, ok)
@@ -251,22 +251,34 @@ func TestSubmitRootFamilyRound(t *testing.T) {
 	})
 
 	t.Run("a correct round grows the family's interval; a wrong one makes it due again", func(t *testing.T) {
-		repo := &fakeRootFamilyRepo{}
-		svc := newRootFamilyService(t, mock.NewClient(), repo)
-		round := startDemo(t, svc, 1)[0]
-		earlier := time.Now().AddDate(0, 0, -3)
-		for _, k := range round.Families {
-			repo.logs = append(repo.logs, learning.RootFamilyLog{Key: k, Status: "understood", Quality: 4, IntervalDays: 3, LearnedAt: earlier})
+		// Each family of the round was answered right 3 days ago with a
+		// 3-day interval, so it is due again now.
+		seededRound := func() (*Service, *fakeRootFamilyRepo, RootFamilyRound) {
+			repo := &fakeRootFamilyRepo{}
+			svc := newRootFamilyService(t, mock.NewClient(), repo)
+			round := startDemo(t, svc, 1)[0]
+			earlier := time.Now().AddDate(0, 0, -3).Add(-time.Minute)
+			for _, k := range round.Families {
+				repo.logs = append(repo.logs, learning.RootFamilyLog{Key: k, Status: "understood", Quality: 4, IntervalDays: 3, LearnedAt: earlier})
+			}
+			return svc, repo, round
 		}
-		seeded := len(repo.logs)
 
+		svc, repo, round := seededRound()
+		seeded := len(repo.logs)
 		_, err := svc.SubmitRootFamilyRound(ctx, 0, sortRound(t, svc, round, correctMeaning))
 		require.NoError(t, err)
+		require.Len(t, repo.logs[seeded:], len(round.Targets))
 		for _, l := range repo.logs[seeded:] {
 			assert.Equal(t, "understood", l.Status)
 			assert.Greater(t, l.IntervalDays, 3, "family %s", l.Key.Canonical())
 		}
+		// Answered right, the round is not due any more: submitting it again
+		// saves nothing.
+		_, err = svc.SubmitRootFamilyRound(ctx, 0, sortRound(t, svc, round, correctMeaning))
+		assert.Equal(t, apperr.RootFamilyTargetMismatch, apperr.CodeOf(err))
 
+		svc, repo, round = seededRound()
 		seeded = len(repo.logs)
 		_, err = svc.SubmitRootFamilyRound(ctx, 0, sortRound(t, svc, round, func(RootFamily) string { return "" }))
 		require.NoError(t, err)
@@ -276,6 +288,34 @@ func TestSubmitRootFamilyRound(t *testing.T) {
 		opts, err := svc.RootFamilyOptions(ctx, 0)
 		require.NoError(t, err)
 		assert.Equal(t, 4, demoSummary(t, opts).DueFamilyCount, "the missed families are due again, the others were never studied")
+	})
+
+	t.Run("a companion that isn't due is graded for the feedback but not saved", func(t *testing.T) {
+		repo := &fakeRootFamilyRepo{}
+		svc := newRootFamilyService(t, mock.NewClient(), repo)
+		recent := time.Now().Add(-time.Hour)
+		for _, o := range []string{"glorbare", "vexanare", "skarvus"} {
+			repo.logs = append(repo.logs, learning.RootFamilyLog{Key: demoKey(t, svc, o), Status: "understood", Quality: 4, IntervalDays: 7, LearnedAt: recent})
+		}
+		seeded := len(repo.logs)
+		opts, err := svc.RootFamilyOptions(ctx, 0)
+		require.NoError(t, err)
+		require.Equal(t, 1, demoSummary(t, opts).DueFamilyCount, "only plimtor is due")
+
+		rounds := startDemo(t, svc, 1)
+		require.Len(t, rounds, 1)
+		require.Len(t, rounds[0].Families, 2, "plimtor needs a companion to sort against")
+		require.Equal(t, []learning.RootFamilyKey{demoKey(t, svc, "plimtor")}, rounds[0].Targets)
+		res, err := svc.SubmitRootFamilyRound(ctx, 0, sortRound(t, svc, rounds[0], correctMeaning))
+		require.NoError(t, err)
+		for _, r := range res.Families {
+			counted := r.Family.Origin == "plimtor"
+			assert.Equal(t, counted, r.Counted, r.Family.Origin)
+			assert.Equal(t, counted, r.AttemptID != 0, r.Family.Origin)
+			assert.Equal(t, counted, r.NextReviewDate != "", r.Family.Origin)
+		}
+		require.Len(t, repo.logs[seeded:], 1, "one row: the due family's")
+		assert.Equal(t, "plimtor", repo.logs[seeded].Key.Origin)
 	})
 
 	t.Run("feedback lists every member, also those not in the round", func(t *testing.T) {
@@ -371,10 +411,30 @@ func TestSubmitRootFamilyRound(t *testing.T) {
 		round := startDemo(t, svc, 1)[0]
 
 		stale := sortRound(t, svc, round, correctMeaning)
-		stale.Families = append([]learning.RootFamilyKey{}, stale.Families...)
-		stale.Families[0].Origin = "glorbaroo"
+		renamed := func(keys []learning.RootFamilyKey) []learning.RootFamilyKey {
+			out := append([]learning.RootFamilyKey{}, keys...)
+			for i := range out {
+				if out[i] == round.Families[0] {
+					out[i].Origin = "glorbaroo"
+				}
+			}
+			return out
+		}
+		stale.Families, stale.Targets = renamed(stale.Families), renamed(stale.Targets)
 		_, err := svc.SubmitRootFamilyRound(ctx, 0, stale)
 		assert.Equal(t, apperr.RootFamilyNotFound, apperr.CodeOf(err))
+
+		// The targets must be distinct due families of the round.
+		for name, targets := range map[string][]learning.RootFamilyKey{
+			"none":         nil,
+			"not in round": {demoKey(t, svc, "zundrare")},
+			"twice":        {round.Targets[0], round.Targets[0]},
+		} {
+			bad := sortRound(t, svc, round, correctMeaning)
+			bad.Targets = targets
+			_, err = svc.SubmitRootFamilyRound(ctx, 0, bad)
+			assert.Equal(t, apperr.RootFamilyTargetMismatch, apperr.CodeOf(err), name)
+		}
 
 		foreign := sortRound(t, svc, round, correctMeaning)
 		foreign.NotRelated = append(foreign.NotRelated, "zundrate")

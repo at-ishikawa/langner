@@ -168,6 +168,10 @@ const (
 	// RootFamilyUndoInvalid: an Undo carries original values no saved result
 	// can have (an unknown status, a quality outside 0–5, a negative interval).
 	RootFamilyUndoInvalid Code = "RFQ-117"
+	// RootFamilyTargetMismatch: a submitted round's targets (the families it
+	// grades and saves) are not all families of the round that are still due
+	// — the round is out of date (e.g. answered already); nothing is saved.
+	RootFamilyTargetMismatch Code = "RFQ-118"
 )
 
 const (
@@ -187,5 +191,6 @@ var hints = map[Code]string{
 	RelearnRootFamilyGone:      hintRestartRelearn,
 	RootFamilyNotFound:         hintRestartRootFamily,
 	RootFamilyWordNotInRound:   hintRestartRootFamily,
+	RootFamilyTargetMismatch:   "This round is out of date — start the quiz again.",
 	RootFamilyInvalidLookAlike: "A look-alike word in your etymology notebook is also a member of its root family; remove it from look_alikes.",
 }

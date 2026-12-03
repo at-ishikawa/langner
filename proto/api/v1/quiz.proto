@@ -1049,6 +1049,12 @@ message RootFamilyRound {
   repeated string words = 2;
   // has_not_related_group is true when the round has look-alike words.
   bool has_not_related_group = 3;
+  // targets are the families of a Roots quiz round that are graded AND saved:
+  // the due families of the selection. The round's other families are
+  // companions that keep the sort meaningful; their result is shown but not
+  // saved, and their schedule doesn't move. Empty in Relearn, whose rounds
+  // carry their targets on RelearnRootFamilyRound.
+  repeated RootFamilyKey targets = 4;
 }
 
 message SubmitRootFamilyRoundRequest {
@@ -1059,6 +1065,11 @@ message SubmitRootFamilyRoundRequest {
   repeated RootFamilyGroup groups = 2;
   // not_related are the words put in the "Not related" group.
   repeated string not_related = 3;
+  // targets is the round's targets, sent back unchanged. Each must be a
+  // family of the round that is still due, else nothing is saved (RFQ-118).
+  repeated RootFamilyKey targets = 4 [
+    (buf.validate.field).repeated.min_items = 1
+  ];
 }
 
 message RootFamilyGroup {
@@ -1094,8 +1105,12 @@ message RootFamilyResult {
   string learned_at = 15;
   string next_review_date = 16;
   // attempt_id is the saved result's id, which Mark as correct / incorrect
-  // and Undo name; 0 when nothing was saved (Relearn).
+  // and Undo name; 0 when nothing was saved (Relearn, or a companion).
   int64 attempt_id = 17;
+  // counted is true when the Roots quiz graded AND saved this family (one of
+  // the round's targets); false for a companion, whose result is shown only.
+  // Always false in Relearn, which saves nothing.
+  bool counted = 18;
 }
 
 message RootFamilyMemberResult {

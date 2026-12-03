@@ -26,6 +26,7 @@ const vexan = { notebookId: "nb", origin: "vexanare", language: "Latin", sense: 
 
 const round = {
   families: [glorb, vexan],
+  targets: [glorb, vexan],
   words: ["glorbify", "vexanate", "glorpish", "vexantry", "glorbin"],
   hasNotRelatedGroup: true,
 } as unknown as RootFamilyRound;
@@ -47,6 +48,7 @@ const response = {
       meaningReason: "",
       matchedGroup: 1,
       learnedAt: "2026-06-10",
+      counted: true,
       nextReviewDate: "",
       members: [
         { word: "glorbescent", meaning: "beginning to shine", inRound: false, placedCorrectly: false, placedGroup: 0 },
@@ -69,6 +71,7 @@ const response = {
       meaningReason: "Expected answer: \"to carry\".",
       matchedGroup: 2,
       learnedAt: "2026-06-10",
+      counted: true,
       nextReviewDate: "",
       members: [
         { word: "vexanate", meaning: "to carry from place to place", inRound: true, placedCorrectly: true, placedGroup: 2 },
@@ -164,6 +167,7 @@ describe("RootFamilyRoundCard", () => {
 
     expect(quizClient.submitRootFamilyRound).toHaveBeenCalledWith({
       families: [glorb, vexan],
+      targets: [glorb, vexan],
       groups: [
         { words: ["glorbify", "glorpish"], meaning: "to shine" },
         { words: ["vexanate", "vexantry"], meaning: "to carry" },

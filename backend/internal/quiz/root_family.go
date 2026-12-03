@@ -27,9 +27,6 @@ const (
 	rootFamilyMaxCompanions = 2
 	// rootFamilyMaxLookAlikes is how many look-alike decoys a round shows.
 	rootFamilyMaxLookAlikes = 2
-	// rootFamilySimilarPrefix is how long a leading substring two families'
-	// English forms must share to count as look-alike families.
-	rootFamilySimilarPrefix = 3
 )
 
 // RootFamily is one root family: a root-type etymology origin and every
@@ -277,6 +274,9 @@ type RootFamilyRound struct {
 	Families      []learning.RootFamilyKey
 	Words         []string
 	HasLookAlikes bool
+	// Targets are the families a Roots quiz round grades and saves; the
+	// others are companions. Unset in Relearn (RelearnRootFamilyRound.Targets).
+	Targets []learning.RootFamilyKey
 }
 
 // eligibleMembers returns f's members that can appear in a round of the
@@ -298,112 +298,6 @@ func eligibleMembers(f RootFamily, inRound map[string]bool) []RootFamilyMember {
 		}
 	}
 	return out
-}
-
-// similarRootForms reports whether two families' spellings look alike: some
-// English form (or the origin itself) of each shares a leading substring of
-// rootFamilySimilarPrefix letters.
-func similarRootForms(a, b RootFamily) bool {
-	formsOf := func(f RootFamily) []string {
-		out := []string{normalizeRootField(f.Origin)}
-		for _, ef := range f.EnglishForms {
-			out = append(out, normalizeRootField(ef))
-		}
-		return out
-	}
-	for _, x := range formsOf(a) {
-		for _, y := range formsOf(b) {
-			if len(x) >= rootFamilySimilarPrefix && len(y) >= rootFamilySimilarPrefix && x[:rootFamilySimilarPrefix] == y[:rootFamilySimilarPrefix] {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// composeRootFamilySession builds a session's rounds from the quizzable,
-// non-excluded families. Each due family anchors a round (in random order);
-// the anchor gets up to two companion families, preferring families of the
-// same notebook section, then families whose spellings look alike, then other
-// due families. Every family appears in at most one round. due is keyed by
-// RootFamilyKey.Canonical.
-func composeRootFamilySession(families []RootFamily, due map[string]bool, rng *rand.Rand, maxRounds int) []RootFamilyRound {
-	var anchors []int
-	for i, f := range families {
-		if f.quizzable() && due[f.Key.Canonical()] {
-			anchors = append(anchors, i)
-		}
-	}
-	rng.Shuffle(len(anchors), func(i, j int) { anchors[i], anchors[j] = anchors[j], anchors[i] })
-
-	used := make(map[int]bool)
-	var rounds []RootFamilyRound
-	for _, a := range anchors {
-		if len(rounds) >= maxRounds {
-			break
-		}
-		if used[a] {
-			continue
-		}
-		chosen := pickCompanions(families, a, due, used, rng)
-		round, ok := buildRootFamilyRound(families, chosen, rng)
-		if !ok {
-			continue
-		}
-		for _, i := range chosen {
-			used[i] = true
-		}
-		rounds = append(rounds, round)
-	}
-	return rounds
-}
-
-// pickCompanions returns the anchor plus up to rootFamilyMaxCompanions
-// companions, tier by tier (same section, look-alike spellings, other due
-// families); within the first two tiers due families come first, and the
-// last tier only supplies a single companion when the first two found none.
-// A companion is only added when every family keeps at least two eligible
-// members.
-func pickCompanions(families []RootFamily, anchor int, due map[string]bool, used map[int]bool, rng *rand.Rand) []int {
-	a := families[anchor]
-	var sameSection, similar, otherDue []int
-	for i, f := range families {
-		if i == anchor || used[i] || !f.quizzable() {
-			continue
-		}
-		switch {
-		case f.Key.NotebookID == a.Key.NotebookID && f.Section == a.Section:
-			sameSection = append(sameSection, i)
-		case similarRootForms(a, f):
-			similar = append(similar, i)
-		case due[f.Key.Canonical()]:
-			otherDue = append(otherDue, i)
-		}
-	}
-	dueFirst := func(ids []int) []int {
-		rng.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
-		sort.SliceStable(ids, func(i, j int) bool {
-			return due[families[ids[i]].Key.Canonical()] && !due[families[ids[j]].Key.Canonical()]
-		})
-		return ids
-	}
-	chosen := []int{anchor}
-	for tier, ids := range [][]int{dueFirst(sameSection), dueFirst(similar), dueFirst(otherDue)} {
-		// An unrelated due family only fills in when nothing better was
-		// found, so it doesn't take a family that pairs better elsewhere.
-		if tier == 2 && len(chosen) > 1 {
-			break
-		}
-		for _, c := range ids {
-			if len(chosen) > rootFamilyMaxCompanions || (tier == 2 && len(chosen) > 1) {
-				return chosen
-			}
-			if roundViable(families, append(append([]int{}, chosen...), c)) {
-				chosen = append(chosen, c)
-			}
-		}
-	}
-	return chosen
 }
 
 func roundInSet(families []RootFamily, chosen []int) map[string]bool {

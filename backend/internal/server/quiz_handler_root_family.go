@@ -43,7 +43,8 @@ func rootFamilyError(ctx context.Context, summary string, err error, attrs ...an
 	case apperr.RootFamilyNotFound, apperr.RootFamilyNotebookNotFound, apperr.RootFamilyNotExcluded, apperr.RelearnRootFamilyGone,
 		apperr.RootFamilyAttemptNotFound:
 		status = connect.CodeNotFound
-	case apperr.RootFamilyWordNotInRound, apperr.RootFamilyInvalidSubmission, apperr.RootFamilyUndoInvalid:
+	case apperr.RootFamilyWordNotInRound, apperr.RootFamilyInvalidSubmission, apperr.RootFamilyUndoInvalid,
+		apperr.RootFamilyTargetMismatch:
 		status = connect.CodeInvalidArgument
 	case apperr.RootFamilyAttemptNotLatest:
 		status = connect.CodeFailedPrecondition
@@ -110,16 +111,21 @@ func (h *QuizHandler) StartRootFamilyQuiz(ctx context.Context, req *connect.Requ
 	return connect.NewResponse(res), nil
 }
 
-// SubmitRootFamilyRound grades one round and saves one result per family.
+// SubmitRootFamilyRound grades one round and saves one result per target
+// family; the round's companions are graded for display only.
 func (h *QuizHandler) SubmitRootFamilyRound(ctx context.Context, req *connect.Request[apiv1.SubmitRootFamilyRoundRequest]) (*connect.Response[apiv1.SubmitRootFamilyRoundResponse], error) {
 	if err := validateRequest(req.Msg); err != nil {
 		return nil, err
 	}
 	userID, _ := auth.UserIDFromContext(ctx)
 	sub := rootFamilySubmissionFromProto(req.Msg.GetFamilies(), req.Msg.GetGroups(), req.Msg.GetNotRelated())
+	for _, k := range req.Msg.GetTargets() {
+		sub.Targets = append(sub.Targets, rootFamilyKeyFromProto(k))
+	}
 	result, err := h.svc.SubmitRootFamilyRound(ctx, userID, sub)
 	if err != nil {
-		return nil, rootFamilyError(ctx, msgRootFamilyRoundFailed, err, "families", rootFamilyKeyStrings(sub.Families))
+		return nil, rootFamilyError(ctx, msgRootFamilyRoundFailed, err,
+			"families", rootFamilyKeyStrings(sub.Families), "targets", rootFamilyKeyStrings(sub.Targets))
 	}
 	families, lookAlikes := rootFamilyRoundResultToProto(result)
 	return connect.NewResponse(&apiv1.SubmitRootFamilyRoundResponse{Families: families, LookAlikes: lookAlikes}), nil
@@ -164,6 +170,7 @@ func rootFamilyRoundResultToProto(result quiz.RootFamilyRoundResult) ([]*apiv1.R
 			LearnedAt:       r.LearnedAt,
 			NextReviewDate:  r.NextReviewDate,
 			AttemptId:       r.AttemptID,
+			Counted:         r.Counted,
 		}
 		for _, m := range r.Members {
 			pr.Members = append(pr.Members, &apiv1.RootFamilyMemberResult{
@@ -185,6 +192,9 @@ func rootFamilyRoundToProto(r quiz.RootFamilyRound) *apiv1.RootFamilyRound {
 	pr := &apiv1.RootFamilyRound{Words: r.Words, HasNotRelatedGroup: r.HasLookAlikes}
 	for _, k := range r.Families {
 		pr.Families = append(pr.Families, rootFamilyKeyToProto(k))
+	}
+	for _, k := range r.Targets {
+		pr.Targets = append(pr.Targets, rootFamilyKeyToProto(k))
 	}
 	return pr
 }

@@ -35,6 +35,10 @@ export interface RootFamilyRoundResult {
 // local state only — no RPC, nothing written — and drives the in-session
 // re-queue through onChange.
 //
+// In the Roots quiz only the round's targets are saved (family.counted); a
+// companion — a family that isn't due, there so the sort is meaningful — is
+// labeled "Companion — not counted." and has no schedule and nothing to mark.
+//
 // In Relearn (relearnTargets set) nothing was saved: a card has no Exclude
 // (Relearn never excludes) and no schedule. It says instead whether the family
 // clears or comes back this session, or that it is a companion whose result is
@@ -271,12 +275,14 @@ function FamilyCard({
         </Text>
       ) : (
         <Box display="flex" alignItems="center" justifyContent="space-between" gap={2} mt={3} flexWrap="wrap">
-          <Text fontSize="xs" color="fg.muted">
+          <Text fontSize="xs" color="fg.muted" data-testid={family.counted ? undefined : "root-family-companion"}>
             {excluded
               ? "Excluded — this root family won't be quizzed."
-              : family.nextReviewDate
-                ? `Next review: ${family.nextReviewDate}`
-                : "Due again next session"}
+              : !family.counted
+                ? "Companion — not counted."
+                : family.nextReviewDate
+                  ? `Next review: ${family.nextReviewDate}`
+                  : "Due again next session"}
           </Text>
           <Button size="xs" variant="outline" disabled={busy} onClick={toggleExclude}>
             {busy ? <Spinner size="xs" /> : excluded ? "Resume" : "Exclude from quiz"}

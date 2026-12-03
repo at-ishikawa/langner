@@ -160,7 +160,7 @@ func (f rootFamilyFixture) start(t *testing.T, h *QuizHandler, userID int64) []*
 // one-family round).
 func answer(t *testing.T, round *apiv1.RootFamilyRound, wrong bool) *apiv1.SubmitRootFamilyRoundRequest {
 	t.Helper()
-	req := &apiv1.SubmitRootFamilyRoundRequest{Families: round.GetFamilies()}
+	req := &apiv1.SubmitRootFamilyRoundRequest{Families: round.GetFamilies(), Targets: round.GetTargets()}
 	groupOf := make(map[string]int)
 	for i, k := range round.GetFamilies() {
 		groupOf[k.GetOrigin()] = i
@@ -306,7 +306,18 @@ func TestRootFamily_RealConfig_PG_Integration(t *testing.T) {
 
 		_, freshHandler := f.newHandler()
 		stale := answer(t, round, false)
-		stale.Families = append([]*apiv1.RootFamilyKey{{NotebookId: rootFamilyNotebook, Origin: "glorbaroo", Language: "Latin"}}, stale.Families[1:]...)
+		gone := &apiv1.RootFamilyKey{NotebookId: rootFamilyNotebook, Origin: "glorbaroo", Language: "Latin"}
+		renamed := func(keys []*apiv1.RootFamilyKey) []*apiv1.RootFamilyKey {
+			out := make([]*apiv1.RootFamilyKey, len(keys))
+			for i, k := range keys {
+				out[i] = k
+				if k.GetOrigin() == round.GetFamilies()[0].GetOrigin() {
+					out[i] = gone
+				}
+			}
+			return out
+		}
+		stale.Families, stale.Targets = renamed(stale.Families), renamed(stale.Targets)
 		_, err = freshHandler.SubmitRootFamilyRound(userCtx(fresh), connect.NewRequest(stale))
 		require.Error(t, err)
 		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
@@ -325,7 +336,8 @@ func TestRootFamily_RealConfig_PG_Integration(t *testing.T) {
 		res, err := freshHandler.SubmitRootFamilyRound(userCtx(fresh), connect.NewRequest(answer(t, round, false)))
 		require.NoError(t, err)
 		assert.Len(t, res.Msg.GetFamilies(), len(round.GetFamilies()))
-		assert.Equal(t, before+len(round.GetFamilies()), f.count(t, `SELECT count(*) FROM root_family_logs`))
+		assert.Equal(t, before+len(round.GetTargets()), f.count(t, `SELECT count(*) FROM root_family_logs`),
+			"one row per target; a family targeted by another round is only a companion here")
 	})
 
 	t.Run("a save the database rejects is a coded error and writes nothing", func(t *testing.T) {

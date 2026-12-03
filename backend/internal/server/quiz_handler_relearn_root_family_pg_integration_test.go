@@ -219,6 +219,7 @@ func TestRelearnRootFamily_SkipsJustCorrectCompanions_RealConfig_PG_Integration(
 		t.Helper()
 		res, err := f.h.SubmitRootFamilyRound(userCtx(userID), connect.NewRequest(&apiv1.SubmitRootFamilyRoundRequest{
 			Families: []*apiv1.RootFamilyKey{key("brindare"), key("kelvare"), key("morvare")},
+			Targets:  []*apiv1.RootFamilyKey{key("brindare"), key("kelvare"), key("morvare")},
 			Groups: []*apiv1.RootFamilyGroup{
 				{Words: []string{"brindable", "unbrindant"}, Meaning: "to stand"},
 				{Words: []string{"kelvate", "rekelvance"}, Meaning: "to place"},
@@ -299,6 +300,7 @@ func TestRelearn_WindowAppliesToWordsAndRootFamilies_RealConfig_PG_Integration(t
 	}
 	_, err = f.h.SubmitRootFamilyRound(userCtx(userID), connect.NewRequest(&apiv1.SubmitRootFamilyRoundRequest{
 		Families: []*apiv1.RootFamilyKey{key("plimtor", "Greek"), key("skarvus", "Latin")},
+		Targets:  []*apiv1.RootFamilyKey{key("plimtor", "Greek"), key("skarvus", "Latin")},
 		Groups: []*apiv1.RootFamilyGroup{
 			{Words: []string{"plimtic", "plimtomania"}, Meaning: "wrong on purpose"},
 			{Words: []string{"skarvid", "unskarvable"}, Meaning: "to be afraid"},

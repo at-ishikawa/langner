@@ -26,6 +26,7 @@ func overrideFixture(t *testing.T, sortWrong bool) (*Service, *fakeRootFamilyRep
 		Families: []learning.RootFamilyKey{demoKey(t, svc, "plimtor"), demoKey(t, svc, "skarvus")},
 		Words:    []string{"plimtic", "plimtomania", "skarvid", "unskarvable"},
 	}
+	round.Targets = round.Families
 	sub := sortRound(t, svc, round, func(f RootFamily) string {
 		if f.Origin == "plimtor" {
 			return "wrong on purpose"

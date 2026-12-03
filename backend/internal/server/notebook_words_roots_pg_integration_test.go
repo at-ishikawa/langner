@@ -151,3 +151,73 @@ func TestNotebookWordsWithRoots_RealConfig_PG_Integration(t *testing.T) {
 	assert.Equal(t, seededLogs+len(standard)+len(reverse), f.count(t, `SELECT count(*) FROM learning_logs WHERE user_id = $1`, userID))
 	assert.Zero(t, f.count(t, `SELECT count(*) FROM learning_logs WHERE user_id = $1 AND quiz_type NOT IN ('notebook', 'reverse')`, userID))
 }
+
+// TestRootFamilyCompanion_RealConfig_PG_Integration pins the Roots count: a
+// family that isn't due may join a round as a companion so there is
+// something to sort against, but only the due families are graded as results
+// and saved. The start screen's count is exactly the rows a session writes,
+// and the companion's schedule doesn't move. The state is made through the
+// real write path: a first session in which plimtor is named wrong and every
+// other family right.
+func TestRootFamilyCompanion_RealConfig_PG_Integration(t *testing.T) {
+	f := setupRootFamilyFixture(t)
+	userID, err := dbseed.SeedUser(context.Background(), f.db, "root-family-companion", "")
+	require.NoError(t, err)
+	ctx := userCtx(userID)
+
+	first := f.start(t, f.h, userID)
+	for _, round := range first {
+		req := answer(t, round, false)
+		for i, k := range req.GetFamilies() {
+			if k.GetOrigin() == "plimtor" {
+				req.Groups[i].Meaning = "wrong on purpose"
+			}
+		}
+		_, err := f.h.SubmitRootFamilyRound(ctx, connect.NewRequest(req))
+		require.NoError(t, err)
+	}
+	require.Equal(t, 4, f.count(t, `SELECT count(*) FROM root_family_logs WHERE user_id = $1`, userID),
+		"a fresh session counts and saves all four families once")
+	require.Equal(t, 1, f.dueCount(t, f.h, userID), "only plimtor, named wrong, is due")
+
+	type logRow struct {
+		ID           int64  `db:"id"`
+		Status       string `db:"status"`
+		IntervalDays int    `db:"interval_days"`
+		LearnedAt    string `db:"learned_at"`
+	}
+	schedule := func(origin string) []logRow {
+		var rows []logRow
+		require.NoError(t, f.db.Select(&rows, `SELECT id, status, interval_days, learned_at::text AS learned_at
+			FROM root_family_logs WHERE user_id = $1 AND origin = $2 ORDER BY id`, userID, origin))
+		return rows
+	}
+	before := f.count(t, `SELECT count(*) FROM root_family_logs WHERE user_id = $1`, userID)
+
+	rounds := f.start(t, f.h, userID)
+	require.Len(t, rounds, 1)
+	round := rounds[0]
+	require.Len(t, round.GetTargets(), 1)
+	require.Equal(t, "plimtor", round.GetTargets()[0].GetOrigin())
+	require.Len(t, round.GetFamilies(), 2, "plimtor is sorted against a companion")
+	companion := round.GetFamilies()[1].GetOrigin()
+	if companion == "plimtor" {
+		companion = round.GetFamilies()[0].GetOrigin()
+	}
+	companionBefore := schedule(companion)
+	require.NotEmpty(t, companionBefore)
+
+	res, err := f.h.SubmitRootFamilyRound(ctx, connect.NewRequest(answer(t, round, false)))
+	require.NoError(t, err)
+	for _, fam := range res.Msg.GetFamilies() {
+		counted := fam.GetOrigin() == "plimtor"
+		assert.Equal(t, counted, fam.GetCounted(), fam.GetOrigin())
+		assert.Equal(t, counted, fam.GetAttemptId() != 0, fam.GetOrigin())
+		assert.True(t, fam.GetCorrect(), "the companion is still graded for the feedback")
+	}
+
+	written := f.count(t, `SELECT count(*) FROM root_family_logs WHERE user_id = $1`, userID) - before
+	assert.Equal(t, 1, written, "a row only for the due family, as many as the start screen counted")
+	assert.Equal(t, companionBefore, schedule(companion), "the companion's schedule is unchanged")
+	assert.Equal(t, 0, f.dueCount(t, f.h, userID))
+}

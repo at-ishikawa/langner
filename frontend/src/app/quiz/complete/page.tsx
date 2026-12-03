@@ -57,9 +57,10 @@ export default function SessionCompletePage() {
   // on "/" instead of /quiz (flaky on slow deploys; a real wrong-destination bug).
   const leavingToQuiz = useRef(false);
 
-  // The Roots rounds' graded families (each one counted like a word answer).
-  const rootFamilies = rootResults.flatMap((r) => r.families);
-  const empty = allResults.length === 0 && rootFamilies.length === 0;
+  // The Roots rounds' saved families, each counted like a word answer; a
+  // round's companions are shown with their round but not counted.
+  const rootFamilies = rootResults.flatMap((r) => r.families).filter((f) => f.counted);
+  const empty = allResults.length === 0 && rootResults.length === 0;
 
   useEffect(() => {
     if (empty && !leavingToQuiz.current) {

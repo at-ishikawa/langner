@@ -541,7 +541,7 @@ describe("VocabularyQuizPage single direction", () => {
 // A Roots round of one invented root family: two words to sort into Group 1.
 const glorb = { notebookId: "idioms", origin: "glorbare", language: "Latin", sense: "" };
 const rootRound = {
-  families: [glorb], words: ["glorbify", "glorpish"], hasNotRelatedGroup: false,
+  families: [glorb], targets: [glorb], words: ["glorbify", "glorpish"], hasNotRelatedGroup: false,
 } as unknown as client.RootFamilyRound;
 
 function rootResponse(meaningCorrect: boolean) {
@@ -550,7 +550,7 @@ function rootResponse(meaningCorrect: boolean) {
       key: glorb, origin: "glorbare", language: "Latin", meaning: "to shine", note: "",
       englishForms: ["glorb"], forms: [], sortedCorrectly: true, meaningCorrect, correct: meaningCorrect,
       meaningAnswer: "to glow", meaningReason: "", matchedGroup: 1, learnedAt: "2026-12-01",
-      nextReviewDate: "", attemptId: BigInt(91),
+      nextReviewDate: "", attemptId: BigInt(91), counted: true,
       members: [
         { word: "glorbify", meaning: "to make something shine", inRound: true, placedCorrectly: true, placedGroup: 1 },
         { word: "glorpish", meaning: "slightly shiny", inRound: true, placedCorrectly: true, placedGroup: 1 },
@@ -612,6 +612,7 @@ describe("VocabularyQuizPage with Roots", () => {
     await screen.findByTestId("root-family-feedback");
     expect(quizClient.submitRootFamilyRound).toHaveBeenCalledWith({
       families: [glorb],
+      targets: [glorb],
       groups: [{ words: ["glorbify", "glorpish"], meaning: "to shine" }],
       notRelated: [],
     });
@@ -688,5 +689,75 @@ describe("VocabularyQuizPage with Roots", () => {
     expect(pushMock).toHaveBeenCalledWith("/quiz/complete");
     expect(pushMock).not.toHaveBeenCalledWith("/");
     expect(useRootFamilyStore.getState().results).toHaveLength(2);
+  });
+});
+
+// A round of a due family (glorbare, the target) sorted against one that
+// isn't due (vexanare, a companion).
+const vexan = { notebookId: "idioms", origin: "vexanare", language: "Latin", sense: "" };
+const companionRound = {
+  families: [glorb, vexan], targets: [glorb], words: ["glorbify", "glorpish", "vexanate", "vexantry"], hasNotRelatedGroup: false,
+} as unknown as client.RootFamilyRound;
+
+function familyResult(key: typeof glorb, origin: string, counted: boolean, members: string[]) {
+  return {
+    key, origin, language: "Latin", meaning: "a meaning", note: "", englishForms: [], forms: [],
+    sortedCorrectly: true, meaningCorrect: true, correct: true, meaningAnswer: "a meaning", meaningReason: "",
+    matchedGroup: 1, learnedAt: counted ? "2026-12-01" : "", nextReviewDate: counted ? "2026-12-08" : "",
+    attemptId: BigInt(counted ? 91 : 0), counted,
+    members: members.map((word) => ({ word, meaning: `meaning of ${word}`, inRound: true, placedCorrectly: true, placedGroup: 1 })),
+  };
+}
+
+describe("VocabularyQuizPage Roots companions", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    useRootFamilyStore.getState().reset();
+  });
+
+  it("sends the round's targets, labels the companion, and counts only the target", async () => {
+    seedCombined([], []);
+    useRootFamilyStore.getState().setRounds([companionRound]);
+    quizClient.submitRootFamilyRound.mockResolvedValue({
+      families: [
+        familyResult(glorb, "glorbare", true, ["glorbify", "glorpish"]),
+        familyResult(vexan, "vexanare", false, ["vexanate", "vexantry"]),
+      ],
+      lookAlikes: [],
+    } as unknown as Resolved<typeof quizClient.submitRootFamilyRound>);
+    const user = userEvent.setup();
+    const { unmount } = renderPage();
+
+    for (const [word, group] of [["glorbify", 1], ["glorpish", 1], ["vexanate", 2], ["vexantry", 2]] as const) {
+      await user.click(screen.getByRole("button", { name: word }));
+      await user.click(screen.getByRole("group", { name: `Group ${group}` }));
+    }
+    await user.click(screen.getByRole("button", { name: "Next: name the groups" }));
+    await user.type(screen.getByLabelText("What does the shared root of Group 1 mean?"), "to shine");
+    await user.type(screen.getByLabelText("What does the shared root of Group 2 mean?"), "to carry");
+    await user.click(screen.getByRole("button", { name: "Check answers" }));
+
+    await screen.findAllByTestId("root-family-feedback");
+    expect(quizClient.submitRootFamilyRound).toHaveBeenCalledWith(
+      expect.objectContaining({ families: [glorb, vexan], targets: [glorb] }),
+    );
+    // The companion: labeled, nothing to mark; the target: scheduled, markable.
+    const cards = screen.getAllByTestId("root-family-feedback");
+    const companionCard = cards.find((c) => within(c).queryByText(/vexanare/))!;
+    const targetCard = cards.find((c) => within(c).queryByText(/glorbare/))!;
+    expect(within(companionCard).getByTestId("root-family-companion")).toHaveTextContent("Companion — not counted.");
+    expect(within(companionCard).queryByRole("button", { name: /Mark as/ })).toBeNull();
+    expect(within(targetCard).queryByTestId("root-family-companion")).toBeNull();
+    expect(within(targetCard).getByText("Next review: 2026-12-08")).toBeInTheDocument();
+    expect(within(targetCard).getByRole("button", { name: "Mark as incorrect" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Finish" }));
+
+    // The summary shows both families but counts only the target.
+    unmount();
+    render(<ChakraProvider value={defaultSystem}><SessionCompletePage /></ChakraProvider>);
+    expect(await screen.findByText("Answered: 1 (0 words, 1 root family)")).toBeInTheDocument();
+    expect(screen.getByText("Correct: 1")).toBeInTheDocument();
+    expect(screen.getAllByTestId("root-family-feedback")).toHaveLength(2);
+    expect(screen.getByTestId("root-family-companion")).toBeInTheDocument();
   });
 });
