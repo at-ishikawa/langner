@@ -69,9 +69,15 @@ func (h *QuizHandler) GetRootFamilyOptions(ctx context.Context, _ *connect.Reque
 	}
 	res := &apiv1.GetRootFamilyOptionsResponse{}
 	for _, n := range opts.Notebooks {
-		res.Notebooks = append(res.Notebooks, &apiv1.RootFamilyNotebook{
+		nb := &apiv1.RootFamilyNotebook{
 			NotebookId: n.NotebookID, Name: n.Name, FamilyCount: int32(n.FamilyCount), DueFamilyCount: int32(n.DueFamilyCount),
-		})
+		}
+		for _, sec := range n.Sections {
+			nb.Sections = append(nb.Sections, &apiv1.RootFamilySection{
+				Title: sec.Title, FamilyCount: int32(sec.FamilyCount), DueFamilyCount: int32(sec.DueFamilyCount),
+			})
+		}
+		res.Notebooks = append(res.Notebooks, nb)
 	}
 	for _, f := range opts.Excluded {
 		res.ExcludedFamilies = append(res.ExcludedFamilies, &apiv1.RootFamilySummary{
@@ -89,7 +95,11 @@ func (h *QuizHandler) StartRootFamilyQuiz(ctx context.Context, req *connect.Requ
 	}
 	userID, _ := auth.UserIDFromContext(ctx)
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
-	rounds, err := h.svc.StartRootFamilyQuiz(ctx, userID, req.Msg.GetNotebookIds(), rng)
+	sections := make(map[string][]string)
+	for _, ns := range req.Msg.GetNotebookSections() {
+		sections[ns.GetNotebookId()] = append(sections[ns.GetNotebookId()], ns.GetSectionTitles()...)
+	}
+	rounds, err := h.svc.StartRootFamilyQuiz(ctx, userID, req.Msg.GetNotebookIds(), sections, rng)
 	if err != nil {
 		return nil, rootFamilyError(ctx, msgRootFamilyStartFailed, err, "notebook_ids", req.Msg.GetNotebookIds())
 	}

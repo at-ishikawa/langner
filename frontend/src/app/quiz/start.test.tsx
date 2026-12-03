@@ -2,19 +2,24 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import QuizHubPage from "./page";
 import * as client from "@/lib/client";
 import { useQuizStore } from "@/store/quizStore";
+import { useRootFamilyStore } from "@/store/rootFamilyStore";
 
-vi.mock("@/lib/client", () => ({
+// The real messageForRpcError / messageForActionError, a mocked RPC client.
+vi.mock("@/lib/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/client")>()),
   quizClient: {
     getQuizOptions: vi.fn(),
+    getRootFamilyOptions: vi.fn(),
     startQuiz: vi.fn(),
     startReverseQuiz: vi.fn(),
+    startRootFamilyQuiz: vi.fn(),
     startFreeformQuiz: vi.fn(),
+    resumeRootFamily: vi.fn(),
   },
-  messageForRpcError: (err: unknown, fallback: string) =>
-    err instanceof Error && err.message ? err.message : fallback,
 }));
 
 const pushMock = vi.fn();
@@ -67,6 +72,34 @@ const reverseCards = [
   { noteId: 2n, meaning: "to become angry", contexts: [], notebookName: "english-phrases", storyTitle: "", sceneTitle: "" },
 ];
 
+// Root families: "idioms" pairs with an etymology notebook of the same id (2
+// families due, both in "Unit 1"); "word-roots" has root families but no
+// notebook words, so only Roots can ask it.
+const rootNotebooks = [
+  {
+    notebookId: "idioms", name: "Idioms", familyCount: 3, dueFamilyCount: 2,
+    sections: [{ title: "Unit 1", familyCount: 3, dueFamilyCount: 2 }],
+  },
+  {
+    notebookId: "word-roots", name: "Word Roots", familyCount: 1, dueFamilyCount: 1,
+    sections: [{ title: "Unit A", familyCount: 1, dueFamilyCount: 1 }],
+  },
+];
+const excludedFamily = {
+  key: { notebookId: "idioms", origin: "plimtor", language: "Latin", sense: "" },
+  notebookName: "Idioms", meaning: "to fear", englishForms: ["plimt"],
+};
+const rootRound = {
+  families: [{ notebookId: "idioms", origin: "glorbare", language: "Latin", sense: "" }],
+  words: ["glorbify", "glorpish"], hasNotRelatedGroup: false,
+};
+
+const toggle = (user: ReturnType<typeof userEvent.setup>, name: RegExp) =>
+  user.click(screen.getByRole("checkbox", { name }));
+
+const countOf = (name: string) =>
+  screen.getByRole("checkbox", { name: new RegExp(name) }).closest("label")!.textContent;
+
 async function openWords() {
   const user = userEvent.setup();
   renderPage();
@@ -89,6 +122,13 @@ describe("QuizHubPage notebook-words start", () => {
     vi.mocked(client.quizClient.startReverseQuiz).mockResolvedValue({
       flashcards: reverseCards,
     } as unknown as Resolved<typeof client.quizClient.startReverseQuiz>);
+    vi.mocked(client.quizClient.getRootFamilyOptions).mockResolvedValue({
+      notebooks: rootNotebooks, excludedFamilies: [excludedFamily],
+    } as unknown as Resolved<typeof client.quizClient.getRootFamilyOptions>);
+    vi.mocked(client.quizClient.startRootFamilyQuiz).mockResolvedValue({
+      rounds: [rootRound],
+    } as unknown as Resolved<typeof client.quizClient.startRootFamilyQuiz>);
+    window.history.pushState({}, "", "/quiz");
   });
 
   it("starts a Standard-only session with only the Standard RPC", async () => {
@@ -158,7 +198,7 @@ describe("QuizHubPage notebook-words start", () => {
     const user = await openWords();
     await user.click(screen.getByRole("checkbox", { name: /^Standard/ }));
 
-    expect(screen.getByText("Choose Standard, Reverse, or both.")).toBeInTheDocument();
+    expect(screen.getByText("Choose at least one: Standard, Reverse or Roots.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
     expect(screen.queryByText("English Phrases")).not.toBeInTheDocument();
   });
@@ -197,7 +237,7 @@ describe("QuizHubPage notebook-words start", () => {
   });
 
   it("does not start a half session when one direction fails to load", async () => {
-    vi.mocked(client.quizClient.startReverseQuiz).mockRejectedValue(new Error("server unavailable"));
+    vi.mocked(client.quizClient.startReverseQuiz).mockRejectedValue(new ConnectError("server unavailable", Code.Unavailable));
     const user = await openWords();
     await user.click(screen.getByRole("checkbox", { name: /^Reverse/ }));
     await user.click(screen.getByRole("checkbox", { name: /English Phrases/ }));
@@ -220,5 +260,183 @@ describe("QuizHubPage notebook-words start", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("No words are due in this selection.");
     expect(pushMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("QuizHubPage Roots in the Notebook words session", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useQuizStore.getState().reset();
+    useRootFamilyStore.getState().reset();
+    pushMock.mockReset();
+    window.history.pushState({}, "", "/quiz");
+    vi.mocked(client.quizClient.getQuizOptions).mockResolvedValue({
+      notebooks: [
+        ...mockNotebooks.slice(0, 1),
+        {
+          ...mockNotebooks[1],
+          sections: [
+            { title: "Unit 1", reviewCount: 3, reverseReviewCount: 2, combinedReviewCount: 4 },
+            { title: "Unit 2", reviewCount: 1, reverseReviewCount: 1, combinedReviewCount: 1 },
+          ],
+        },
+        // The etymology notebook behind "idioms": the vocabulary picker never
+        // lists it as its own row.
+        { notebookId: "idioms", name: "Idioms roots", kind: "Etymology", vocabularyCount: 0, reviewCount: 0, reverseReviewCount: 0, combinedReviewCount: 0 },
+      ],
+    } as unknown as Resolved<typeof client.quizClient.getQuizOptions>);
+    vi.mocked(client.quizClient.getRootFamilyOptions).mockResolvedValue({
+      notebooks: rootNotebooks, excludedFamilies: [excludedFamily],
+    } as unknown as Resolved<typeof client.quizClient.getRootFamilyOptions>);
+    vi.mocked(client.quizClient.startQuiz).mockResolvedValue({
+      flashcards: standardCards,
+    } as unknown as Resolved<typeof client.quizClient.startQuiz>);
+    vi.mocked(client.quizClient.startReverseQuiz).mockResolvedValue({
+      flashcards: reverseCards,
+    } as unknown as Resolved<typeof client.quizClient.startReverseQuiz>);
+    vi.mocked(client.quizClient.startRootFamilyQuiz).mockResolvedValue({
+      rounds: [rootRound],
+    } as unknown as Resolved<typeof client.quizClient.startRootFamilyQuiz>);
+  });
+
+  it("has no Roots tab: Roots is a part of Notebook words", async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Notebook words")).toBeInTheDocument());
+    expect(screen.getByText("Vocabulary")).toBeInTheDocument();
+    expect(screen.getByText("Relearn")).toBeInTheDocument();
+    expect(screen.queryByText("Roots")).not.toBeInTheDocument();
+    expect(client.quizClient.getRootFamilyOptions).not.toHaveBeenCalled();
+
+    await userEvent.setup().click(screen.getByText("Notebook words"));
+    expect(screen.getByRole("checkbox", { name: /^Roots/ })).not.toBeChecked();
+    expect(screen.getByText("Sort words by their root and name it")).toBeInTheDocument();
+  });
+
+  it("opens the old /quiz?tab=roots link as Notebook words with only Roots ticked", async () => {
+    window.history.pushState({}, "", "/quiz?tab=roots");
+    renderPage();
+    const roots = await screen.findByRole("checkbox", { name: /^Roots/ });
+    expect(roots).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /^Standard/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /^Reverse/ })).not.toBeChecked();
+    expect(client.quizClient.getRootFamilyOptions).toHaveBeenCalledTimes(1);
+    // The excluded families stay reachable under the Roots checkbox.
+    expect(await screen.findByText("Excluded root families")).toBeInTheDocument();
+    expect(screen.getByText("plimtor")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
+  });
+
+  it("starts a Roots-only session with only the Roots RPC, including a notebook that has no words", async () => {
+    const user = await openWords();
+    await toggle(user, /^Roots/);
+    await toggle(user, /^Standard/);
+
+    // Only notebooks with root families due are listed, counted in roots.
+    expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /English Phrases/ })).not.toBeInTheDocument();
+    expect(countOf("Idioms")).toMatch(/2 roots$/);
+    expect(countOf("Word Roots")).toMatch(/1 root$/);
+    expect(screen.queryByText("Include unstudied words")).not.toBeInTheDocument();
+
+    await toggle(user, /All notebooks/);
+    expect(screen.getByText("3 root families selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Start" }));
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/quiz/vocabulary"));
+    expect(client.quizClient.startQuiz).not.toHaveBeenCalled();
+    expect(client.quizClient.startReverseQuiz).not.toHaveBeenCalled();
+    expect(client.quizClient.startRootFamilyQuiz).toHaveBeenCalledWith({
+      notebookIds: ["idioms", "word-roots"], notebookSections: [],
+    });
+    expect(useRootFamilyStore.getState().rounds).toEqual([rootRound]);
+    expect(useQuizStore.getState().flashcards).toEqual([]);
+    expect(useQuizStore.getState().reverseFlashcards).toEqual([]);
+  });
+
+  it("starts Roots + Standard: each part gets only the notebooks it has something for", async () => {
+    const user = await openWords();
+    await toggle(user, /^Roots/);
+    expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
+    // Counts per kind: Standard words, then root families.
+    expect(countOf("English Phrases")).toMatch(/2 · 0 roots$/);
+    expect(countOf("Idioms")).toMatch(/4 · 2 roots$/);
+    expect(countOf("Word Roots")).toMatch(/0 · 1 root$/);
+    expect(screen.getByText("One session asks Standard, then Roots.")).toBeInTheDocument();
+
+    await toggle(user, /All notebooks/);
+    expect(screen.getByText("6 words · 3 root families selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Start" }));
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/quiz/vocabulary"));
+    // "word-roots" has no words, so the Standard start never sees it.
+    expect(client.quizClient.startQuiz).toHaveBeenCalledWith({
+      notebookSections: [
+        { notebookId: "english-phrases", sectionTitles: [] },
+        { notebookId: "idioms", sectionTitles: [] },
+      ],
+      includeUnstudied: false,
+    });
+    expect(client.quizClient.startReverseQuiz).not.toHaveBeenCalled();
+    expect(client.quizClient.startRootFamilyQuiz).toHaveBeenCalledWith({
+      notebookIds: ["idioms", "word-roots"], notebookSections: [],
+    });
+    expect(useQuizStore.getState().quizType).toBe("standard");
+    expect(useQuizStore.getState().flashcards).toHaveLength(1);
+    expect(useRootFamilyStore.getState().rounds).toHaveLength(1);
+  });
+
+  it("starts all three, with section counts and narrowing that include root families", async () => {
+    const user = await openWords();
+    await toggle(user, /^Reverse/);
+    await toggle(user, /^Roots/);
+    expect(
+      await screen.findByText("One session asks Reverse, then Standard, then Roots. A word due both ways is asked once, in Standard."),
+    ).toBeInTheDocument();
+    expect(countOf("Idioms")).toMatch(/5 · 2 roots$/);
+
+    // Narrow Idioms to Unit 1: its words and its root families.
+    await user.click(screen.getAllByRole("button", { name: "Show sections" })[0]);
+    expect(countOf("Unit 1")).toMatch(/4 · 2 roots$/);
+    expect(countOf("Unit 2")).toMatch(/1 · 0 roots$/);
+    await toggle(user, /Unit 1/);
+    expect(screen.getByText("4 words · 2 root families selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Start" }));
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/quiz/vocabulary"));
+    const sections = [{ notebookId: "idioms", sectionTitles: ["Unit 1"] }];
+    expect(client.quizClient.startQuiz).toHaveBeenCalledWith({ notebookSections: sections, includeUnstudied: false });
+    expect(client.quizClient.startReverseQuiz).toHaveBeenCalledWith(
+      expect.objectContaining({ notebookSections: sections, excludeStandardDue: true }),
+    );
+    expect(client.quizClient.startRootFamilyQuiz).toHaveBeenCalledWith({ notebookIds: ["idioms"], notebookSections: sections });
+    expect(useQuizStore.getState().quizType).toBe("combined");
+  });
+
+  it("names a Roots part that fails to start, with its code, and starts nothing", async () => {
+    vi.mocked(client.quizClient.startRootFamilyQuiz).mockRejectedValue(
+      new ConnectError("Couldn't start the root family quiz. (Error RFQ-107)", Code.Internal),
+    );
+    const user = await openWords();
+    await toggle(user, /^Roots/);
+    await user.click(await screen.findByRole("checkbox", { name: /Word Roots/ }));
+    await toggle(user, /Idioms/);
+    await user.click(screen.getByRole("button", { name: "Start" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't start the Roots part: Couldn't start the root family quiz. (Error RFQ-107)",
+    );
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(useQuizStore.getState().flashcards).toEqual([]);
+    expect(useRootFamilyStore.getState().rounds).toEqual([]);
+  });
+
+  it("blocks a session with Roots when the root families can't load, and says why", async () => {
+    vi.mocked(client.quizClient.getRootFamilyOptions).mockRejectedValue(
+      new ConnectError("Couldn't load the root families. (Error RFQ-106)", Code.Internal),
+    );
+    const user = await openWords();
+    await toggle(user, /^Roots/);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the root families. (Error RFQ-106)");
+    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
   });
 });

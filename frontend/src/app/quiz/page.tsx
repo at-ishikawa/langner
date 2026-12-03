@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -16,41 +16,102 @@ import {
 } from "@chakra-ui/react";
 import {
   quizClient,
+  messageForActionError,
   messageForRpcError,
   type NotebookSummary,
+  type RootFamilyNotebook,
+  type RootFamilyRound,
+  type RootFamilySummary,
   type Flashcard as ProtoFlashcard,
   type ReverseFlashcard as ProtoReverseFlashcard,
 } from "@/lib/client";
 import { useQuizStore } from "@/store/quizStore";
+import { useRootFamilyStore } from "@/store/rootFamilyStore";
 import RelearnStart from "@/components/RelearnStart";
 import GrammarStart from "@/components/GrammarStart";
-import RootFamilyStart from "@/components/RootFamilyStart";
+import ExcludedRootFamilies from "@/components/ExcludedRootFamilies";
 import { useSession } from "@/components/SessionProvider";
 
-type Tab = "vocabulary" | "relearn" | "grammar" | "roots";
-// "words" is the notebook word quiz, asked in the Standard direction, the
-// Reverse direction, or both in one session.
+type Tab = "vocabulary" | "relearn" | "grammar";
+// "words" is the Notebook words session: Standard cards, Reverse cards and
+// Roots rounds over the same notebooks, any mix of them in one session.
 type VocabMode = "words" | "freeform";
-type Direction = "standard" | "reverse";
-// SessionKind is what a "words" session asks: one direction, or both.
-type SessionKind = Direction | "combined";
+// Part is one kind of question a Notebook words session can ask.
+type Part = "standard" | "reverse" | "roots";
+// SessionKind is the word part of a session: one direction, or both.
+type SessionKind = "standard" | "reverse" | "combined";
 
 const tabLabels: Record<Tab, string> = {
   vocabulary: "Vocabulary",
   relearn: "Relearn",
   grammar: "Grammar",
-  roots: "Roots",
 };
+
+// PickerSection / PickerRow are one row of the notebook picker: a notebook's
+// (or section's) words due for the ticked directions and root families due
+// for Roots. A notebook's words and root families share its id (a definitions
+// notebook and the etymology notebook it pairs with), and root families are
+// matched to sections by title.
+interface PickerSection {
+  title: string;
+  words: number;
+  roots: number;
+}
+interface PickerRow {
+  notebookId: string;
+  name: string;
+  words: number;
+  roots: number;
+  sections: PickerSection[];
+  // The notebook has notebook words (it is sent to the Standard / Reverse
+  // starts) and due root families (it is sent to the Roots start).
+  wordSections?: Set<string>;
+  rootSections?: Set<string>;
+}
+
+interface RootOptions {
+  notebooks: RootFamilyNotebook[];
+  excluded: RootFamilySummary[];
+}
+
+// PartSelection is the notebook_sections a part's start RPC is sent.
+type PartSelection = { notebookId: string; sectionTitles: string[] }[];
 
 const vocabularyModes: { key: VocabMode; title: string; description: string }[] = [
   { key: "words", title: "Notebook words", description: "Recall words from your notebooks" },
   { key: "freeform", title: "Freeform", description: "Type any word and its meaning" },
 ];
 
-const directionOptions: { key: Direction; title: string; description: string }[] = [
+const partOptions: { key: Part; title: string; description: string }[] = [
   { key: "standard", title: "Standard", description: "See a word, type its meaning" },
   { key: "reverse", title: "Reverse", description: "See a meaning, type the word" },
+  { key: "roots", title: "Roots", description: "Sort words by their root and name it" },
 ];
+
+// sessionOrder is the order a session asks its parts in: every
+// Reverse card, then every Standard card, then the Roots rounds (whose
+// feedback lists every word of a family with its meaning, so asked earlier it
+// would give away word answers).
+const sessionOrder: Part[] = ["reverse", "standard", "roots"];
+const partTitle: Record<Part, string> = { standard: "Standard", reverse: "Reverse", roots: "Roots" };
+
+// countText is a picker row's count: words for the ticked directions, root
+// families for Roots.
+function countText(words: number, roots: number, wordsOn: boolean, rootsOn: boolean): string {
+  const parts: string[] = [];
+  if (wordsOn) parts.push(String(words));
+  if (rootsOn) parts.push(`${roots} ${roots === 1 ? "root" : "roots"}`);
+  return parts.join(" · ");
+}
+
+// partsHint says what the ticked parts ask, in session order.
+function partsHint(parts: Record<Part, boolean>): string {
+  const ticked = sessionOrder.filter((p) => parts[p]);
+  if (ticked.length === 0) return "Choose at least one: Standard, Reverse or Roots.";
+  if (ticked.length === 1) return "Tick more to ask them in one session.";
+  const both = parts.standard && parts.reverse ? " A word due both ways is asked once, in Standard." : "";
+  return `One session asks ${ticked.map((p) => partTitle[p]).join(", then ")}.${both}`;
+}
 
 function toFlashcard(f: ProtoFlashcard) {
   return {
@@ -73,11 +134,17 @@ export default function QuizHubPage() {
   const { user } = useSession();
   const [tab, setTab] = useState<Tab>("vocabulary");
   const [selectedVocabMode, setSelectedVocabMode] = useState<VocabMode | null>(null);
-  // directions picks what a "words" session asks; at least one is needed.
-  const [directions, setDirections] = useState<Record<Direction, boolean>>({
+  // parts picks what a "words" session asks; at least one is needed.
+  const [parts, setParts] = useState<Record<Part, boolean>>({
     standard: true,
     reverse: false,
+    roots: false,
   });
+  // rootOptions is GetRootFamilyOptions, loaded the first time Roots is ticked;
+  // rootError is its coded failure, which blocks a session with Roots.
+  const [rootOptions, setRootOptions] = useState<RootOptions | null>(null);
+  const [rootError, setRootError] = useState<string | null>(null);
+  const rootOptionsRequested = useRef(false);
 
   const [notebooks, setNotebooks] = useState<NotebookSummary[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -99,6 +166,8 @@ export default function QuizHubPage() {
   const setFreeformNextReviewDates = useQuizStore((s) => s.setFreeformNextReviewDates);
   const setQuizType = useQuizStore((s) => s.setQuizType);
   const resetQuiz = useQuizStore((s) => s.reset);
+  const setRootRounds = useRootFamilyStore((s) => s.setRounds);
+  const resetRoots = useRootFamilyStore((s) => s.reset);
   const feedbackInterval = useQuizStore((s) => s.feedbackInterval);
   const setFeedbackInterval = useQuizStore((s) => s.setFeedbackInterval);
   const [feedbackIntervalText, setFeedbackIntervalText] = useState(
@@ -111,12 +180,29 @@ export default function QuizHubPage() {
   // driven refetches keep the current list visible and swap counts in
   // place when the response arrives — toggling the switch shouldn't feel
   // like a page reload. initialLoadRef gates that distinction.
+  // loadRootOptions fetches the root families once, when Roots is first
+  // ticked: a learner who never ticks Roots never needs them.
+  const loadRootOptions = () => {
+    if (rootOptionsRequested.current) return;
+    rootOptionsRequested.current = true;
+    quizClient
+      .getRootFamilyOptions({})
+      .then((res) => setRootOptions({ notebooks: res.notebooks ?? [], excluded: res.excludedFamilies ?? [] }))
+      .catch((e) => setRootError(messageForActionError(e, "Couldn't load the root families.")));
+  };
+
   // Open the Relearn tab when arrived at via /quiz?tab=relearn (from the
   // relearn complete screen's "Relearn again", or a session that ended empty).
+  // ?tab=roots is the old Roots tab: it opens Notebook words with only Roots
+  // ticked.
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "relearn" || t === "grammar" || t === "roots") {
-      setTab(t as Tab);
+    if (t === "relearn" || t === "grammar") {
+      setTab(t);
+    } else if (t === "roots") {
+      setSelectedVocabMode("words");
+      setParts({ standard: false, reverse: false, roots: true });
+      loadRootOptions();
     }
   }, []);
 
@@ -149,7 +235,7 @@ export default function QuizHubPage() {
     if (nb && notebooks.some((n) => n.notebookId === nb)) {
       setTab("vocabulary");
       setSelectedVocabMode("words");
-      setDirections({ standard: true, reverse: false });
+      setParts({ standard: true, reverse: false, roots: false });
       setSelectedIds(new Set([nb]));
       setExpandedIds(new Set([nb]));
     }
@@ -159,37 +245,79 @@ export default function QuizHubPage() {
 
   const isFreeformMode = tab === "vocabulary" && selectedVocabMode === "freeform";
   const sessionKind: SessionKind | null =
-    directions.standard && directions.reverse
+    parts.standard && parts.reverse
       ? "combined"
-      : directions.standard
+      : parts.standard
         ? "standard"
-        : directions.reverse
+        : parts.reverse
           ? "reverse"
           : null;
+  const wordsOn = sessionKind !== null;
+  const rootsOn = parts.roots;
+  const anyPart = wordsOn || rootsOn;
 
-  // Notebook lists. The Vocabulary tab lists a notebook iff it STRUCTURALLY
-  // has vocabulary entries (vocabularyCount > 0) and isn't owned by another
-  // tab — Etymology and Grammar notebooks are excluded here (etymology words
-  // are quizzed as ordinary vocabulary; grammar has its own tab).
-  // This structural gate is independent of studied/due state, so it runs for
-  // both toggle positions: it drops grammar-only rows and definition-less
-  // journals, and collapses a Journal+Grammar duplicate id (grammar carries
-  // no vocabulary) to at most one row. The separate SR/due filter below still
-  // governs studied-vs-unstudied among a WITH-vocabulary notebook's words —
-  // vocabularyCount is never conflated with reviewCount.
-  const displayedNotebooks = useMemo(() => {
-    const base = notebooks.filter((n) => {
-      // Vocabulary tab: exclude other tabs' kinds and empty notebooks.
-      if (n.kind === "Etymology" || n.kind === "Grammar") return false;
-      return n.vocabularyCount > 0;
-    });
-    if (includeUnstudied || isFreeformMode) return base;
-    return base.filter((n) => {
-      if (sessionKind === "combined") return n.combinedReviewCount > 0;
-      if (sessionKind === "reverse") return n.reverseReviewCount > 0;
-      return n.reviewCount > 0;
-    });
-  }, [notebooks, includeUnstudied, isFreeformMode, sessionKind]);
+  // pickModeCount maps a section/notebook count source to the selected
+  // directions. Standard and Reverse are counted separately because a word can
+  // be due in one direction and not the other (each tracks its own SR interval
+  // and skip flag). With both selected it is the combined count: a word due
+  // both ways is asked once, so it counts once — the count is what the session
+  // asks.
+  const pickModeCount = useCallback(
+    (counts: { reviewCount: number; reverseReviewCount: number; combinedReviewCount: number }): number => {
+      if (sessionKind === "combined") return counts.combinedReviewCount;
+      if (sessionKind === "reverse") return counts.reverseReviewCount;
+      return counts.reviewCount;
+    },
+    [sessionKind],
+  );
+
+  // The picker's rows. Words: a notebook is listed iff it STRUCTURALLY has
+  // vocabulary entries (vocabularyCount > 0) and isn't owned by another tab —
+  // Etymology and Grammar rows are excluded (etymology words are quizzed as
+  // ordinary vocabulary; grammar has its own tab). This structural gate is
+  // independent of studied/due state, so it drops grammar-only rows and
+  // definition-less journals, and collapses a Journal+Grammar duplicate id
+  // (grammar carries no vocabulary) to at most one row. The SR/due filter then
+  // keeps, without "Include unstudied words", only notebooks with words due.
+  // Roots: every notebook with root families due (unstudied families are
+  // always due). A notebook with both is one row with both counts.
+  const displayedNotebooks = useMemo((): PickerRow[] => {
+    const rows = new Map<string, PickerRow>();
+    const rowFor = (id: string, name: string) => {
+      let row = rows.get(id);
+      if (!row) {
+        row = { notebookId: id, name, words: 0, roots: 0, sections: [] };
+        rows.set(id, row);
+      }
+      return row;
+    };
+    if (wordsOn) {
+      for (const n of notebooks) {
+        if (n.kind === "Etymology" || n.kind === "Grammar" || n.vocabularyCount === 0) continue;
+        if (!includeUnstudied && pickModeCount(n) === 0) continue;
+        const row = rowFor(n.notebookId, n.name);
+        row.words = pickModeCount(n);
+        row.wordSections = new Set((n.sections ?? []).map((sec) => sec.title));
+        row.sections = (n.sections ?? []).map((sec) => ({ title: sec.title, words: pickModeCount(sec), roots: 0 }));
+      }
+    }
+    if (rootsOn) {
+      for (const n of rootOptions?.notebooks ?? []) {
+        if (n.dueFamilyCount === 0) continue;
+        const row = rowFor(n.notebookId, n.name);
+        row.roots = n.dueFamilyCount;
+        row.rootSections = new Set((n.sections ?? []).map((sec) => sec.title));
+        for (const sec of n.sections ?? []) {
+          const match = row.sections.find((x) => x.title === sec.title);
+          if (match) match.roots = sec.dueFamilyCount;
+          else row.sections.push({ title: sec.title, words: 0, roots: sec.dueFamilyCount });
+        }
+      }
+    }
+    // Keep the server's notebook order (most recent first), then root-only
+    // notebooks.
+    return Array.from(rows.values());
+  }, [notebooks, rootOptions, includeUnstudied, wordsOn, rootsOn, pickModeCount]);
 
   // Drop selections that are hidden by the current filter so the user doesn't
   // accidentally start a quiz referencing notebooks they can no longer see.
@@ -240,9 +368,9 @@ export default function QuizHubPage() {
     }
   };
 
-  const toggleSection = (notebook: NotebookSummary, sectionTitle: string) => {
+  const toggleSection = (notebook: PickerRow, sectionTitle: string) => {
     const id = notebook.notebookId;
-    const allTitles = (notebook.sections ?? []).map((s) => s.title);
+    const allTitles = notebook.sections.map((s) => s.title);
     const notebookSelected = selectedIds.has(id);
     const existing = sectionSelections.get(id);
 
@@ -303,37 +431,30 @@ export default function QuizHubPage() {
     });
   };
 
-  // pickModeCount maps a section/notebook count source to the selected
-  // directions. Standard and Reverse are counted separately because a word can
-  // be due in one direction and not the other (each tracks its own SR interval
-  // and skip flag). With both selected it is the combined count: a word due
-  // both ways is asked once, so it counts once — the count is what the session
-  // asks.
-  const pickModeCount = (counts: {
-    reviewCount: number;
-    reverseReviewCount: number;
-    combinedReviewCount: number;
-  }): number => {
-    if (sessionKind === "combined") return counts.combinedReviewCount;
-    if (sessionKind === "reverse") return counts.reverseReviewCount;
-    return counts.reviewCount;
-  };
-
-  // totalDue sums only the words actually due across the active selection,
-  // honouring per-section narrowing. When a notebook has no per-section
-  // narrowing we fall back to its notebook-level count.
-  const totalDue = displayedNotebooks
+  // The selection's totals, honouring per-section narrowing: a notebook with
+  // no narrowing counts its notebook-level numbers.
+  const selectedTotals = displayedNotebooks
     .filter((n) => selectedIds.has(n.notebookId))
-    .reduce((sum, n) => {
-      const sel = sectionSelections.get(n.notebookId);
-      if (!sel || (n.sections ?? []).length === 0) {
-        return sum + pickModeCount(n);
-      }
-      const sectionSum = (n.sections ?? [])
-        .filter((s) => sel.has(s.title))
-        .reduce((acc, s) => acc + pickModeCount(s), 0);
-      return sum + sectionSum;
-    }, 0);
+    .reduce(
+      (sum, n) => {
+        const sel = sectionSelections.get(n.notebookId);
+        if (!sel || n.sections.length === 0) {
+          return { words: sum.words + n.words, roots: sum.roots + n.roots };
+        }
+        const picked = n.sections.filter((s) => sel.has(s.title));
+        return {
+          words: sum.words + picked.reduce((acc, s) => acc + s.words, 0),
+          roots: sum.roots + picked.reduce((acc, s) => acc + s.roots, 0),
+        };
+      },
+      { words: 0, roots: 0 },
+    );
+  const selectedText = [
+    wordsOn ? `${selectedTotals.words} words` : "",
+    rootsOn ? `${selectedTotals.roots} root ${selectedTotals.roots === 1 ? "family" : "families"}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const handleTabChange = (newTab: Tab) => {
     setTab(newTab);
@@ -342,8 +463,9 @@ export default function QuizHubPage() {
     setExpandedIds(new Set());
   };
 
-  const toggleDirection = (direction: Direction) => {
-    setDirections((prev) => ({ ...prev, [direction]: !prev[direction] }));
+  const togglePart = (part: Part) => {
+    if (part === "roots" && !parts.roots) loadRootOptions();
+    setParts((prev) => ({ ...prev, [part]: !prev[part] }));
   };
 
   const handleModeSelect = (mode: string) => {
@@ -354,62 +476,98 @@ export default function QuizHubPage() {
     setExpandedIds(new Set());
   };
 
-  // buildNotebookSections turns the local selection state into the
-  // NotebookSection list the backend expects. A notebook with no per-section
-  // narrowing is sent with an empty section_titles list ("all sections").
-  const buildNotebookSections = (): { notebookId: string; sectionTitles: string[] }[] => {
-    return Array.from(selectedIds).map((id) => {
-      const sel = sectionSelections.get(id);
-      return { notebookId: id, sectionTitles: sel ? Array.from(sel) : [] };
-    });
+  // partSelection turns the local selection state into the NotebookSection
+  // list one part's start RPC expects: the selected notebooks that have
+  // something for that part. A notebook with no per-section narrowing is sent
+  // with an empty section_titles list ("all sections"); a narrowed one with
+  // the part's own section titles, and not at all when none is the part's.
+  const partSelection = (part: "words" | "roots"): PartSelection => {
+    const out: PartSelection = [];
+    for (const row of displayedNotebooks) {
+      if (!selectedIds.has(row.notebookId)) continue;
+      const titles = part === "words" ? row.wordSections : row.rootSections;
+      if (!titles) continue;
+      const sel = sectionSelections.get(row.notebookId);
+      if (!sel) {
+        out.push({ notebookId: row.notebookId, sectionTitles: [] });
+        continue;
+      }
+      const own = Array.from(sel).filter((t) => titles.has(t));
+      if (own.length > 0) out.push({ notebookId: row.notebookId, sectionTitles: own });
+    }
+    return out;
   };
 
+  // Roots can't start until its options loaded; a failed load blocks Start.
+  const rootsReady = !rootsOn || rootOptions !== null;
+
   const showNotebookSelection =
-    selectedMode !== null && !isFreeformMode && sessionKind !== null;
+    selectedMode !== null && !isFreeformMode && anyPart && rootsReady;
 
   const showFeedbackInterval = selectedMode !== null && !isFreeformMode;
 
-  // startWords loads a "words" session. Both directions load together for a
-  // combined session (the Reverse half without the words the Standard half
-  // asks); if either fails the session does not start and the failure is shown,
-  // rather than silently running only the other direction.
-  const startWords = async (kind: SessionKind, feedbackEvery: number) => {
-    const notebookSections = buildNotebookSections();
-    const [standardRes, reverseRes] = await Promise.allSettled([
-      kind === "reverse"
-        ? Promise.resolve({ flashcards: [] as ProtoFlashcard[] })
-        : quizClient.startQuiz({ notebookSections, includeUnstudied }),
-      kind === "standard"
-        ? Promise.resolve({ flashcards: [] as ProtoReverseFlashcard[] })
-        : quizClient.startReverseQuiz({
-            notebookSections,
+  // startSession loads a Notebook words session: every ticked part starts
+  // together (the Reverse half without the words the Standard half asks). If
+  // any part fails, the session does not start and each failure is shown with
+  // the part it belongs to, rather than silently running the other parts.
+  const startSession = async (feedbackEvery: number) => {
+    const words = wordsOn ? partSelection("words") : [];
+    const roots = rootsOn ? partSelection("roots") : [];
+    const askStandard = (sessionKind === "standard" || sessionKind === "combined") && words.length > 0;
+    const askReverse = (sessionKind === "reverse" || sessionKind === "combined") && words.length > 0;
+    const [standardRes, reverseRes, rootsRes] = await Promise.allSettled([
+      askStandard
+        ? quizClient.startQuiz({ notebookSections: words, includeUnstudied })
+        : Promise.resolve({ flashcards: [] as ProtoFlashcard[] }),
+      askReverse
+        ? quizClient.startReverseQuiz({
+            notebookSections: words,
             includeUnstudied,
-            listMissingContext: kind === "reverse" && listMissingContext,
-            excludeStandardDue: kind === "combined",
-          }),
+            listMissingContext: sessionKind === "reverse" && !rootsOn && listMissingContext,
+            excludeStandardDue: sessionKind === "combined",
+          })
+        : Promise.resolve({ flashcards: [] as ProtoReverseFlashcard[] }),
+      roots.length > 0
+        ? quizClient.startRootFamilyQuiz({
+            notebookIds: roots.map((r) => r.notebookId),
+            notebookSections: roots.filter((r) => r.sectionTitles.length > 0),
+          })
+        : Promise.resolve({ rounds: [] as RootFamilyRound[] }),
     ]);
+    const multiPart = Number(parts.standard) + Number(parts.reverse) + Number(parts.roots) > 1;
     const failures: string[] = [];
-    for (const [label, res] of [["Standard", standardRes], ["Reverse", reverseRes]] as const) {
+    const results = [
+      ["Standard", standardRes],
+      ["Reverse", reverseRes],
+      ["Roots", rootsRes],
+    ] as const;
+    for (const [label, res] of results) {
       if (res.status === "rejected") {
-        const message = messageForRpcError(res.reason, "Couldn't load the words. Try again.");
-        failures.push(kind === "combined" ? `Couldn't start the ${label} part: ${message}` : message);
+        const message =
+          label === "Roots"
+            ? messageForActionError(res.reason, "Couldn't start the root family quiz.")
+            : messageForRpcError(res.reason, "Couldn't load the words. Try again.");
+        failures.push(multiPart ? `Couldn't start the ${label} part: ${message}` : message);
       }
     }
-    if (standardRes.status === "rejected" || reverseRes.status === "rejected") {
+    if (standardRes.status === "rejected" || reverseRes.status === "rejected" || rootsRes.status === "rejected") {
       setError(failures.join(" "));
       return;
     }
     const standardCards = standardRes.value.flashcards ?? [];
     const reverseCards = reverseRes.value.flashcards ?? [];
-    if (standardCards.length + reverseCards.length === 0) {
-      setError("No words are due in this selection.");
+    const rounds = rootsRes.value.rounds ?? [];
+    if (standardCards.length + reverseCards.length + rounds.length === 0) {
+      setError(rootsOn ? "Nothing is due in this selection." : "No words are due in this selection.");
       return;
     }
     resetQuiz();
     setFeedbackInterval(feedbackEvery);
-    setQuizType(kind);
+    // A Roots-only session has no word cards; its word part stays the default.
+    if (sessionKind !== null) setQuizType(sessionKind);
     setFlashcards(standardCards.map(toFlashcard));
     setReverseFlashcards(reverseCards.map(toReverseFlashcard));
+    setRootRounds(rounds);
     router.push("/quiz/vocabulary");
   };
 
@@ -417,6 +575,7 @@ export default function QuizHubPage() {
     try {
       const res = await quizClient.startFreeformQuiz({});
       resetQuiz();
+      resetRoots();
       setQuizType("freeform");
       setWordCount(res.wordCount);
       setFreeformExpressions(res.expressions ?? []);
@@ -435,14 +594,14 @@ export default function QuizHubPage() {
       setStarting(false);
       return;
     }
-    if (sessionKind === null) return;
+    if (!anyPart) return;
     const parsed = parseInt(feedbackIntervalText, 10);
     if (!Number.isFinite(parsed) || parsed < 1) {
       setError("Feedback interval must be a positive number");
       return;
     }
     setStarting(true);
-    await startWords(sessionKind, parsed);
+    await startSession(parsed);
     setStarting(false);
   };
 
@@ -490,10 +649,10 @@ export default function QuizHubPage() {
         </Box>
       )}
 
-      {/* Tabs — Vocabulary switches mode cards in place; Relearn, Grammar and Roots are
+      {/* Tabs — Vocabulary switches mode cards in place; Relearn and Grammar are
           cross-quiz-type flows whose tabs navigate to their own start screens. */}
       <Box bg="bg" borderBottomWidth="1px" borderColor="border" display="flex">
-        {(["vocabulary", "relearn", "grammar", "roots"] as Tab[]).map((t) => (
+        {(["vocabulary", "relearn", "grammar"] as Tab[]).map((t) => (
           <Box
             key={t}
             flex={1}
@@ -532,8 +691,6 @@ export default function QuizHubPage() {
         <RelearnStart />
       ) : tab === "grammar" ? (
         <GrammarStart />
-      ) : tab === "roots" ? (
-        <RootFamilyStart />
       ) : (
       <Box p={4} display="flex" flexDirection="column" gap={3}>
         {modes.map((mode) => {
@@ -558,8 +715,9 @@ export default function QuizHubPage() {
                   <Text fontSize="sm" color="fg.muted" flexShrink={0}>&rsaquo;</Text>
                 )}
               </Box>
-              {/* Directions: Standard, Reverse, or both in one session. The
-                  click is kept inside so ticking a box doesn't deselect the card. */}
+              {/* Parts: Standard, Reverse and Roots, any mix in one session.
+                  The click is kept inside so ticking a box doesn't deselect the
+                  card. */}
               {isSelected && mode.key === "words" && (
                 <VStack
                   align="stretch"
@@ -571,11 +729,11 @@ export default function QuizHubPage() {
                   cursor="default"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  {directionOptions.map((d) => (
+                  {partOptions.map((d) => (
                     <Checkbox.Root
                       key={d.key}
-                      checked={directions[d.key]}
-                      onCheckedChange={() => toggleDirection(d.key)}
+                      checked={parts[d.key]}
+                      onCheckedChange={() => togglePart(d.key)}
                       alignItems="flex-start"
                     >
                       <Checkbox.HiddenInput />
@@ -588,13 +746,15 @@ export default function QuizHubPage() {
                       </Checkbox.Label>
                     </Checkbox.Root>
                   ))}
-                  <Text fontSize="xs" color={sessionKind === null ? "red.fg" : "fg.muted"}>
-                    {sessionKind === null
-                      ? "Choose Standard, Reverse, or both."
-                      : sessionKind === "combined"
-                        ? "One session asks both. A word due both ways is asked once, in Standard."
-                        : "Tick both to ask Standard and Reverse in one session."}
+                  <Text fontSize="xs" color={anyPart ? "fg.muted" : "red.fg"}>
+                    {partsHint(parts)}
                   </Text>
+                  {rootsOn && rootError && (
+                    <Text role="alert" fontSize="sm" color="red.fg">
+                      {rootError}
+                    </Text>
+                  )}
+                  {rootsOn && rootOptions && <ExcludedRootFamilies families={rootOptions.excluded} />}
                 </VStack>
               )}
             </Box>
@@ -604,7 +764,7 @@ export default function QuizHubPage() {
         {/* Quiz options (shown above the notebook picker so filters apply) */}
         {selectedMode !== null && (
           <VStack align="stretch" gap={3} mt={1}>
-            {showNotebookSelection && !isFreeformMode && (
+            {showNotebookSelection && wordsOn && (
               <Switch.Root
                 checked={includeUnstudied}
                 onCheckedChange={(e) => setIncludeUnstudied(e.checked)}
@@ -615,7 +775,7 @@ export default function QuizHubPage() {
               </Switch.Root>
             )}
 
-            {sessionKind === "reverse" && showNotebookSelection && (
+            {sessionKind === "reverse" && !rootsOn && showNotebookSelection && (
               <Switch.Root
                 checked={listMissingContext}
                 onCheckedChange={(e) => setListMissingContext(e.checked)}
@@ -657,12 +817,14 @@ export default function QuizHubPage() {
               <Text fontSize="sm" color="fg.muted" mt={2}>
                 {isFreeformMode ? (
                   "No notebooks available for this mode."
-                ) : (
+                ) : wordsOn ? (
                   <>
                     No notebooks have words due for this mode. Turn on{" "}
                     <Text as="span" fontWeight="medium">Include unstudied words</Text>{" "}
                     to see more.
                   </>
+                ) : (
+                  "No notebook has root families due."
                 )}
               </Text>
             ) : (
@@ -674,7 +836,7 @@ export default function QuizHubPage() {
                 </Checkbox.Root>
 
                 {displayedNotebooks.map((notebook) => {
-                  const sections = notebook.sections ?? [];
+                  const sections = notebook.sections;
                   const expanded = expandedIds.has(notebook.notebookId);
                   const sel = sectionSelections.get(notebook.notebookId);
                   const partial =
@@ -705,7 +867,7 @@ export default function QuizHubPage() {
                                 fontFamily="mono"
                                 css={{ fontVariantNumeric: "tabular-nums" }}
                               >
-                                {pickModeCount(notebook)}
+                                {countText(notebook.words, notebook.roots, wordsOn, rootsOn)}
                               </Text>
                             </Box>
                           </Checkbox.Label>
@@ -746,7 +908,7 @@ export default function QuizHubPage() {
                                     fontFamily="mono"
                                     css={{ fontVariantNumeric: "tabular-nums" }}
                                   >
-                                    {pickModeCount(section)}
+                                    {countText(section.words, section.roots, wordsOn, rootsOn)}
                                   </Text>
                                 </Box>
                               </Checkbox.Label>
@@ -762,7 +924,7 @@ export default function QuizHubPage() {
 
             {displayedNotebooks.length > 0 && (
               <Box mt={4} textAlign="center">
-                <Text fontWeight="bold">{totalDue} words selected</Text>
+                <Text fontWeight="bold">{selectedText} selected</Text>
               </Box>
             )}
           </Box>
@@ -783,7 +945,7 @@ export default function QuizHubPage() {
             w="full"
             colorPalette="brand"
             disabled={
-              (!isFreeformMode && sessionKind === null) ||
+              (!isFreeformMode && (!anyPart || !rootsReady)) ||
               (showNotebookSelection && selectedIds.size === 0) ||
               starting
             }

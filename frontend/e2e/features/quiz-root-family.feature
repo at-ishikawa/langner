@@ -1,20 +1,22 @@
 Feature: Root Family Quiz
-  The Root Family quiz (the Roots tab of /quiz) mixes the words of a few
+  The Root Family quiz (Roots, a part of the Notebook words session on /quiz)
+  mixes the words of a few
   etymological roots, plus look-alike decoys, and asks the learner to sort them
   into unlabeled groups and name each group's root meaning. The Word Stems
   fixture has two roots with two words each (scribo: describe, inscribe; dico:
   dictate, predict) and one look-alike (dicey), so its only round is fully
   known. The mock grader marks any meaning starting with "wrong" incorrect.
   #
-  # Routes exercised: /quiz (Roots tab) and /quiz/root-family (the rounds).
+  # Routes exercised: /quiz (Notebook words with only Roots ticked),
+  # /quiz/vocabulary (the rounds) and /quiz/complete (the summary).
 
   Scenario: Sort a round of root families on a phone and see every family's words
     Given I use a phone-width screen
     And I am on the Quiz page
-    When I open the Roots tab
+    When I choose the "Roots" quiz mode
     And I select the "Word Stems" notebook
     And I start the quiz
-    Then I should be on the Root Family quiz page
+    Then I should be on the Notebook words session page
     And I am asked to sort the words into 2 groups
     And the page does not scroll sideways
     When I sort the root family words

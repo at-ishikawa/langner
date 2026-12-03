@@ -159,7 +159,7 @@ func demoSummary(t *testing.T, opts RootFamilyOptions) RootFamilyNotebookSummary
 
 func startDemo(t *testing.T, svc *Service, seed int64) []RootFamilyRound {
 	t.Helper()
-	rounds, err := svc.StartRootFamilyQuiz(context.Background(), 0, []string{rootFamilyDemoID}, rand.New(rand.NewSource(seed)))
+	rounds, err := svc.StartRootFamilyQuiz(context.Background(), 0, []string{rootFamilyDemoID}, nil, rand.New(rand.NewSource(seed)))
 	require.NoError(t, err)
 	require.NotEmpty(t, rounds)
 	return rounds
@@ -179,12 +179,51 @@ func TestStartRootFamilyQuiz_ExampleNotebook(t *testing.T) {
 	assert.Equal(t, map[string]bool{"glorbare": true, "vexanare": true, "plimtor": true, "skarvus": true}, quizzed,
 		"every root with 2+ words is quizzed once; prefixes, suffixes and the one-word zundrare are not")
 
-	_, err := svc.StartRootFamilyQuiz(context.Background(), 0, []string{"no-such-notebook"}, rand.New(rand.NewSource(1)))
+	_, err := svc.StartRootFamilyQuiz(context.Background(), 0, []string{"no-such-notebook"}, nil, rand.New(rand.NewSource(1)))
 	assert.Equal(t, apperr.RootFamilyNotebookNotFound, apperr.CodeOf(err))
 
 	noDB := newRootFamilyService(t, mock.NewClient(), nil)
-	_, err = noDB.StartRootFamilyQuiz(context.Background(), 0, []string{rootFamilyDemoID}, rand.New(rand.NewSource(1)))
+	_, err = noDB.StartRootFamilyQuiz(context.Background(), 0, []string{rootFamilyDemoID}, nil, rand.New(rand.NewSource(1)))
 	assert.Equal(t, apperr.RootFamilyNoDatabase, apperr.CodeOf(err))
+}
+
+// TestRootFamilySections pins the per-unit counts the vocabulary start screen
+// shows under a notebook's sections, and that narrowing a start to a unit asks
+// exactly that unit's families — the count is what the session asks.
+func TestRootFamilySections(t *testing.T) {
+	svc := newRootFamilyService(t, mock.NewClient(), &fakeRootFamilyRepo{})
+	opts, err := svc.RootFamilyOptions(context.Background(), 0)
+	require.NoError(t, err)
+	demo := demoSummary(t, opts)
+	assert.Equal(t, []RootFamilySectionSummary{
+		// glorbare is declared in both units; it belongs to the first.
+		{Title: "UNIT ONE", FamilyCount: 2, DueFamilyCount: 2},
+		{Title: "UNIT TWO", FamilyCount: 2, DueFamilyCount: 2},
+	}, demo.Sections)
+	sectionTotal := 0
+	for _, sec := range demo.Sections {
+		sectionTotal += sec.DueFamilyCount
+	}
+	assert.Equal(t, demo.DueFamilyCount, sectionTotal)
+
+	for _, tc := range []struct {
+		sections map[string][]string
+		want     map[string]bool
+	}{
+		{map[string][]string{rootFamilyDemoID: {"UNIT ONE"}}, map[string]bool{"glorbare": true, "vexanare": true}},
+		{map[string][]string{rootFamilyDemoID: {"UNIT TWO"}}, map[string]bool{"plimtor": true, "skarvus": true}},
+		{map[string][]string{rootFamilyDemoID: {}}, map[string]bool{"glorbare": true, "vexanare": true, "plimtor": true, "skarvus": true}},
+	} {
+		rounds, err := svc.StartRootFamilyQuiz(context.Background(), 0, []string{rootFamilyDemoID}, tc.sections, rand.New(rand.NewSource(1)))
+		require.NoError(t, err)
+		quizzed := make(map[string]bool)
+		for _, r := range rounds {
+			for _, k := range r.Families {
+				quizzed[k.Origin] = true
+			}
+		}
+		assert.Equal(t, tc.want, quizzed, "sections %v", tc.sections)
+	}
 }
 
 func TestSubmitRootFamilyRound(t *testing.T) {

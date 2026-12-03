@@ -18,13 +18,9 @@ Given("I use a phone-width screen", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
 });
 
-When("I open the Roots tab", async ({ page }) => {
-  await page.getByText("Roots", { exact: true }).click();
-});
-
-// covers route: /quiz/root-family
-Then("I should be on the Root Family quiz page", async ({ page }) => {
-  await expect(page).toHaveURL(/\/quiz\/root-family/);
+// The Roots rounds run in the Notebook words session.
+Then("I should be on the Notebook words session page", async ({ page }) => {
+  await expect(page).toHaveURL(/\/quiz\/vocabulary/);
 });
 
 Then("I am asked to sort the words into {int} groups", async ({ page }, n: number) => {
@@ -92,6 +88,9 @@ When("I finish the root family session", async ({ page }) => {
   await page.getByRole("button", { name: "Finish" }).click();
 });
 
+// The session summary (/quiz/complete) lists the Roots results under "Roots".
 Then("I see the root family session summary", async ({ page }) => {
-  await expect(page.getByRole("heading", { name: "Session complete" })).toBeVisible();
+  await expect(page).toHaveURL(/\/quiz\/complete/);
+  await expect(page.getByRole("heading", { name: "Roots" })).toBeVisible();
+  await expect(page.getByTestId("root-family-results").getByTestId("root-family-feedback").first()).toBeVisible();
 });

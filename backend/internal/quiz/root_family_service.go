@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -183,6 +184,16 @@ type RootFamilyNotebookSummary struct {
 	Name           string
 	FamilyCount    int // quizzable, not excluded
 	DueFamilyCount int
+	// Sections splits the counts by family Section, in first-seen order.
+	Sections []RootFamilySectionSummary
+}
+
+// RootFamilySectionSummary is the counts of one notebook unit (a family's
+// Section).
+type RootFamilySectionSummary struct {
+	Title          string
+	FamilyCount    int
+	DueFamilyCount int
 }
 
 // RootFamilyOptions is the Root Family start screen: the notebooks with
@@ -223,9 +234,15 @@ func (s *Service) RootFamilyOptions(ctx context.Context, userID int64) (RootFami
 			sum = &RootFamilyNotebookSummary{NotebookID: f.Key.NotebookID, Name: catalog.names[f.Key.NotebookID]}
 			summaries[f.Key.NotebookID] = sum
 		}
+		due := rootFamilyDue(state.logs[canon], now)
 		sum.FamilyCount++
-		if rootFamilyDue(state.logs[canon], now) {
+		if due {
 			sum.DueFamilyCount++
+		}
+		sec := sectionSummary(sum, f.Section)
+		sec.FamilyCount++
+		if due {
+			sec.DueFamilyCount++
 		}
 	}
 	for _, id := range ids {
@@ -236,10 +253,23 @@ func (s *Service) RootFamilyOptions(ctx context.Context, userID int64) (RootFami
 	return out, nil
 }
 
+// sectionSummary returns sum's summary of section, adding it when new.
+func sectionSummary(sum *RootFamilyNotebookSummary, section string) *RootFamilySectionSummary {
+	for i := range sum.Sections {
+		if sum.Sections[i].Title == section {
+			return &sum.Sections[i]
+		}
+	}
+	sum.Sections = append(sum.Sections, RootFamilySectionSummary{Title: section})
+	return &sum.Sections[len(sum.Sections)-1]
+}
+
 // StartRootFamilyQuiz composes a session of rounds over the due, non-excluded
-// families of notebookIDs. A notebook that isn't a visible etymology notebook
-// is RFQ-113; an invalid look-alike in one is RFQ-107.
-func (s *Service) StartRootFamilyQuiz(ctx context.Context, userID int64, notebookIDs []string, rng *rand.Rand) ([]RootFamilyRound, error) {
+// families of notebookIDs. sections narrows a notebook to the families whose
+// Section it lists; a notebook without an entry (or with an empty one) gives
+// all its families. A notebook that isn't a visible etymology notebook is
+// RFQ-113; an invalid look-alike in one is RFQ-107.
+func (s *Service) StartRootFamilyQuiz(ctx context.Context, userID int64, notebookIDs []string, sections map[string][]string, rng *rand.Rand) ([]RootFamilyRound, error) {
 	catalog, err := s.loadRootFamilyCatalog(userID)
 	if err != nil {
 		return nil, err
@@ -253,7 +283,7 @@ func (s *Service) StartRootFamilyQuiz(ctx context.Context, userID int64, noteboo
 	}
 	var families []RootFamily
 	for _, f := range catalog.families {
-		if selected[f.Key.NotebookID] {
+		if selected[f.Key.NotebookID] && inSections(sections[f.Key.NotebookID], f.Section) {
 			families = append(families, f)
 		}
 	}
@@ -276,6 +306,12 @@ func (s *Service) StartRootFamilyQuiz(ctx context.Context, userID int64, noteboo
 		due[canon] = rootFamilyDue(state.logs[canon], now)
 	}
 	return composeRootFamilySession(candidates, due, rng, rootFamilyMaxRounds), nil
+}
+
+// inSections reports whether a family of section is in a notebook narrowed to
+// titles; no titles means the whole notebook.
+func inSections(titles []string, section string) bool {
+	return len(titles) == 0 || slices.Contains(titles, section)
 }
 
 // RootFamilyGroup is one group the learner formed: its words and the root

@@ -71,9 +71,12 @@ Feature: Standard and Reverse in one vocabulary session
     And the results list 1 Standard and 1 Reverse answers
 
   # The old per-direction URLs still work: they lead to /quiz/vocabulary, which
-  # (with no session started) sends the learner home.
-  Scenario: The old Standard and Reverse quiz URLs redirect
+  # (with no session started) sends the learner home. The old Roots quiz URL
+  # leads to /quiz with Notebook words open and only Roots ticked.
+  Scenario: The old Standard, Reverse and Roots quiz URLs redirect
     Given I open "/quiz/standard"
     Then I should be on the home page
     Given I open "/quiz/reverse"
     Then I should be on the home page
+    Given I open "/quiz/root-family"
+    Then only the "Roots" part is ticked

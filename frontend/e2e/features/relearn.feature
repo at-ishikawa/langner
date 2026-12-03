@@ -107,7 +107,7 @@ Feature: Relearn Quiz
   Scenario: Relearn a root family missed in the Roots quiz
     Given I use a phone-width screen
     And I am on the Quiz page
-    When I open the Roots tab
+    When I choose the "Roots" quiz mode
     And I select the "Word Stems" notebook
     And I start the quiz
     And I sort the root family words

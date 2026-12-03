@@ -17,6 +17,8 @@ import {
   type SubmitReverseAnswerResponse,
 } from "@/lib/client";
 import { useQuizStore, type Flashcard, type ReverseFlashcard } from "@/store/quizStore";
+import { useRootFamilyStore } from "@/store/rootFamilyStore";
+import RootFamilyRoundCard from "@/components/RootFamilyRoundCard";
 import { QuizScaffold } from "@/components/QuizScaffold";
 import { AnswerInput } from "@/components/AnswerInput";
 import { BatchFeedback } from "@/components/BatchFeedback";
@@ -27,15 +29,20 @@ import { useQuizResultActions } from "@/lib/useQuizResultActions";
 import { responseTimeSince } from "@/lib/responseTime";
 import { highlightExpression } from "@/lib/highlight";
 
-// The vocabulary quiz session: Standard cards (see a word, type its meaning),
-// Reverse cards (see a meaning, type the word), or both in one session. Each
-// answer goes to its own direction's RPC and is logged under its own quiz type.
+// The Notebook words session: Standard cards (see a word, type its meaning),
+// Reverse cards (see a meaning, type the word) and Roots rounds (sort words by
+// their root, name it), any mix in one session. Each answer goes to its own
+// part's RPC and is logged under its own quiz type (Roots per root family).
 //
-// In a combined session every Reverse card comes before every Standard card.
-// A Standard card's examples and feedback show words in full, so a Reverse card
-// asked after it could have its answer on screen already; asked first, a
-// Reverse card's answer is hidden until its feedback, and no Standard card asks
-// about that word (the backend asks a word due both ways in Standard only).
+// Every Reverse card comes before every Standard card. A Standard card's
+// examples and feedback show words in full, so a Reverse card asked after it
+// could have its answer on screen already; asked first, a Reverse card's
+// answer is hidden until its feedback, and no Standard card asks about that
+// word (the backend asks a word due both ways in Standard only). The Roots
+// rounds come last: their feedback lists every word of a family with its
+// meaning, which would give away word answers asked after it. A word may be
+// sorted in a Roots round after its own card; Roots grades the grouping and
+// the root's meaning, not the word's.
 
 type QuizPhase =
   | "answering"
@@ -43,7 +50,8 @@ type QuizPhase =
   | "grading-failed"
   | "synonym-retry"
   | "retry-grading"
-  | "batch-feedback";
+  | "batch-feedback"
+  | "roots";
 
 type SessionCard =
   | { direction: "standard"; card: Flashcard }
@@ -126,12 +134,15 @@ export default function VocabularyQuizPage() {
   const submitResult = useQuizStore((s) => s.submitResult);
   const submitReverseResult = useQuizStore((s) => s.submitReverseResult);
   const nextCard = useQuizStore((s) => s.nextCard);
+  const rounds = useRootFamilyStore((s) => s.rounds);
+  const addRootResult = useRootFamilyStore((s) => s.addResult);
 
   const [phase, setPhase] = useState<QuizPhase>("answering");
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [retryQueueIdx, setRetryQueueIdx] = useState(0);
   const [batchRefs, setBatchRefs] = useState<BatchRef[]>([]);
+  const [roundIndex, setRoundIndex] = useState(0);
 
   const bufferRef = useRef<BufferedAnswer[]>([]);
   const pendingRef = useRef<PendingBatch | null>(null);
@@ -154,10 +165,10 @@ export default function VocabularyQuizPage() {
   }, [quizType, flashcards, reverseFlashcards]);
 
   useEffect(() => {
-    if (cards.length === 0) {
+    if (cards.length === 0 && rounds.length === 0) {
       router.push("/");
     }
-  }, [cards, router]);
+  }, [cards, rounds, router]);
 
   useEffect(() => {
     startTimeRef.current = Date.now();
@@ -177,12 +188,17 @@ export default function VocabularyQuizPage() {
     [batchRefs, results, reverseResults],
   );
 
-  if (cards.length === 0) return null;
+  if (cards.length === 0 && rounds.length === 0) return null;
 
-  const total = cards.length;
-  const progress = ((currentIndex + 1) / total) * 100;
+  // A session with no word cards is all Roots rounds.
+  const activePhase: QuizPhase = cards.length === 0 ? "roots" : phase;
+  const total = cards.length + rounds.length;
+  const position = activePhase === "roots" ? cards.length + roundIndex + 1 : currentIndex + 1;
+  const progress = (position / total) * 100;
   const current = cards[currentIndex];
-  const isFinalCard = currentIndex + 1 >= total;
+  const isFinalCard = currentIndex + 1 >= cards.length;
+  // Results are labeled with their kind when the session mixes kinds.
+  const labelKinds = combined || (cards.length > 0 && rounds.length > 0);
 
   const commitBatch = (batch: PendingBatch) => {
     const refs: BatchRef[] = [];
@@ -424,7 +440,8 @@ export default function VocabularyQuizPage() {
 
   const handleContinue = () => {
     if (isFinalCard) {
-      router.push("/quiz/complete");
+      if (rounds.length > 0) setPhase("roots");
+      else router.push("/quiz/complete");
     } else {
       setPhase("answering");
       nextCard();
@@ -451,12 +468,37 @@ export default function VocabularyQuizPage() {
     );
 
   return (
-    <QuizScaffold label={`${currentIndex + 1} / ${total}`} progress={progress}>
-      {phase === "batch-feedback" ? (
+    <QuizScaffold label={`${position} / ${total}`} progress={progress}>
+      {activePhase === "roots" ? (
+        <VStack align="stretch" gap={4} pb={8}>
+          {labelKinds && (
+            <Text
+              fontSize="xs"
+              color="fg.muted"
+              textTransform="uppercase"
+              letterSpacing="wider"
+              textAlign="center"
+              data-testid="quiz-direction"
+            >
+              Roots · round {roundIndex + 1} of {rounds.length}
+            </Text>
+          )}
+          <RootFamilyRoundCard
+            key={roundIndex}
+            round={rounds[roundIndex]}
+            nextLabel={roundIndex + 1 >= rounds.length ? "Finish" : "Next round"}
+            onNext={(result) => {
+              addRootResult(result);
+              if (roundIndex + 1 >= rounds.length) router.push("/quiz/complete");
+              else setRoundIndex(roundIndex + 1);
+            }}
+          />
+        </VStack>
+      ) : phase === "batch-feedback" ? (
         <BatchFeedback
           items={batchItems}
-          showQuizType={combined}
-          isFinal={isFinalCard}
+          showQuizType={labelKinds}
+          isFinal={isFinalCard && rounds.length === 0}
           onContinue={handleContinue}
           onSeeResults={handleSeeResults}
           onOverride={handleOverride}
@@ -517,7 +559,7 @@ export default function VocabularyQuizPage() {
         </VStack>
       ) : (
         <VStack align="stretch" gap={4}>
-          {combined && (
+          {labelKinds && (
             <Text
               fontSize="xs"
               color="fg.muted"

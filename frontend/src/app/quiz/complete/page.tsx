@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Box, Button, Text, VStack } from "@chakra-ui/react";
+import { Box, Button, Heading, Text, VStack } from "@chakra-ui/react";
 import { PageShell } from "@/components/PageShell";
 
 // Today as YYYY-MM-DD in the browser's local zone. The backend buckets
@@ -25,6 +25,8 @@ import {
   freeformResultToItem,
 } from "@/lib/quizResultItems";
 import { useQuizResultActions } from "@/lib/useQuizResultActions";
+import { useRootFamilyStore } from "@/store/rootFamilyStore";
+import RootFamilyFeedback from "@/components/RootFamilyFeedback";
 
 export default function SessionCompletePage() {
   const router = useRouter();
@@ -33,6 +35,9 @@ export default function SessionCompletePage() {
   const freeformResults = useQuizStore((s) => s.freeformResults);
   const quizType = useQuizStore((s) => s.quizType);
   const reset = useQuizStore((s) => s.reset);
+  const rootResults = useRootFamilyStore((s) => s.results);
+  const updateRootFamily = useRootFamilyStore((s) => s.updateFamily);
+  const resetRoots = useRootFamilyStore((s) => s.reset);
 
   // A combined session holds both Standard and Reverse results; list them in
   // the order they were asked (every Reverse card comes first).
@@ -52,32 +57,47 @@ export default function SessionCompletePage() {
   // on "/" instead of /quiz (flaky on slow deploys; a real wrong-destination bug).
   const leavingToQuiz = useRef(false);
 
+  // The Roots rounds' graded families (each one counted like a word answer).
+  const rootFamilies = rootResults.flatMap((r) => r.families);
+  const empty = allResults.length === 0 && rootFamilies.length === 0;
+
   useEffect(() => {
-    if (allResults.length === 0 && !leavingToQuiz.current) {
+    if (empty && !leavingToQuiz.current) {
       router.push("/");
     }
-  }, [allResults, router]);
+  }, [empty, router]);
 
   const { handleOverride, handleUndo, handleSkip, handleResume } = useQuizResultActions();
 
-  if (allResults.length === 0) {
+  if (empty) {
     return null;
   }
 
   const notSavedCount = allResults.filter((r) => r.saveError).length;
-  const correctCount = allResults.filter((r) => !r.saveError && r.correct && !r.isSkipped).length;
-  const incorrectCount = allResults.filter((r) => !r.saveError && !r.correct && !r.isSkipped).length;
+  const correctCount =
+    allResults.filter((r) => !r.saveError && r.correct && !r.isSkipped).length +
+    rootFamilies.filter((f) => f.correct).length;
+  const incorrectCount =
+    allResults.filter((r) => !r.saveError && !r.correct && !r.isSkipped).length +
+    rootFamilies.filter((f) => !f.correct).length;
+  // Results are labeled with their kind when the session mixed kinds.
+  const labelKinds = quizType === "combined" || (allResults.length > 0 && rootFamilies.length > 0);
 
   const handleBackToStart = () => {
     leavingToQuiz.current = true;
     reset();
+    resetRoots();
     router.push("/quiz");
   };
 
   return (
     <PageShell title="Session summary" maxW="xl" stickyFooter>
       <VStack align="stretch" gap={3} mb={6}>
-        <Text fontWeight="bold">Answered: {allResults.length} words</Text>
+        <Text fontWeight="bold">
+          {rootFamilies.length === 0
+            ? `Answered: ${allResults.length} words`
+            : `Answered: ${allResults.length + rootFamilies.length} (${allResults.length} ${allResults.length === 1 ? "word" : "words"}, ${rootFamilies.length} root ${rootFamilies.length === 1 ? "family" : "families"})`}
+        </Text>
         <Text color="green.fg" fontWeight="bold">
           Correct: {correctCount}
         </Text>
@@ -93,12 +113,29 @@ export default function SessionCompletePage() {
 
       <QuizResultsGroupedList
         items={allResults}
-        showQuizType={quizType === "combined"}
+        showQuizType={labelKinds}
         onOverride={handleOverride}
         onUndo={handleUndo}
         onSkip={handleSkip}
         onResume={handleResume}
       />
+
+      {rootResults.length > 0 && (
+        <Box mb={6} data-testid="root-family-results">
+          <Heading size="md" mb={2}>
+            Roots
+          </Heading>
+          <VStack align="stretch" gap={4}>
+            {rootResults.map((r, ri) => (
+              <RootFamilyFeedback
+                key={ri}
+                result={r}
+                onChange={(fi, family) => updateRootFamily(ri, fi, family)}
+              />
+            ))}
+          </VStack>
+        </Box>
+      )}
 
       <Box
         position="sticky"

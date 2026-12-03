@@ -19,12 +19,13 @@ function checkboxLabel(page: Page, text: string): Locator {
     .filter({ hasText: text });
 }
 
-// Standard and Reverse are directions of the "Notebook words" option: two
+// Standard, Reverse and Roots are the parts of the "Notebook words" option:
 // checkboxes inside its card. Matched by their descriptions, which no notebook
 // name contains.
 const DIRECTION_DESCRIPTIONS: Record<string, string> = {
   Standard: "See a word, type its meaning",
   Reverse: "See a meaning, type the word",
+  Roots: "Sort words by their root and name it",
 };
 
 // chooseDirections opens "Notebook words" and ticks exactly `wanted`.
@@ -374,11 +375,20 @@ Then(
 );
 
 // covers routes: /quiz/standard and /quiz/reverse, the old per-direction
-// session URLs that now redirect to /quiz/vocabulary.
+// session URLs that now redirect to /quiz/vocabulary, and /quiz/root-family,
+// the old Roots quiz URL that now redirects to /quiz?tab=roots.
 Given("I open {string}", async ({ page }, path: string) => {
   await page.goto(path);
 });
 
 Then("I should be on the home page", async ({ page }) => {
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/);
+});
+
+Then("only the {string} part is ticked", async ({ page }, part: string) => {
+  for (const [name, description] of Object.entries(DIRECTION_DESCRIPTIONS)) {
+    const input = checkboxLabel(page, description).locator("input");
+    if (name === part) await expect(input).toBeChecked();
+    else await expect(input).not.toBeChecked();
+  }
 });

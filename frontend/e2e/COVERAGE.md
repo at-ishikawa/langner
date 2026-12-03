@@ -37,8 +37,8 @@ actual navigation).
 | `/quiz/vocabulary`                  | quiz-reverse      | (all reverse scenarios)                                 |
 | `/quiz/vocabulary`                  | quiz-combined     | A word due both ways is asked once, in Standard         |
 | `/quiz/vocabulary`                  | quiz-combined     | One session asks both directions and labels each result |
-| `/quiz/standard`                    | quiz-combined     | The old Standard and Reverse quiz URLs redirect         |
-| `/quiz/reverse`                     | quiz-combined     | The old Standard and Reverse quiz URLs redirect         |
+| `/quiz/standard`                    | quiz-combined     | The old Standard, Reverse and Roots quiz URLs redirect  |
+| `/quiz/reverse`                     | quiz-combined     | The old Standard, Reverse and Roots quiz URLs redirect  |
 | `/quiz/freeform`                    | quiz-freeform     | Submit one freeform answer and finish                   |
 | `/quiz/etymology-origin`            | quiz-etymology    | Start the Etymology Origin quiz and see an origin prompt |
 | `/quiz/complete`                    | quiz-standard     | (all 5 standard scenarios reach it)                     |
@@ -46,7 +46,9 @@ actual navigation).
 | `/quiz/complete`                    | quiz-freeform     | Submit one freeform answer and finish                   |
 | `/quiz/complete`                    | quiz-etymology    | Finish the Etymology Origin quiz by skipping each origin |
 | `/quiz`                             | quiz-root-family  | Sort a round of root families on a phone and see every family's words |
-| `/quiz/root-family`                 | quiz-root-family  | Sort a round of root families on a phone and see every family's words |
+| `/quiz/vocabulary`                  | quiz-root-family  | Sort a round of root families on a phone and see every family's words |
+| `/quiz/complete`                    | quiz-root-family  | Sort a round of root families on a phone and see every family's words |
+| `/quiz/root-family`                 | quiz-combined     | The old Standard, Reverse and Roots quiz URLs redirect  |
 | `/quiz/relearn/session`             | relearn           | Relearn a word missed moments ago in a Standard quiz    |
 | `/quiz/relearn/complete`            | relearn           | Relearn a word missed moments ago in a Standard quiz    |
 | `/analytics`                        | analytics         | Open the Analytics Day List from home                   |
@@ -160,14 +162,15 @@ of Google, with the API on a different host than the frontend (as in production)
 - [x] Skip an origin screen with "Don't Know" and continue
 - [x] Reach `/quiz/complete`
 
-### `/quiz/root-family`
+### Roots rounds (in `/quiz/vocabulary`)
 
-- [x] Open the Roots tab on `/quiz`, select a notebook, click "Start"
+- [x] On `/quiz`, open Notebook words, tick only Roots, select a notebook, click "Start"
 - [x] See "Sort these words into N groups" with unlabeled groups and "Not related"
 - [x] Tap a word, then tap a group (at 375px width, no sideways scroll)
 - [x] Type each group's root meaning and click "Check answers"
 - [x] See ✓ Sorted / ✓ Meaning per root, every word of the root, the look-alike's note
-- [x] Click "Finish" → see "Session complete"
+- [x] Click "Finish" → the summary on `/quiz/complete` lists the roots under "Roots"
+- [x] `/quiz/root-family` (old URL) opens `/quiz` with only Roots ticked
 
 ### `/quiz/complete`
 

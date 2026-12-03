@@ -1006,6 +1006,18 @@ message RootFamilyNotebook {
   // family_count is how many families (2+ words, not excluded) it has.
   int32 family_count = 3;
   int32 due_family_count = 4;
+  // sections splits the counts by the unit each family's root is first
+  // declared in (its etymology notebook's event title). The vocabulary start
+  // screen matches them to the notebook's section titles by title; a family
+  // whose unit has no matching section is counted only at notebook level.
+  repeated RootFamilySection sections = 5;
+}
+
+// RootFamilySection is one unit of an etymology notebook on the start screen.
+message RootFamilySection {
+  string title = 1;
+  int32 family_count = 2;
+  int32 due_family_count = 3;
 }
 
 message RootFamilySummary {
@@ -1019,6 +1031,10 @@ message StartRootFamilyQuizRequest {
   repeated string notebook_ids = 1 [
     (buf.validate.field).repeated.min_items = 1
   ];
+  // notebook_sections narrows a notebook of notebook_ids to the families of
+  // the listed units (RootFamilySection.title). A notebook not listed here, or
+  // listed with no section_titles, contributes all its families.
+  repeated NotebookSection notebook_sections = 2;
 }
 
 message StartRootFamilyQuizResponse {
