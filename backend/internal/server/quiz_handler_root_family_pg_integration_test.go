@@ -382,3 +382,44 @@ func TestRootFamily_MemberOriginBreakdown_RealConfig_PG_Integration(t *testing.T
 		{"ant", "suffix", "one who, that which"},
 	}, got, "reglorbant's breakdown, in its origin_parts order")
 }
+
+// A Roots session over several notebooks mixes the due families with each
+// other across notebooks and units: a round holds a non-due companion only
+// when its one due family would have nothing else to sort against. The
+// session asks and saves exactly the start screen's count.
+func TestRootFamily_SessionMixesDueRootsAcrossNotebooks_RealConfig_PG_Integration(t *testing.T) {
+	f := setupRootFamilyFixture(t)
+	userID, err := dbseed.SeedUser(context.Background(), f.db, "root-family-mix", "")
+	require.NoError(t, err)
+
+	opts, err := f.h.GetRootFamilyOptions(userCtx(userID), connect.NewRequest(&apiv1.GetRootFamilyOptionsRequest{}))
+	require.NoError(t, err)
+	due := 0
+	var ids []string
+	for _, n := range opts.Msg.GetNotebooks() {
+		due += int(n.GetDueFamilyCount())
+		ids = append(ids, n.GetNotebookId())
+	}
+	require.Greater(t, due, 3, "the examples have due roots in several notebooks")
+
+	for attempt := 0; attempt < 5; attempt++ { // composition is random per start
+		res, err := f.h.StartRootFamilyQuiz(userCtx(userID), connect.NewRequest(&apiv1.StartRootFamilyQuizRequest{NotebookIds: ids}))
+		require.NoError(t, err)
+		targets, crossNotebook := 0, false
+		for _, r := range res.Msg.GetRounds() {
+			targets += len(r.GetTargets())
+			notebooks := map[string]bool{}
+			for _, k := range r.GetFamilies() {
+				notebooks[k.GetNotebookId()] = true
+			}
+			if len(notebooks) > 1 && len(r.GetTargets()) > 1 {
+				crossNotebook = true
+			}
+			if len(r.GetTargets()) > 1 {
+				assert.Len(t, r.GetFamilies(), len(r.GetTargets()), "a round of several due roots has no companion: %v", r.GetFamilies())
+			}
+		}
+		assert.Equal(t, due, targets, "the session asks exactly the start screen's count")
+		assert.True(t, crossNotebook, "due roots of different notebooks share a round")
+	}
+}

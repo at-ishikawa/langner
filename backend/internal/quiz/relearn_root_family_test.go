@@ -494,3 +494,56 @@ func TestComposeRelearnRootFamilyRounds_RecentlyCorrectLastResort(t *testing.T) 
 		assert.Equal(t, notebook.LearnedStatusUnderstood, relearnRecentStatus(logs, now.Add(-72*time.Hour)))
 	})
 }
+
+// Missed (or due) families are mixed with EACH OTHER across notebooks and
+// units, never with a non-missed family of their own unit while another
+// missed family can join; rounds are as even as possible.
+func TestComposeRelearnRootFamilyRounds_MixesMissedAcrossNotebooks(t *testing.T) {
+	svc := newRootFamilyService(t, mock.NewClient(), &fakeRootFamilyRepo{})
+	f := func(nb, origin string) RootFamily { return catalogFamily(t, svc, nb, origin) }
+	plimtor, skarvus := f(rootFamilyDemoID, "plimtor"), f(rootFamilyDemoID, "skarvus")
+	glorbare := f(rootFamilyDemoID, "glorbare")
+	ducere := f("roots-untyped", "ducere")
+	facere, agere := f("latin-verbs", "facere"), f("latin-verbs", "agere")
+	all := []RootFamily{plimtor, skarvus, glorbare, ducere, facere, agere}
+	keys := func(fs ...RootFamily) map[string]bool {
+		m := make(map[string]bool)
+		for _, x := range fs {
+			m[x.Key.Canonical()] = true
+		}
+		return m
+	}
+
+	t.Run("three misses from three notebooks share one round, without their unit-mates", func(t *testing.T) {
+		missed := keys(plimtor, ducere, facere)
+		for seed := int64(0); seed < 20; seed++ {
+			got := composeRelearnRootFamilyRounds(all, missed, nil, rand.New(rand.NewSource(seed)))
+			require.Len(t, got.Rounds, 1, "seed %d", seed)
+			assert.ElementsMatch(t, []string{"root-families-demo/plimtor", "roots-untyped/ducere", "latin-verbs/facere"}, roundOrigins(got.Rounds[0]), "seed %d", seed)
+			assert.Len(t, got.Rounds[0].Targets, 3, "seed %d: every miss is a target", seed)
+		}
+	})
+
+	t.Run("four misses make two rounds of two, every one a target once", func(t *testing.T) {
+		missed := keys(plimtor, ducere, facere, glorbare)
+		for seed := int64(0); seed < 20; seed++ {
+			got := composeRelearnRootFamilyRounds(all, missed, nil, rand.New(rand.NewSource(seed)))
+			require.Len(t, got.Rounds, 2, "seed %d", seed)
+			var targets []string
+			for _, r := range got.Rounds {
+				assert.Len(t, r.Round.Families, 2, "seed %d: %v", seed, roundOrigins(r))
+				assert.Len(t, r.Targets, 2, "seed %d: only misses, no companion", seed)
+				for _, k := range r.Targets {
+					targets = append(targets, k.Canonical())
+				}
+			}
+			assert.ElementsMatch(t, []string{plimtor.Key.Canonical(), ducere.Key.Canonical(), facere.Key.Canonical(), glorbare.Key.Canonical()}, targets, "seed %d", seed)
+		}
+	})
+}
+
+func TestEvenRoundSize(t *testing.T) {
+	for n, want := range map[int]int{0: 1, 1: 1, 2: 2, 3: 3, 4: 2, 5: 3, 6: 3, 7: 3, 8: 3, 10: 3} {
+		assert.Equal(t, want, evenRoundSize(n), "n=%d", n)
+	}
+}

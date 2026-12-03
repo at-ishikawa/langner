@@ -45,10 +45,12 @@ export default function RelearnSessionPage() {
   const completeRootFamilyRound = useRelearnStore((s) => s.completeRootFamilyRound);
   const windowHours = useRelearnStore((s) => s.windowHours);
   const relearnedFamilies = useRelearnStore((s) => s.relearnedFamilies);
-  // A root-family round whose wrong targets are waiting for their retry round
-  // (or whose retry request failed: retryError, with "Try again").
-  const [retrying, setRetrying] = useState(false);
+  const lastRootFamilies = useRelearnStore((s) => s.lastRootFamilies);
+  const resolveRootsRetry = useRelearnStore((s) => s.resolveRootsRetry);
+  // The rootsRetry item at the front waits for its rounds; a failed request
+  // shows retryError with "Try again" (retryAttempt re-runs it).
   const [retryError, setRetryError] = useState<string | null>(null);
+  const [retryAttempt, setRetryAttempt] = useState(0);
 
   const front = queue[0];
   const [phase, setPhase] = useState<Phase>("answering");
@@ -72,7 +74,8 @@ export default function RelearnSessionPage() {
     if (item.kind === "card") wordsLeft += 1;
     else if (item.kind === "post") wordsLeft += item.post.blanks.length;
     else if (item.kind === "origin") wordsLeft += item.group.words.length;
-    else familiesLeft += item.roots.targets.length;
+    else if (item.kind === "roots") familiesLeft += item.roots.targets.length;
+    else familiesLeft += item.targets.length;
   }
   const itemsLeft = wordsLeft + familiesLeft;
 
@@ -90,6 +93,33 @@ export default function RelearnSessionPage() {
       router.push(totalAnswers > 0 ? "/quiz/relearn/complete" : "/quiz?tab=relearn");
     }
   }, [queue.length, totalAnswers, router]);
+
+  // The root families answered wrong in a pass come back as fresh rounds the
+  // server composes, mixing them with each other (RetryRelearnRootFamilies);
+  // the families just sorted and those relearned are companions only as a
+  // last resort.
+  const retryTargets = front?.kind === "rootsRetry" ? front : null;
+  useEffect(() => {
+    if (!retryTargets) return;
+    let cancelled = false;
+    setRetryError(null);
+    quizClient
+      .retryRelearnRootFamilies({
+        targets: retryTargets.targets,
+        avoid: [...lastRootFamilies, ...relearnedFamilies],
+        windowHours,
+      })
+      .then((res) => {
+        if (!cancelled) resolveRootsRetry(rootFamilyRetryItems(res.rounds, retryTargets.attempt));
+      })
+      .catch((e) => {
+        if (!cancelled) setRetryError(messageForActionError(e, "Couldn't set up the next roots round."));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only for a new retry item or "Try again"
+  }, [retryTargets, retryAttempt]);
 
   // Reset the per-card timer whenever a new screen reaches the front.
   useEffect(() => {
@@ -143,37 +173,40 @@ export default function RelearnSessionPage() {
     );
   }
 
+  if (front.kind === "rootsRetry") {
+    return (
+      <QuizScaffold label={relearnLabel} progress={relearnProgress}>
+        {retryError ? (
+          <Box>
+            <Text role="alert" color="red.fg" mb={3}>
+              {retryError}
+            </Text>
+            <Button colorPalette="brand" onClick={() => setRetryAttempt((n) => n + 1)}>
+              Try again
+            </Button>
+          </Box>
+        ) : (
+          <Spinner />
+        )}
+      </QuizScaffold>
+    );
+  }
+
   // A root-family round re-drills recently missed root families with the
   // Roots quiz's round (sort, then name each group); it is graded without
-  // saving anything. Its targets answered wrong re-queue in a fresh round the
-  // server composes with OTHER root families than the ones just sorted
-  // (RetryRelearnRootFamilies → completeRootFamilyRound) until each is right;
-  // the key includes attempt so a re-queued round remounts fresh.
+  // saving anything. Its targets answered wrong come back after the pass over
+  // the Roots rounds, in fresh rounds that mix them with each other (the
+  // rootsRetry item above), until each is right; the key includes attempt so
+  // a re-queued round remounts fresh.
   if (front.kind === "roots") {
     const { round, targets, notebookNames, attempt } = front.roots;
-    const finishRound = async (result: RootFamilyRoundResult) => {
+    const finishRound = (result: RootFamilyRoundResult) => {
       const targetIds = new Set(targets.map(rootFamilyKeyId));
       const graded = result.families.filter((f) => f.key && targetIds.has(rootFamilyKeyId(f.key)));
-      const relearned = graded.filter((f) => f.correct).map((f) => f.key!);
-      const wrong = graded.filter((f) => !f.correct).map((f) => f.key!);
-      if (wrong.length === 0) {
-        completeRootFamilyRound([], relearned);
-        return;
-      }
-      setRetrying(true);
-      setRetryError(null);
-      try {
-        const res = await quizClient.retryRelearnRootFamilies({
-          targets: wrong,
-          avoid: [...round.families, ...relearnedFamilies, ...relearned],
-          windowHours,
-        });
-        completeRootFamilyRound(rootFamilyRetryItems(res.rounds, attempt), relearned);
-      } catch (e) {
-        setRetryError(messageForActionError(e, "Couldn't set up the retry of this round."));
-      } finally {
-        setRetrying(false);
-      }
+      completeRootFamilyRound(
+        graded.filter((f) => f.correct).map((f) => f.key!),
+        graded.filter((f) => !f.correct).map((f) => f.key!),
+      );
     };
     return (
       <QuizScaffold label={relearnLabel} progress={relearnProgress}>
@@ -186,16 +219,9 @@ export default function RelearnSessionPage() {
             round={round}
             relearnTargets={targets}
             relearnNotebookNames={notebookNames}
-            nextLabel={retrying ? "Setting up the retry…" : retryError ? "Try again" : "Continue"}
-            onNext={(result) => {
-              if (!retrying) void finishRound(result);
-            }}
+            nextLabel="Continue"
+            onNext={finishRound}
           />
-          {retryError && (
-            <Text role="alert" color="red.fg" mt={2}>
-              {retryError}
-            </Text>
-          )}
         </Box>
       </QuizScaffold>
     );

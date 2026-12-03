@@ -214,10 +214,14 @@ func nameRelearnRootFamilyNotebooks(out *RelearnRootFamilies, catalog rootFamily
 }
 
 // composeRelearnRootFamilyRounds builds one round per missed family not yet
-// covered by an earlier round, in random (rng) order. A missed family is a
-// target of exactly one round (the first that includes it); in any other
-// round it is, like a non-missed family, an uncounted companion. A missed
-// family no round can be built for is undrillable.
+// covered by an earlier round, in random (rng) order. The missed families are
+// mixed with EACH OTHER, from any notebook or unit, in rounds of as even a
+// size as possible (at most 1+rootFamilyMaxCompanions; e.g. four make two
+// rounds of two, not three and one). A missed family is a target of exactly
+// one round (the first that includes it); in any other round it is, like a
+// non-missed family, an uncounted companion. A missed family no round can be
+// built for is undrillable. Used by Relearn (missed = the families missed in
+// the window) and the Roots quiz (missed = the due families).
 func composeRelearnRootFamilyRounds(families []RootFamily, missed, recentlyCorrect map[string]bool, rng *rand.Rand) RelearnRootFamilies {
 	var anchors []int
 	for i, f := range families {
@@ -226,6 +230,7 @@ func composeRelearnRootFamilyRounds(families []RootFamily, missed, recentlyCorre
 		}
 	}
 	rng.Shuffle(len(anchors), func(i, j int) { anchors[i], anchors[j] = anchors[j], anchors[i] })
+	size := evenRoundSize(len(anchors))
 
 	var out RelearnRootFamilies
 	covered := make(map[int]bool)
@@ -233,7 +238,7 @@ func composeRelearnRootFamilyRounds(families []RootFamily, missed, recentlyCorre
 		if covered[a] {
 			continue
 		}
-		round, chosen, ok := relearnRootFamilyRound(families, a, missed, recentlyCorrect, covered, rng)
+		round, chosen, ok := relearnRootFamilyRound(families, a, size, missed, recentlyCorrect, covered, rng)
 		if !ok {
 			out.Undrillable = append(out.Undrillable, families[a].Key)
 			continue
@@ -250,10 +255,24 @@ func composeRelearnRootFamilyRounds(families []RootFamily, missed, recentlyCorre
 	return out
 }
 
-// relearnRootFamilyRound builds the round of the missed family anchor. Its
-// companions are chosen in this order of preference, missed families no
-// round covers yet first within each tier (a covered one may still serve as
-// an uncounted companion):
+// evenRoundSize is the number of families per round that splits n missed
+// families into the fewest rounds of at most 1+rootFamilyMaxCompanions, as
+// evenly as possible.
+func evenRoundSize(n int) int {
+	most := 1 + rootFamilyMaxCompanions
+	if n <= most {
+		return max(n, 1)
+	}
+	rounds := (n + most - 1) / most
+	return (n + rounds - 1) / rounds
+}
+
+// relearnRootFamilyRound builds the round of the missed family anchor. It is
+// first filled, up to size families, with other missed families no round
+// covers yet — from ANY notebook or unit, so the round mixes only roots the
+// learner has to answer. Only when none fits does it take companions, in this
+// order of preference, missed families no round covers yet first within each
+// tier (a covered one may still serve as an uncounted companion):
 //  1. families of the same unit (notebook section);
 //  2. other families of the same notebook;
 //  3. only when the anchor has no companion from 1–2 — whether or not it has
@@ -270,7 +289,7 @@ func composeRelearnRootFamilyRounds(families []RootFamily, missed, recentlyCorre
 // (roundViable). The families' look-alikes are added on top. With no
 // companion anywhere, a look-alike-only round is the last fallback; without
 // look-alikes either, the family can't be drilled.
-func relearnRootFamilyRound(families []RootFamily, anchor int, missed, recentlyCorrect map[string]bool, covered map[int]bool, rng *rand.Rand) (RootFamilyRound, []int, bool) {
+func relearnRootFamilyRound(families []RootFamily, anchor, size int, missed, recentlyCorrect map[string]bool, covered map[int]bool, rng *rand.Rand) (RootFamilyRound, []int, bool) {
 	a := families[anchor]
 	// tiers[0..2]: same unit, same notebook, other notebook. recent holds
 	// the recently-correct families in the same three tiers.
@@ -304,6 +323,23 @@ func relearnRootFamilyRound(families []RootFamily, anchor int, missed, recentlyC
 	}
 
 	chosen := []int{anchor}
+	var others []int
+	for t := range tiers {
+		for _, i := range append(append([]int{}, tiers[t]...), recent[t]...) {
+			if pending(i) {
+				others = append(others, i)
+			}
+		}
+	}
+	rng.Shuffle(len(others), func(i, j int) { others[i], others[j] = others[j], others[i] })
+	for _, c := range others {
+		if len(chosen) >= size {
+			break
+		}
+		if viableWith(chosen, c) {
+			chosen = append(chosen, c)
+		}
+	}
 	for _, ids := range [][]int{missedFirst(tiers[0]), missedFirst(tiers[1])} {
 		// A later tier only fills in when the earlier one found nothing.
 		if len(chosen) > 1 {

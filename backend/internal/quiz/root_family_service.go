@@ -317,12 +317,16 @@ func rootFamilyPlan(catalog rootFamilyCatalog, state rootFamilyState, notebookID
 	return composeRelearnRootFamilyRounds(candidates, due, recent, rng), candidates
 }
 
-// StartRootFamilyQuiz composes a session over notebookIDs: each notebook's
-// rounds (rootFamilyPlan), in random order, every round carrying its Targets.
-// sections narrows a notebook to the families whose Section it lists; a
-// notebook without an entry (or with an empty one) gives all its families. A
-// notebook that isn't a visible etymology notebook is RFQ-113; an invalid
-// look-alike among the round candidates is RFQ-107.
+// StartRootFamilyQuiz composes a session over notebookIDs. Which families it
+// asks and saves (the targets) is each notebook's plan (rootFamilyPlan), so
+// the start screen's counts stay exact; the rounds are then composed over
+// ALL the selected notebooks at once, so the due families are mixed with each
+// other across notebooks and units, and a non-due companion joins only a
+// family that would otherwise have nothing to sort against. sections narrows
+// a notebook to the families whose Section it lists; a notebook without an
+// entry (or with an empty one) gives all its families. A notebook that isn't
+// a visible etymology notebook is RFQ-113; an invalid look-alike among the
+// round candidates is RFQ-107.
 func (s *Service) StartRootFamilyQuiz(ctx context.Context, userID int64, notebookIDs []string, sections map[string][]string, rng *rand.Rand) ([]RootFamilyRound, error) {
 	catalog, err := s.loadRootFamilyCatalog(userID)
 	if err != nil {
@@ -340,21 +344,41 @@ func (s *Service) StartRootFamilyQuiz(ctx context.Context, userID int64, noteboo
 		return nil, err
 	}
 	now := time.Now()
-	var rounds []RootFamilyRound
+	targets := make(map[string]bool)
 	for _, id := range sortedKeys(selected) {
 		plan, candidates := rootFamilyPlan(catalog, state, id, sections[id], now, rng)
 		if err := validateLookAlikes(candidates); err != nil {
 			return nil, err
 		}
 		for _, r := range plan.Rounds {
-			r.Round.Targets = r.Targets
-			rounds = append(rounds, r.Round)
+			for _, k := range r.Targets {
+				targets[k.Canonical()] = true
+			}
 		}
 		if len(plan.Undrillable) > 0 {
 			slog.WarnContext(ctx, "due root families without a round", "user_id", userID, "families", rootFamilyCanonicals(plan.Undrillable))
 		}
 	}
-	rng.Shuffle(len(rounds), func(i, j int) { rounds[i], rounds[j] = rounds[j], rounds[i] })
+	// Every notebook a plan could take a companion from: the selected ones
+	// and the ones the user has played.
+	var candidates []RootFamily
+	for _, f := range catalog.families {
+		if (selected[f.Key.NotebookID] || state.played[f.Key.NotebookID]) && !state.excluded[f.Key.Canonical()] {
+			candidates = append(candidates, f)
+		}
+	}
+	recent := relearnRecentlyCorrect(candidates, state, now.Add(-rootFamilyRecentWindow))
+	session := composeRelearnRootFamilyRounds(candidates, targets, recent, rng)
+	if len(session.Undrillable) > 0 {
+		// Can't happen: each target had a round within its own notebook's
+		// candidates, a subset of these.
+		return nil, apperr.Errorf(apperr.RootFamilyFailed, "due root families %v of user %d got no round across the selected notebooks", rootFamilyCanonicals(session.Undrillable), userID)
+	}
+	rounds := make([]RootFamilyRound, 0, len(session.Rounds))
+	for _, r := range session.Rounds {
+		r.Round.Targets = r.Targets
+		rounds = append(rounds, r.Round)
+	}
 	return rounds, nil
 }
 

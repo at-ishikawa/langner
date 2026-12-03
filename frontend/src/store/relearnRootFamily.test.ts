@@ -73,28 +73,38 @@ describe("completeRootFamilyRound", () => {
     expect(useRelearnStore.getState().queue.map((q) => q.kind)).toEqual(["card", "roots"]);
   });
 
-  it("re-queues the retry rounds at the back and remembers the relearned families", () => {
-    const first = item([glorb, vexan], [glorb, vexan]);
-    useRelearnStore.getState().seedQueue([{ entry: "a" } as RelearnCard], [serverRound(first)], 24);
+  it("collects a pass's wrong families into ONE retry item after the pass's last round", () => {
+    const r1 = item([glorb, vexan], [glorb, vexan]);
+    const r2 = item([plimt, vexan], [plimt]);
+    useRelearnStore.getState().seedQueue([{ entry: "a" } as RelearnCard], [serverRound(r1), serverRound(r2)], 24);
     expect(useRelearnStore.getState().windowHours).toBe(24);
     useRelearnStore.getState().resolveFront(true);
 
-    // vexanare relearned; glorbare wrong, retried with another family.
-    const retry = { ...item([glorb, plimt], [glorb]), attempt: 1 };
-    useRelearnStore.getState().completeRootFamilyRound([retry], [vexan]);
+    // Round 1: vexanare relearned, glorbare wrong — it waits for the pass.
+    useRelearnStore.getState().completeRootFamilyRound([vexan], [glorb]);
     let s = useRelearnStore.getState();
-    expect(s.queue).toEqual([{ kind: "roots", roots: retry }]);
-    expect(s.clearedFamilies).toBe(1);
+    expect(s.queue.map((q) => q.kind)).toEqual(["roots"]);
+    expect(s.rootsWrong).toEqual([glorb]);
     expect(s.relearnedFamilies).toEqual([vexan]);
-    expect(s.totalAnswers).toBe(3);
+    expect(s.clearedFamilies).toBe(1);
 
-    useRelearnStore.getState().completeRootFamilyRound([], [glorb]);
+    // Round 2 ends the pass: plimtor wrong too; both re-queue together.
+    useRelearnStore.getState().completeRootFamilyRound([], [plimt]);
+    s = useRelearnStore.getState();
+    expect(s.queue).toEqual([{ kind: "rootsRetry", targets: [glorb, plimt], attempt: 0 }]);
+    expect(s.rootsWrong).toEqual([]);
+    expect(s.lastRootFamilies).toEqual([plimt, vexan]);
+    expect(s.totalAnswers).toBe(4);
+
+    // The server's rounds replace the retry item; both relearned ends it.
+    const retry = { ...item([glorb, plimt], [glorb, plimt]), attempt: 1 };
+    useRelearnStore.getState().resolveRootsRetry([retry]);
+    expect(useRelearnStore.getState().queue).toEqual([{ kind: "roots", roots: retry }]);
+    useRelearnStore.getState().completeRootFamilyRound([glorb, plimt], []);
     s = useRelearnStore.getState();
     expect(s.queue).toHaveLength(0);
-    expect(s.clearedFamilies).toBe(2);
-    expect(s.relearnedFamilies).toEqual([vexan, glorb]);
-    expect(s.clearedCount).toBe(1);
-    expect(s.totalAnswers).toBe(4);
+    expect(s.clearedFamilies).toBe(3);
+    expect(s.relearnedFamilies).toEqual([vexan, glorb, plimt]);
   });
 });
 
