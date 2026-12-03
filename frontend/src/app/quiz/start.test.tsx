@@ -184,6 +184,18 @@ describe("QuizHubPage notebook-words start", () => {
     expect(screen.getByText("7 words selected")).toBeInTheDocument();
   });
 
+  it("has no session-target chips, only the notebook picker", async () => {
+    await openWords();
+    expect(screen.getByText("Select notebooks")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /All notebooks/ })).toBeInTheDocument();
+    expect(screen.getByText("Include unstudied words")).toBeInTheDocument();
+    expect(screen.queryByText("Session target")).not.toBeInTheDocument();
+    for (const n of ["20", "40", "60"]) {
+      expect(screen.queryByRole("button", { name: n })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByText(/aim for about|today's target/)).not.toBeInTheDocument();
+  });
+
   it("does not start a half session when one direction fails to load", async () => {
     vi.mocked(client.quizClient.startReverseQuiz).mockRejectedValue(new Error("server unavailable"));
     const user = await openWords();
