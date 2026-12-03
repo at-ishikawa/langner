@@ -55,6 +55,23 @@ When(
   },
 );
 
+When("I go back to sorting", async ({ page }) => {
+  await page.getByRole("button", { name: "Back to sorting" }).click();
+});
+
+When("I move {string} to {string}", async ({ page }, word: string, group: string) => {
+  await page.getByRole("button", { name: word, exact: true }).click();
+  await page.getByRole("group", { name: group, exact: true }).click();
+  await expect(page.getByRole("group", { name: group, exact: true }).getByText(word, { exact: true })).toBeVisible();
+});
+
+// The naming step lists each group's words (in the round's word order).
+Then("the group {string} to name lists {string}", async ({ page }, group: string, words: string) => {
+  const box = page.getByText(group, { exact: true }).locator("..");
+  const shown = (await box.locator("p").nth(1).innerText()).split(",").map((w) => w.trim()).sort();
+  expect(shown).toEqual(words.split(",").map((w) => w.trim()).sort());
+});
+
 When("I check the root family answers", async ({ page }) => {
   await page.getByRole("button", { name: "Check answers" }).click();
 });
@@ -68,6 +85,24 @@ Then("the root family {string} is sorted and named correctly", async ({ page }, 
   await expect(card.getByText("✓ Sorted")).toBeVisible();
   await expect(card.getByText("✓ Meaning")).toBeVisible();
 });
+
+Then("the root family {string} is not sorted correctly", async ({ page }, origin: string) => {
+  await expect(familyCard(page, origin).getByText("✗ Sorted")).toBeVisible();
+});
+
+Then("the root family {string} is named correctly", async ({ page }, origin: string) => {
+  await expect(familyCard(page, origin).getByText("✓ Meaning")).toBeVisible();
+});
+
+Then(
+  "the feedback says {string} was put in {string} but belongs to {string}",
+  async ({ page }, word: string, group: string, origin: string) => {
+    await expect(
+      familyCard(page, origin).getByText(`You put it in ${group}; it belongs to ${origin}.`),
+    ).toBeVisible();
+    await expect(familyCard(page, origin).locator('[data-misplaced="true"]').getByText(word, { exact: true })).toBeVisible();
+  },
+);
 
 Then("the root family {string} is named incorrectly", async ({ page }, origin: string) => {
   await expect(familyCard(page, origin).getByText("✗ Meaning")).toBeVisible();

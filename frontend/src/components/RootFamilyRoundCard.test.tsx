@@ -192,6 +192,31 @@ describe("RootFamilyRoundCard", () => {
     expect(screen.getByText("from an unrelated word for a small cup")).toBeInTheDocument();
   });
 
+  it("going back to sorting after naming sends and shows the changed sort", async () => {
+    vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(response);
+    renderCard();
+    sortAll();
+    nameGroups();
+    fireEvent.click(screen.getByRole("button", { name: "Back to sorting" }));
+    tapInto("glorpish", "Group 2");
+    fireEvent.click(screen.getByRole("button", { name: "Next: name the groups" }));
+    // The naming step shows the new groups, keeping the typed meanings.
+    expect(screen.getByText("glorbify")).toBeInTheDocument();
+    expect(screen.getByText("vexanate, glorpish, vexantry")).toBeInTheDocument();
+    expect(screen.getByLabelText("What does the shared root of Group 1 mean?")).toHaveValue("to shine");
+
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+    await screen.findByText("to make something shine");
+    expect(quizClient.submitRootFamilyRound).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groups: [
+          { words: ["glorbify"], meaning: "to shine" },
+          { words: ["vexanate", "glorpish", "vexantry"], meaning: "to carry" },
+        ],
+      }),
+    );
+  });
+
   it("breaks each word of a family down into all its origin parts", async () => {
     vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(response);
     renderCard();

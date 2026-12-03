@@ -31,3 +31,22 @@ Feature: Root Family Quiz
     And the page does not scroll sideways
     When I finish the root family session
     Then I see the root family session summary
+
+  Scenario: Going back to sorting after naming re-grades the changed sort
+    Given I am on the Quiz page
+    When I choose the "Roots" quiz mode
+    And I select the "Word Stems" notebook
+    And I start the quiz
+    And I sort the root family words
+    And I go on to name the groups
+    And I name the root of the group with "describe" as "write"
+    And I name the root of the group with "dictate" as "say"
+    And I go back to sorting
+    And I move "inscribe" to "Group 2"
+    And I go on to name the groups
+    Then the group "Group 2" to name lists "dictate, inscribe, predict"
+    And the group "Group 1" to name lists "describe"
+    When I check the root family answers
+    Then the root family "scribo" is not sorted correctly
+    And the feedback says "inscribe" was put in "Group 2" but belongs to "scribo"
+    And the root family "dico" is named correctly
