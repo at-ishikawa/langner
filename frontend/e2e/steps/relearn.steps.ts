@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { isRootFamilyRound, solveRootFamilyRound } from "../support/rootFamilyRound";
 
@@ -310,6 +310,43 @@ When("I reach the root family relearn round", async ({ page }) => {
     await next.click();
   }
   throw new Error("no root family round in the Relearn session");
+});
+
+const relearnTypeBox = (page: Page, name: string) =>
+  page.getByRole("group", { name: "Quiz types to relearn" }).getByRole("checkbox", { name: new RegExp(`^${name}`) });
+
+Then("every relearn quiz type is ticked", async ({ page }) => {
+  for (const name of ["Standard", "Reverse", "Grammar", "Roots"]) {
+    await expect(relearnTypeBox(page, name)).toBeChecked();
+  }
+});
+
+// tick only sets the exact choice (it is remembered on the device, so a later
+// visit starts from the previous one).
+When("I tick only the relearn quiz types {string}", async ({ page }, names: string) => {
+  const wanted = names.split(",").map((n) => n.trim());
+  for (const name of ["Standard", "Reverse", "Grammar", "Roots"]) {
+    const box = relearnTypeBox(page, name);
+    if ((await box.isChecked()) !== wanted.includes(name)) await box.click({ force: true });
+    await expect(box).toBeChecked({ checked: wanted.includes(name) });
+  }
+});
+
+Then("only the relearn quiz types {string} are ticked", async ({ page }, names: string) => {
+  const wanted = names.split(",").map((n) => n.trim());
+  for (const name of ["Standard", "Reverse", "Grammar", "Roots"]) {
+    await expect(relearnTypeBox(page, name)).toBeChecked({ checked: wanted.includes(name) });
+  }
+});
+
+Then("the relearn count is only root families", async ({ page }) => {
+  await expect(page.getByText(/^\d+ root famil(y|ies) to relearn$/)).toBeVisible();
+});
+
+Then("the relearn count has no root families", async ({ page }) => {
+  const count = page.getByText(/to relearn/);
+  await expect(count).toBeVisible();
+  await expect(count).not.toContainText("root famil");
 });
 
 Then("I see {string} to relearn", async ({ page }, what: string) => {

@@ -154,3 +154,29 @@ Feature: Relearn Quiz
     When I continue past the root family relearn feedback
     And I clear every remaining relearn card
     Then I should be on the Relearn Complete page
+
+  # Relearn can be narrowed to the quiz types the misses came from, like the
+  # Notebook words parts. Other scenarios share this learner, so the counts
+  # are checked by kind, not by number.
+  Scenario: Relearn only the quiz types I pick
+    Given I am on the Quiz page
+    When I choose the "Roots" quiz mode
+    And I select the "Word Stems" notebook
+    And I start the quiz
+    And I sort the root family words
+    And I go on to name the groups
+    And I name the root of the group with "describe" as "wrong on purpose"
+    And I name the root of the group with "dictate" as "say"
+    And I check the root family answers
+    When I finish the root family session
+
+    When I open the Relearn Quiz
+    Then every relearn quiz type is ticked
+    When I tick only the relearn quiz types "Roots"
+    Then the relearn count is only root families
+    When I start the relearn session
+    And I reach the root family relearn round
+    When I open the Relearn Quiz
+    Then only the relearn quiz types "Roots" are ticked
+    When I tick only the relearn quiz types "Standard, Reverse, Grammar"
+    Then the relearn count has no root families
