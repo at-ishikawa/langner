@@ -77,11 +77,11 @@ const reverseCards = [
 // notebook words, so only Roots can ask it.
 const rootNotebooks = [
   {
-    notebookId: "idioms", name: "Idioms", familyCount: 3, dueFamilyCount: 2,
+    notebookId: "idioms", name: "Idioms", familyCount: 3, dueFamilyCount: 2, unsortableFamilyCount: 0,
     sections: [{ title: "Unit 1", familyCount: 3, dueFamilyCount: 2 }],
   },
   {
-    notebookId: "word-roots", name: "Word Roots", familyCount: 1, dueFamilyCount: 1,
+    notebookId: "word-roots", name: "Word Roots", familyCount: 1, dueFamilyCount: 1, unsortableFamilyCount: 0,
     sections: [{ title: "Unit A", familyCount: 1, dueFamilyCount: 1 }],
   },
 ];
@@ -328,6 +328,27 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     // Idioms: 5 words (Standard + Reverse, a word due both ways once) + 2 root families.
     expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
     expect(countOf("Idioms")).toMatch(/7$/);
+  });
+
+  it("says how many due root families can't be asked, and only while Roots is ticked", async () => {
+    vi.mocked(client.quizClient.getRootFamilyOptions).mockResolvedValue({
+      notebooks: [{ ...rootNotebooks[0], unsortableFamilyCount: 1 }, { ...rootNotebooks[1], unsortableFamilyCount: 2 }],
+      excludedFamilies: [],
+    } as unknown as Resolved<typeof client.quizClient.getRootFamilyOptions>);
+    const user = await openWords(["Roots"]);
+    const note = await screen.findByText(/3 due root families can.t be asked yet/);
+    expect(note).toHaveTextContent("no other root family or look-alike to sort them against.");
+    // The unsortable families aren't in the counts.
+    expect(countOf("Idioms")).toMatch(/2$/);
+
+    await user.click(screen.getByRole("checkbox", { name: /^Roots/ }));
+    expect(screen.queryByText(/can.t be asked yet/)).not.toBeInTheDocument();
+  });
+
+  it("has no unsortable note when every due root family can be asked", async () => {
+    await openWords(["Roots"]);
+    expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
+    expect(screen.queryByText(/can.t be asked yet/)).not.toBeInTheDocument();
   });
 
   it("opens the old /quiz?tab=roots link as Notebook words with only Roots ticked", async () => {

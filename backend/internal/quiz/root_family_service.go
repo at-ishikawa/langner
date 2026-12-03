@@ -185,6 +185,9 @@ type RootFamilyNotebookSummary struct {
 	Name           string
 	FamilyCount    int // quizzable, not excluded
 	DueFamilyCount int
+	// UnsortableFamilyCount is the due families no round can be built for:
+	// nothing to sort them against, so a session can't ask them.
+	UnsortableFamilyCount int
 	// Sections splits the counts by family Section, in first-seen order.
 	Sections []RootFamilySectionSummary
 }
@@ -211,7 +214,7 @@ type RootFamilyOptions struct {
 // families (to resume). The due counts are the targets of the very plan
 // StartRootFamilyQuiz composes (rootFamilyPlan), so they equal what a session
 // over the same notebook or units saves — a due family no round can be built
-// for is not counted.
+// for is not counted but reported as UnsortableFamilyCount.
 func (s *Service) RootFamilyOptions(ctx context.Context, userID int64) (RootFamilyOptions, error) {
 	catalog, err := s.loadRootFamilyCatalog(userID)
 	if err != nil {
@@ -224,6 +227,7 @@ func (s *Service) RootFamilyOptions(ctx context.Context, userID int64) (RootFami
 	}
 	now := time.Now()
 	counted := make(map[string]bool)
+	unsortable := make(map[string]int)
 	for _, id := range ids {
 		// Which families are targets doesn't depend on the shuffle, so any
 		// seed gives the counts the real start will save.
@@ -233,6 +237,7 @@ func (s *Service) RootFamilyOptions(ctx context.Context, userID int64) (RootFami
 				counted[k.Canonical()] = true
 			}
 		}
+		unsortable[id] = len(plan.Undrillable)
 	}
 	summaries := make(map[string]*RootFamilyNotebookSummary)
 	out := RootFamilyOptions{NotebookNames: catalog.names}
@@ -263,6 +268,7 @@ func (s *Service) RootFamilyOptions(ctx context.Context, userID int64) (RootFami
 	}
 	for _, id := range ids {
 		if sum, ok := summaries[id]; ok {
+			sum.UnsortableFamilyCount = unsortable[id]
 			out.Notebooks = append(out.Notebooks, *sum)
 		}
 	}

@@ -158,6 +158,12 @@ func TestRelearnRootFamily_CrossNotebookCompanion_RealConfig_PG_Integration(t *t
 		assert.Equal(t, int32(1), res.GetUndrillableRootFamilies())
 	})
 
+	t.Run("no other notebook played: the Roots start reports it as unsortable", func(t *testing.T) {
+		due, unsortable := untypedRootCounts(t, f.h, userID)
+		assert.Zero(t, due, "a session can't ask it, so it isn't counted")
+		assert.Equal(t, 1, unsortable, "shown, not dropped silently")
+	})
+
 	// Play the Roots quiz on root-families-demo (all right, so nothing there
 	// is missed): it becomes a notebook the user has played.
 	for _, round := range f.start(t, f.h, userID) {
@@ -168,6 +174,9 @@ func TestRelearnRootFamily_CrossNotebookCompanion_RealConfig_PG_Integration(t *t
 	t.Run("a played notebook lends the companion, named in the round", func(t *testing.T) {
 		res := relearnStart(t, f.h, userID)
 		assert.Zero(t, res.GetUndrillableRootFamilies())
+		due, unsortable := untypedRootCounts(t, f.h, userID)
+		assert.Equal(t, 1, due, "the played notebook makes it sortable in the Roots quiz too")
+		assert.Zero(t, unsortable)
 		require.Len(t, res.GetRootFamilyRounds(), 1)
 		r := res.GetRootFamilyRounds()[0]
 		require.Len(t, r.GetTargets(), 1)
@@ -330,4 +339,19 @@ func TestRelearn_WindowAppliesToWordsAndRootFamilies_RealConfig_PG_Integration(t
 	// shown for 24h is still accepted.
 	_, err = f.h.SubmitRelearnRootFamilyRound(userCtx(userID), connect.NewRequest(relearnRequest(answer(t, day.GetRootFamilyRounds()[0].GetRound(), false))))
 	require.NoError(t, err)
+}
+
+// untypedRootCounts is roots-untyped's due and unsortable family counts on the
+// Roots start screen.
+func untypedRootCounts(t *testing.T, h *QuizHandler, userID int64) (int, int) {
+	t.Helper()
+	res, err := h.GetRootFamilyOptions(userCtx(userID), connect.NewRequest(&apiv1.GetRootFamilyOptionsRequest{}))
+	require.NoError(t, err)
+	for _, n := range res.Msg.GetNotebooks() {
+		if n.GetNotebookId() == "roots-untyped" {
+			return int(n.GetDueFamilyCount()), int(n.GetUnsortableFamilyCount())
+		}
+	}
+	require.Fail(t, "roots-untyped is not on the Roots start screen")
+	return 0, 0
 }

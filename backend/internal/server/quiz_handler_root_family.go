@@ -72,6 +72,7 @@ func (h *QuizHandler) GetRootFamilyOptions(ctx context.Context, _ *connect.Reque
 	for _, n := range opts.Notebooks {
 		nb := &apiv1.RootFamilyNotebook{
 			NotebookId: n.NotebookID, Name: n.Name, FamilyCount: int32(n.FamilyCount), DueFamilyCount: int32(n.DueFamilyCount),
+			UnsortableFamilyCount: int32(n.UnsortableFamilyCount),
 		}
 		for _, sec := range n.Sections {
 			nb.Sections = append(nb.Sections, &apiv1.RootFamilySection{

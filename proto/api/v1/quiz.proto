@@ -1011,6 +1011,10 @@ message RootFamilyNotebook {
   // screen matches them to the notebook's section titles by title; a family
   // whose unit has no matching section is counted only at notebook level.
   repeated RootFamilySection sections = 5;
+  // unsortable_family_count is the due families a session can't ask: there
+  // is no other root family or look-alike to sort them against. They are not
+  // in due_family_count.
+  int32 unsortable_family_count = 6;
 }
 
 // RootFamilySection is one unit of an etymology notebook on the start screen.

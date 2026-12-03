@@ -507,6 +507,7 @@ export default function QuizHubPage() {
 
   // Roots can't start until its options loaded; a failed load blocks Start.
   const rootsReady = !rootsOn || rootOptions !== null;
+  const unsortable = (rootOptions?.notebooks ?? []).reduce((sum, n) => sum + n.unsortableFamilyCount, 0);
 
   const showNotebookSelection =
     selectedMode !== null && !isFreeformMode && anyPart && rootsReady;
@@ -759,6 +760,12 @@ export default function QuizHubPage() {
                   {rootsOn && rootError && (
                     <Text role="alert" fontSize="sm" color="red.fg">
                       {rootError}
+                    </Text>
+                  )}
+                  {rootsOn && unsortable > 0 && (
+                    <Text fontSize="xs" color="fg.muted" role="status">
+                      {unsortable} due root {unsortable === 1 ? "family" : "families"} can&apos;t be asked yet: there is
+                      no other root family or look-alike to sort {unsortable === 1 ? "it" : "them"} against.
                     </Text>
                   )}
                   {rootsOn && rootOptions && <ExcludedRootFamilies families={rootOptions.excluded} />}

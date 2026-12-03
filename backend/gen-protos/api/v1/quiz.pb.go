@@ -5318,9 +5318,13 @@ type RootFamilyNotebook struct {
 	// declared in (its etymology notebook's event title). The vocabulary start
 	// screen matches them to the notebook's section titles by title; a family
 	// whose unit has no matching section is counted only at notebook level.
-	Sections      []*RootFamilySection `protobuf:"bytes,5,rep,name=sections,proto3" json:"sections,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Sections []*RootFamilySection `protobuf:"bytes,5,rep,name=sections,proto3" json:"sections,omitempty"`
+	// unsortable_family_count is the due families a session can't ask: there
+	// is no other root family or look-alike to sort them against. They are not
+	// in due_family_count.
+	UnsortableFamilyCount int32 `protobuf:"varint,6,opt,name=unsortable_family_count,json=unsortableFamilyCount,proto3" json:"unsortable_family_count,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *RootFamilyNotebook) Reset() {
@@ -5386,6 +5390,13 @@ func (x *RootFamilyNotebook) GetSections() []*RootFamilySection {
 		return x.Sections
 	}
 	return nil
+}
+
+func (x *RootFamilyNotebook) GetUnsortableFamilyCount() int32 {
+	if x != nil {
+		return x.UnsortableFamilyCount
+	}
+	return 0
 }
 
 // RootFamilySection is one unit of an etymology notebook on the start screen.
@@ -7135,14 +7146,15 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x1bGetRootFamilyOptionsRequest\"\xa0\x01\n" +
 	"\x1cGetRootFamilyOptionsResponse\x128\n" +
 	"\tnotebooks\x18\x01 \x03(\v2\x1a.api.v1.RootFamilyNotebookR\tnotebooks\x12F\n" +
-	"\x11excluded_families\x18\x02 \x03(\v2\x19.api.v1.RootFamilySummaryR\x10excludedFamilies\"\xcd\x01\n" +
+	"\x11excluded_families\x18\x02 \x03(\v2\x19.api.v1.RootFamilySummaryR\x10excludedFamilies\"\x85\x02\n" +
 	"\x12RootFamilyNotebook\x12\x1f\n" +
 	"\vnotebook_id\x18\x01 \x01(\tR\n" +
 	"notebookId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12!\n" +
 	"\ffamily_count\x18\x03 \x01(\x05R\vfamilyCount\x12(\n" +
 	"\x10due_family_count\x18\x04 \x01(\x05R\x0edueFamilyCount\x125\n" +
-	"\bsections\x18\x05 \x03(\v2\x19.api.v1.RootFamilySectionR\bsections\"v\n" +
+	"\bsections\x18\x05 \x03(\v2\x19.api.v1.RootFamilySectionR\bsections\x126\n" +
+	"\x17unsortable_family_count\x18\x06 \x01(\x05R\x15unsortableFamilyCount\"v\n" +
 	"\x11RootFamilySection\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12!\n" +
 	"\ffamily_count\x18\x02 \x01(\x05R\vfamilyCount\x12(\n" +
