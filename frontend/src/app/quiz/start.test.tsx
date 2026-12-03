@@ -351,6 +351,31 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     expect(screen.queryByText(/can.t be asked yet/)).not.toBeInTheDocument();
   });
 
+  it("lists notebooks in one order whichever parts are ticked", async () => {
+    // The quiz options are most recently studied first; the root options come
+    // in their own (alphabetical) order.
+    vi.mocked(client.quizClient.getQuizOptions).mockResolvedValue({
+      notebooks: [
+        { notebookId: "word-roots", name: "Word Roots", kind: "Etymology", vocabularyCount: 0, reviewCount: 0, reverseReviewCount: 0, combinedReviewCount: 0 },
+        ...mockNotebooks,
+      ],
+    } as unknown as Resolved<typeof client.quizClient.getQuizOptions>);
+    const rowOrder = () =>
+      screen.getAllByRole("checkbox")
+        .map((box) => ["Word Roots", "English Phrases", "Idioms"].find((n) => box.closest("label")?.textContent?.includes(n)))
+        .filter(Boolean);
+
+    const user = await openWords(["Roots"]);
+    await screen.findByRole("checkbox", { name: /Word Roots/ });
+    expect(rowOrder()).toEqual(["Word Roots", "Idioms"]);
+
+    await user.click(screen.getByRole("checkbox", { name: /^Standard/ }));
+    expect(rowOrder()).toEqual(["Word Roots", "English Phrases", "Idioms"]);
+
+    await user.click(screen.getByRole("checkbox", { name: /^Roots/ }));
+    expect(rowOrder()).toEqual(["English Phrases", "Idioms"]);
+  });
+
   it("opens the old /quiz?tab=roots link as Notebook words with only Roots ticked", async () => {
     window.history.pushState({}, "", "/quiz?tab=roots");
     renderPage();

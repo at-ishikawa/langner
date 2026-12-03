@@ -327,9 +327,15 @@ export default function QuizHubPage() {
         }
       }
     }
-    // Keep the server's notebook order (most recent first), then root-only
-    // notebooks.
-    return Array.from(rows.values());
+    // One order whichever parts are ticked: the quiz options' order (most
+    // recently studied first), which lists etymology notebooks too. A notebook
+    // missing from it goes last.
+    const rank = new Map<string, number>();
+    notebooks.forEach((n, i) => {
+      if (!rank.has(n.notebookId)) rank.set(n.notebookId, i);
+    });
+    const at = (id: string) => rank.get(id) ?? notebooks.length;
+    return Array.from(rows.values()).sort((a, b) => at(a.notebookId) - at(b.notebookId));
   }, [notebooks, rootOptions, includeUnstudied, wordsOn, rootsOn, pickModeCount]);
 
   // Drop selections that are hidden by the current filter so the user doesn't
