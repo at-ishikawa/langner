@@ -104,6 +104,27 @@ Feature: Relearn Quiz
   # and the session ends only once it is answered correctly. The round pairs
   # the missed root (scribo) with a companion (dico) so there is something to
   # sort against.
+  # Going back to sorting after naming a Relearn round grades the changed sort.
+  Scenario: A Relearn root round re-sorted after naming is graded as re-sorted
+    Given I am on the Quiz page
+    When I choose the "Roots" quiz mode
+    And I select the "Word Stems" notebook
+    And I start the quiz
+    And I sort the root family words
+    And I go on to name the groups
+    And I name the root of the group with "describe" as "wrong on purpose"
+    And I name the root of the group with "dictate" as "say"
+    And I check the root family answers
+    When I finish the root family session
+
+    When I open the Relearn Quiz
+    And I start the relearn session
+    And I reach the root family relearn round
+    And I answer the root family relearn round, then go back and move "inscribe" to the other root
+    Then the root family "scribo" is not sorted correctly
+    And the feedback flags "inscribe" as put in another group than "scribo"
+    And the root family "scribo" comes back later in the session
+
   Scenario: Relearn a root family missed in the Roots quiz
     Given I use a phone-width screen
     And I am on the Quiz page

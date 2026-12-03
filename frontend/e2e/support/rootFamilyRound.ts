@@ -23,7 +23,10 @@ export async function isRootFamilyRound(page: Page): Promise<boolean> {
 // solveRootFamilyRound sorts a Word Stems round by root, names each group
 // (wrongRoot's group as "wrong on purpose", which the mock grader marks
 // incorrect) and checks the answers. It returns once the feedback is shown.
-export async function solveRootFamilyRound(page: Page, wrongRoot = ""): Promise<void> {
+//
+// moveAfterNaming re-sorts after naming: it goes back to sorting, moves that
+// word into the group of the OTHER root, and names the groups again.
+export async function solveRootFamilyRound(page: Page, wrongRoot = "", moveAfterNaming = ""): Promise<void> {
   const pool = page.getByRole("group", { name: "Words to sort", exact: true });
   const words = (await pool.getByRole("button").allTextContents()).map((w) => w.trim());
   const groupOf = new Map<string, number>();
@@ -42,6 +45,15 @@ export async function solveRootFamilyRound(page: Page, wrongRoot = ""): Promise<
   for (const [root, group] of groupOf) {
     const meaning = root === wrongRoot ? "wrong on purpose" : wordStemsMeanings[root];
     await page.getByLabel(`What does the shared root of Group ${group} mean?`).fill(meaning);
+  }
+  if (moveAfterNaming) {
+    await page.getByRole("button", { name: "Back to sorting" }).click();
+    const own = groupOf.get(wordStemsRoots[moveAfterNaming]);
+    const other = [...groupOf.values()].find((g) => g !== own);
+    await page.getByRole("button", { name: moveAfterNaming, exact: true }).click();
+    await page.getByRole("group", { name: `Group ${other}`, exact: true }).click();
+    await page.getByRole("button", { name: "Next: name the groups" }).click();
+    await expect(page.getByText(new RegExp(`\\b${moveAfterNaming}\\b`)).first()).toBeVisible();
   }
   await page.getByRole("button", { name: "Check answers" }).click();
   await expect(page.getByTestId("root-family-feedback").first()).toBeVisible();

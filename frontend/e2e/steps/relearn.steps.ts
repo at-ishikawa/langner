@@ -320,6 +320,13 @@ When("I answer the root family relearn round naming {string} wrong", async ({ pa
   await solveRootFamilyRound(page, root);
 });
 
+When(
+  "I answer the root family relearn round, then go back and move {string} to the other root",
+  async ({ page }, word: string) => {
+    await solveRootFamilyRound(page, "", word);
+  },
+);
+
 When("I answer the root family relearn round correctly", async ({ page }) => {
   await solveRootFamilyRound(page);
 });

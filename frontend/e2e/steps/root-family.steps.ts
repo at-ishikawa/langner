@@ -104,6 +104,15 @@ Then(
   },
 );
 
+Then(
+  "the feedback flags {string} as put in another group than {string}",
+  async ({ page }, word: string, origin: string) => {
+    const card = familyCard(page, origin);
+    await expect(card.locator('[data-misplaced="true"]').getByText(word, { exact: true })).toBeVisible();
+    await expect(card.getByText(new RegExp(`^You put it in Group \\d+; it belongs to ${origin}\\.$`))).toBeVisible();
+  },
+);
+
 Then("the root family {string} is named incorrectly", async ({ page }, origin: string) => {
   await expect(familyCard(page, origin).getByText("✗ Meaning")).toBeVisible();
 });
