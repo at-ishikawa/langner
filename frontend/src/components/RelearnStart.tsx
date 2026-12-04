@@ -243,6 +243,25 @@ export default function RelearnStart() {
           : `Any whole number of hours up to ${MAX_WINDOW_HOURS} (30 days). Default: ${DEFAULT_WINDOW_HOURS}.`}
       </Text>
 
+      {/* The quiz types are always shown, so they can be picked before (or
+          without) anything to relearn; their counts appear once loaded. */}
+      <VStack align="stretch" gap={2} py={2} role="group" aria-label="Quiz types to relearn">
+        {relearnParts.map(({ key, title }) => (
+          <Checkbox.Root key={key} checked={parts[key]} onCheckedChange={() => togglePart(key)}>
+            <Checkbox.HiddenInput />
+            <Checkbox.Control />
+            <Checkbox.Label>
+              {title}
+              {!loading && !error && !windowInvalid && (
+                <Text as="span" fontSize="xs" color="fg.muted" fontWeight="normal">
+                  {" "}({key === "roots" ? relearnCountLabel(0, partCount[key]) : relearnCountLabel(partCount[key], 0)})
+                </Text>
+              )}
+            </Checkbox.Label>
+          </Checkbox.Root>
+        ))}
+      </VStack>
+
       {windowInvalid ? null : loading ? (
         <Box textAlign="center" py={4} aria-live="polite">
           <Spinner size="sm" />
@@ -262,29 +281,13 @@ export default function RelearnStart() {
           </Text>
         </Box>
       ) : (
-        <>
-          <VStack align="stretch" gap={2} py={2} role="group" aria-label="Quiz types to relearn">
-            {relearnParts.map(({ key, title }) => (
-              <Checkbox.Root key={key} checked={parts[key]} onCheckedChange={() => togglePart(key)}>
-                <Checkbox.HiddenInput />
-                <Checkbox.Control />
-                <Checkbox.Label>
-                  {title}{" "}
-                  <Text as="span" fontSize="xs" color="fg.muted" fontWeight="normal">
-                    ({key === "roots" ? relearnCountLabel(0, partCount[key]) : relearnCountLabel(partCount[key], 0)})
-                  </Text>
-                </Checkbox.Label>
-              </Checkbox.Root>
-            ))}
-          </VStack>
-          <Text fontSize="sm" fontWeight="medium" py={2} aria-live="polite" color={anyPart && !empty ? undefined : "red.fg"}>
-            {!anyPart
-              ? "Pick at least one quiz type."
-              : empty
-                ? "Nothing to relearn in the ticked quiz types."
-                : `${relearnCountLabel(pickedCards.length, familyCount)} to relearn`}
-          </Text>
-        </>
+        <Text fontSize="sm" fontWeight="medium" py={2} aria-live="polite" color={anyPart && !empty ? undefined : "red.fg"}>
+          {!anyPart
+            ? "Pick at least one quiz type."
+            : empty
+              ? "Nothing to relearn in the ticked quiz types."
+              : `${relearnCountLabel(pickedCards.length, familyCount)} to relearn`}
+        </Text>
       )}
       {!windowInvalid && !loading && !error && parts.roots && undrillable > 0 && (
         <Text fontSize="xs" color="fg.muted" role="status">

@@ -314,6 +314,18 @@ When("I reach the root family relearn round", async ({ page }) => {
 
 const relearnTypeBox = (page: Page, name: string) =>
   page.getByRole("group", { name: "Quiz types to relearn" }).getByRole("checkbox", { name: new RegExp(`^${name}`) });
+// relearnTypeLabel is what the learner taps: the visible label, not the
+// visually hidden input.
+const relearnTypeLabel = (page: Page, name: string) =>
+  page
+    .getByRole("group", { name: "Quiz types to relearn" })
+    .locator('label[data-scope="checkbox"][data-part="root"]')
+    .filter({ hasText: new RegExp(`^${name}`) });
+
+Then("I see nothing to relearn", async ({ page }) => {
+  await expect(page.getByText("Nothing to relearn.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
+});
 
 Then("every relearn quiz type is ticked", async ({ page }) => {
   for (const name of ["Standard", "Reverse", "Grammar", "Roots"]) {
@@ -327,7 +339,7 @@ When("I tick only the relearn quiz types {string}", async ({ page }, names: stri
   const wanted = names.split(",").map((n) => n.trim());
   for (const name of ["Standard", "Reverse", "Grammar", "Roots"]) {
     const box = relearnTypeBox(page, name);
-    if ((await box.isChecked()) !== wanted.includes(name)) await box.click({ force: true });
+    if ((await box.isChecked()) !== wanted.includes(name)) await relearnTypeLabel(page, name).click();
     await expect(box).toBeChecked({ checked: wanted.includes(name) });
   }
 });

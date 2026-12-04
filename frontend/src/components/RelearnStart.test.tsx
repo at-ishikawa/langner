@@ -47,11 +47,16 @@ describe("RelearnStart", () => {
     expect(windowInput()).toHaveValue(12);
   });
 
-  it("shows the empty state when nothing is pooled", async () => {
+  it("shows the empty state when nothing is pooled, with the quiz types still to pick", async () => {
     startRelearnQuiz.mockResolvedValue({ cards: [] });
+    const user = userEvent.setup();
     renderStart();
     expect(await screen.findByText("Nothing to relearn.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+    const roots = screen.getByRole("checkbox", { name: /^Roots/ });
+    expect(roots).toBeChecked();
+    await user.click(roots);
+    expect(roots).not.toBeChecked();
   });
 
   it("a quick-pick chip fills the input and reloads with it", async () => {

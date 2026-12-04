@@ -180,3 +180,12 @@ Feature: Relearn Quiz
     Then only the relearn quiz types "Roots" are ticked
     When I tick only the relearn quiz types "Standard, Reverse, Grammar"
     Then the relearn count has no root families
+
+  # The quiz types are always shown — even with nothing to relearn — so they
+  # can be picked before a session has anything in them.
+  Scenario: The quiz types can be picked with nothing to relearn
+    When I open the Relearn Quiz
+    Then I see nothing to relearn
+    And every relearn quiz type is ticked
+    When I tick only the relearn quiz types "Reverse"
+    Then only the relearn quiz types "Reverse" are ticked
