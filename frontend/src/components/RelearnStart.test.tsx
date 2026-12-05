@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import RelearnStart from "./RelearnStart";
 import { useRelearnStore } from "@/store/relearnStore";
@@ -46,11 +47,16 @@ describe("RelearnStart", () => {
     expect(windowInput()).toHaveValue(12);
   });
 
-  it("shows the empty state when nothing is pooled", async () => {
+  it("shows the empty state when nothing is pooled, with the quiz types still to pick", async () => {
     startRelearnQuiz.mockResolvedValue({ cards: [] });
+    const user = userEvent.setup();
     renderStart();
     expect(await screen.findByText("Nothing to relearn.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+    const roots = screen.getByRole("checkbox", { name: /^Roots/ });
+    expect(roots).toBeChecked();
+    await user.click(roots);
+    expect(roots).not.toBeChecked();
   });
 
   it("a quick-pick chip fills the input and reloads with it", async () => {
@@ -165,6 +171,61 @@ describe("RelearnStart", () => {
     renderStart();
     expect(await screen.findByText("1 root family to relearn")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+  });
+
+  describe("quiz types", () => {
+    const glorb = { notebookId: "nb", origin: "glorbare", language: "Latin", sense: "" };
+    const typed = (entry: string, sourceQuizType: number): RelearnCard =>
+      ({ entry, noteId: BigInt(entry.length), sourceQuizType }) as RelearnCard;
+    const pool = {
+      cards: [typed("break the ice", 1), typed("lose one's temper", 2), typed("under the weather", 2), typed("a post", 8)],
+      rootFamilyRounds: [{ round: { families: [glorb], words: ["glorbify"], hasNotRelatedGroup: true }, targets: [glorb] }],
+    };
+    const box = (name: RegExp) => screen.getByRole("checkbox", { name });
+
+    it("ticks every quiz type by default and counts each", async () => {
+      startRelearnQuiz.mockResolvedValue(pool);
+      renderStart();
+      expect(await screen.findByText("4 words and 1 root family to relearn")).toBeInTheDocument();
+      for (const [name, count] of [[/^Standard/, "(1 word)"], [/^Reverse/, "(2 words)"], [/^Grammar/, "(1 word)"], [/^Roots/, "(1 root family)"]] as const) {
+        expect(box(name)).toBeChecked();
+        expect(box(name).closest("label")).toHaveTextContent(count);
+      }
+    });
+
+    it("starts only the ticked quiz types, and remembers the choice", async () => {
+      startRelearnQuiz.mockResolvedValue(pool);
+      const user = userEvent.setup();
+      const { unmount } = renderStart();
+      await screen.findByText("4 words and 1 root family to relearn");
+      await user.click(box(/^Standard/));
+      await user.click(box(/^Grammar/));
+      await user.click(box(/^Roots/));
+      expect(screen.getByText("2 words to relearn")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Start" }));
+      const queue = useRelearnStore.getState().queue;
+      expect(queue.map((it) => (it.kind === "card" ? it.card.entry : it.kind))).toEqual(["lose one's temper", "under the weather"]);
+
+      unmount();
+      renderStart();
+      await screen.findByText("2 words to relearn");
+      expect(box(/^Reverse/)).toBeChecked();
+      expect(box(/^Standard/)).not.toBeChecked();
+      expect(box(/^Roots/)).not.toBeChecked();
+    });
+
+    it("can't start with nothing ticked or nothing in the ticked types", async () => {
+      startRelearnQuiz.mockResolvedValue({ cards: [typed("break the ice", 1)] });
+      const user = userEvent.setup();
+      renderStart();
+      await screen.findByText("1 word to relearn");
+      await user.click(box(/^Standard/));
+      expect(screen.getByText("Nothing to relearn in the ticked quiz types.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+      for (const name of [/^Reverse/, /^Grammar/, /^Roots/]) await user.click(box(name));
+      expect(screen.getByText("Pick at least one quiz type.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+    });
   });
 
   it("shows the coded message when loading fails with one", async () => {

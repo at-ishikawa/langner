@@ -116,9 +116,10 @@ export default function RootFamilyRoundCard({ round, nextLabel, onNext, relearnT
         })),
         notRelated: wordsIn(NOT_RELATED),
       };
+      // The Roots quiz sends the round's targets back: only they are saved.
       const res = relearnTargets
         ? await quizClient.submitRelearnRootFamilyRound(req)
-        : await quizClient.submitRootFamilyRound(req);
+        : await quizClient.submitRootFamilyRound({ ...req, targets: round.targets });
       setResult(res);
       setStep("feedback");
     } catch (e) {
@@ -195,9 +196,7 @@ export default function RootFamilyRoundCard({ round, nextLabel, onNext, relearnT
           result={result}
           relearnTargets={relearnTargets}
           relearnNotebookNames={relearnNotebookNames}
-          onChange={(i, family) =>
-            setResult({ ...result, families: result.families.map((f, j) => (j === i ? family : f)) })
-          }
+          onChange={(update) => setResult((prev) => (prev ? update(prev) : prev))}
         />
         <Button colorPalette="brand" w="full" onClick={() => onNext(result)}>
           {nextLabel}

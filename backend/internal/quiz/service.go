@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"math/rand"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -470,7 +471,8 @@ func (s *Service) LoadNotebookSummaries(userID int64, includeUnstudied bool) ([]
 				latestDate = s.Date
 			}
 		}
-		reverseCount := countReverseStoryDefinitions(stories, learningHistories[id], includeUnstudied)
+		standardKeys := storyDefinitionKeys(filtered)
+		reverseKeys := reverseStoryDefinitionKeys(stories, learningHistories[id], includeUnstudied)
 		etymCount := countStoryEtymologyDefinitions(stories)
 		// Journals are surfaced under a dedicated "Journal" kind so the
 		// frontend can list them in a Journals tab and exclude them from the
@@ -484,8 +486,9 @@ func (s *Service) LoadNotebookSummaries(userID int64, includeUnstudied bool) ([]
 		summaries = append(summaries, NotebookSummary{
 			NotebookID:           id,
 			Name:                 index.Name,
-			ReviewCount:          countStoryDefinitions(filtered),
-			ReverseReviewCount:   reverseCount,
+			ReviewCount:          len(standardKeys),
+			ReverseReviewCount:   len(reverseKeys),
+			CombinedReviewCount:  countUnion(standardKeys, reverseKeys),
 			EtymologyReviewCount: etymCount,
 			VocabularyCount:      countStoryDefinitions(stories),
 			LatestDate:           latestDate,
@@ -517,7 +520,8 @@ func (s *Service) LoadNotebookSummaries(userID int64, includeUnstudied bool) ([]
 			return nil, fmt.Errorf("failed to filter flashcard notebook %q: %w", id, err)
 		}
 
-		reverseCount := countReverseFlashcardCards(notebooks, learningHistories[id], includeUnstudied)
+		standardKeys := flashcardCardKeys(filtered)
+		reverseKeys := reverseFlashcardCardKeys(notebooks, learningHistories[id], includeUnstudied)
 		etymCount := countFlashcardEtymologyCards(notebooks)
 		var latestDate time.Time
 		for _, n := range notebooks {
@@ -528,8 +532,9 @@ func (s *Service) LoadNotebookSummaries(userID int64, includeUnstudied bool) ([]
 		summaries = append(summaries, NotebookSummary{
 			NotebookID:           id,
 			Name:                 index.Name,
-			ReviewCount:          countFlashcardCards(filtered),
-			ReverseReviewCount:   reverseCount,
+			ReviewCount:          len(standardKeys),
+			ReverseReviewCount:   len(reverseKeys),
+			CombinedReviewCount:  countUnion(standardKeys, reverseKeys),
 			EtymologyReviewCount: etymCount,
 			VocabularyCount:      countFlashcardCards(notebooks),
 			LatestDate:           latestDate,
@@ -556,8 +561,8 @@ func (s *Service) LoadNotebookSummaries(userID int64, includeUnstudied bool) ([]
 		}
 		conceptHeads := definitionConceptHeads(reader, nbID)
 		order := reader.GetDefinitionsSessionOrder(nbID)
-		reviewCount := countDefinitionNotes(defs, learningHistories[nbID], false, includeUnstudied, conceptHeads)
-		reverseCount := countDefinitionNotes(defs, learningHistories[nbID], true, includeUnstudied, conceptHeads)
+		standardKeys := definitionNoteKeys(defs, learningHistories[nbID], false, includeUnstudied, conceptHeads)
+		reverseKeys := definitionNoteKeys(defs, learningHistories[nbID], true, includeUnstudied, conceptHeads)
 		vocabularyCount := countDefinitionEntries(defs, conceptHeads)
 		// Only skip genuinely-empty books. A fully-studied book (nothing due
 		// right now) MUST still be listed — story/flashcard notebooks list
@@ -572,13 +577,14 @@ func (s *Service) LoadNotebookSummaries(userID int64, includeUnstudied bool) ([]
 			// resolve it from a sibling family index (a composite notebook shares
 			// its id across families and its name often lives on the etymology/
 			// story side); fall back to the id only when no name exists anywhere.
-			Name:               notebookDisplayName(reader, nbID),
-			ReviewCount:        reviewCount,
-			ReverseReviewCount: reverseCount,
-			VocabularyCount:    vocabularyCount,
-			Kind:               "Books",
-			LatestDate:         reader.GetDefinitionsLatestDate(nbID),
-			Sections:           definitionsSectionSummaries(defs, order, learningHistories[nbID], includeUnstudied, conceptHeads),
+			Name:                notebookDisplayName(reader, nbID),
+			ReviewCount:         len(standardKeys),
+			ReverseReviewCount:  len(reverseKeys),
+			CombinedReviewCount: countUnion(standardKeys, reverseKeys),
+			VocabularyCount:     vocabularyCount,
+			Kind:                "Books",
+			LatestDate:          reader.GetDefinitionsLatestDate(nbID),
+			Sections:            definitionsSectionSummaries(defs, order, learningHistories[nbID], includeUnstudied, conceptHeads),
 		})
 	}
 
@@ -1325,10 +1331,13 @@ func storySectionSummaries(
 		}
 		seen[story.Event] = struct{}{}
 		one := []notebook.StoryNotebook{story}
+		standardKeys := storyDefinitionKeys(filteredByEvent[story.Event])
+		reverseKeys := reverseStoryDefinitionKeys(one, histories, includeUnstudied)
 		sections = append(sections, NotebookSectionSummary{
 			Title:                story.Event,
-			ReviewCount:          countStoryDefinitions(filteredByEvent[story.Event]),
-			ReverseReviewCount:   countReverseStoryDefinitions(one, histories, includeUnstudied),
+			ReviewCount:          len(standardKeys),
+			ReverseReviewCount:   len(reverseKeys),
+			CombinedReviewCount:  countUnion(standardKeys, reverseKeys),
 			EtymologyReviewCount: countStoryEtymologyDefinitions(one),
 		})
 	}
@@ -1359,10 +1368,13 @@ func flashcardSectionSummaries(
 		}
 		seen[nb.Title] = struct{}{}
 		one := []notebook.FlashcardNotebook{nb}
+		standardKeys := flashcardCardKeys(filteredByTitle[nb.Title])
+		reverseKeys := reverseFlashcardCardKeys(one, histories, includeUnstudied)
 		sections = append(sections, NotebookSectionSummary{
 			Title:                nb.Title,
-			ReviewCount:          countFlashcardCards(filteredByTitle[nb.Title]),
-			ReverseReviewCount:   countReverseFlashcardCards(one, histories, includeUnstudied),
+			ReviewCount:          len(standardKeys),
+			ReverseReviewCount:   len(reverseKeys),
+			CombinedReviewCount:  countUnion(standardKeys, reverseKeys),
 			EtymologyReviewCount: countFlashcardEtymologyCards(one),
 		})
 	}
@@ -1381,6 +1393,14 @@ func storyHasContent(stories []notebook.StoryNotebook) bool {
 }
 
 func countStoryDefinitions(stories []notebook.StoryNotebook) int {
+	return len(storyDefinitionKeys(stories))
+}
+
+// storyDefinitionKeys returns the lowercased entry (Definition, else
+// Expression) of every definition in stories — the word identity the summary
+// counts dedupe by, shared with the reverse key sets so a Standard + Reverse
+// count can take their union.
+func storyDefinitionKeys(stories []notebook.StoryNotebook) map[string]struct{} {
 	seen := make(map[string]struct{})
 	for _, story := range stories {
 		for _, scene := range story.Scenes {
@@ -1393,7 +1413,20 @@ func countStoryDefinitions(stories []notebook.StoryNotebook) int {
 			}
 		}
 	}
-	return len(seen)
+	return seen
+}
+
+// countUnion returns how many distinct keys a and b hold together: the number
+// of words a combined Standard + Reverse session asks, where a word due in both
+// directions is asked once.
+func countUnion(a, b map[string]struct{}) int {
+	n := len(a)
+	for k := range b {
+		if _, ok := a[k]; !ok {
+			n++
+		}
+	}
+	return n
 }
 
 // countDefinitionEntries returns the STRUCTURAL number of vocabulary entries a
@@ -1459,7 +1492,7 @@ func isEligibleForReverseQuiz(note *notebook.Note) bool {
 	return note.Meaning != "" && note.Level != notebook.ExpressionLevelUnusable
 }
 
-func countReverseStoryDefinitions(stories []notebook.StoryNotebook, histories []notebook.LearningHistory, includeUnstudied bool) int {
+func reverseStoryDefinitionKeys(stories []notebook.StoryNotebook, histories []notebook.LearningHistory, includeUnstudied bool) map[string]struct{} {
 	seen := make(map[string]struct{})
 	for _, story := range stories {
 		for _, scene := range story.Scenes {
@@ -1485,10 +1518,10 @@ func countReverseStoryDefinitions(stories []notebook.StoryNotebook, histories []
 			}
 		}
 	}
-	return len(seen)
+	return seen
 }
 
-func countReverseFlashcardCards(notebooks []notebook.FlashcardNotebook, histories []notebook.LearningHistory, includeUnstudied bool) int {
+func reverseFlashcardCardKeys(notebooks []notebook.FlashcardNotebook, histories []notebook.LearningHistory, includeUnstudied bool) map[string]struct{} {
 	seen := make(map[string]struct{})
 	for _, nb := range notebooks {
 		for i := range nb.Cards {
@@ -1510,10 +1543,15 @@ func countReverseFlashcardCards(notebooks []notebook.FlashcardNotebook, historie
 			}
 		}
 	}
-	return len(seen)
+	return seen
 }
 
 func countFlashcardCards(notebooks []notebook.FlashcardNotebook) int {
+	return len(flashcardCardKeys(notebooks))
+}
+
+// flashcardCardKeys is storyDefinitionKeys for flashcard notebooks.
+func flashcardCardKeys(notebooks []notebook.FlashcardNotebook) map[string]struct{} {
 	seen := make(map[string]struct{})
 	for _, nb := range notebooks {
 		for _, card := range nb.Cards {
@@ -1524,7 +1562,7 @@ func countFlashcardCards(notebooks []notebook.FlashcardNotebook) int {
 			seen[strings.ToLower(entry)] = struct{}{}
 		}
 	}
-	return len(seen)
+	return seen
 }
 
 // maxStatementExamples caps how many prose sentences a single card pulls as
@@ -1687,7 +1725,7 @@ func (s *Service) ResolveReverseCardsForBatch(userID int64, notes []*notebook.No
 	histories := make(map[string][]notebook.LearningHistory)
 	cards, errs := resolveByNotes(notes, originNotebookIDs,
 		func(nbIDs []string) ([]ReverseCard, error) {
-			cards, loaded, err := s.loadReverseCards(userID, nbIDs, false, true, nil)
+			cards, loaded, err := s.loadReverseCards(userID, nbIDs, false, true, nil, nil)
 			for id, h := range loaded {
 				histories[id] = h
 			}
@@ -1702,13 +1740,61 @@ func (s *Service) ResolveReverseCardsForBatch(userID int64, notes []*notebook.No
 // sectionTitlesByID narrows results to the listed sections per notebook (see
 // LoadCards). A nil/empty list for a notebook means "all sections".
 func (s *Service) LoadReverseCards(userID int64, notebookIDs []string, listMissingContext, includeUnstudied bool, sectionTitlesByID map[string][]string) ([]ReverseCard, error) {
-	cards, _, err := s.loadReverseCards(userID, notebookIDs, listMissingContext, includeUnstudied, sectionTitlesByID)
+	cards, _, err := s.loadReverseCards(userID, notebookIDs, listMissingContext, includeUnstudied, sectionTitlesByID, nil)
 	return cards, err
 }
 
+// LoadReverseCardsExcludingStandard is LoadReverseCards for a combined
+// Standard + Reverse session: every word the standard quiz serves for the same
+// selection is dropped, so a word due in both directions is asked once, in
+// Standard, and stays due in Reverse for a later session. Asking it both ways
+// would leak: the Standard card shows the word (the Reverse answer) and the
+// Reverse feedback shows the meaning (the Standard answer).
+func (s *Service) LoadReverseCardsExcludingStandard(userID int64, notebookIDs []string, includeUnstudied bool, sectionTitlesByID map[string][]string) ([]ReverseCard, error) {
+	standard, err := s.LoadCards(userID, notebookIDs, includeUnstudied, sectionTitlesByID)
+	if err != nil {
+		return nil, err
+	}
+	served := make(map[string]struct{})
+	for _, c := range standard {
+		for _, k := range standardCardWordKeys(c) {
+			served[k] = struct{}{}
+		}
+	}
+	cards, _, err := s.loadReverseCards(userID, notebookIDs, false, includeUnstudied, sectionTitlesByID, served)
+	return cards, err
+}
+
+// standardCardWordKeys and reverseCardWordKeys name the word a card asks
+// about: its stable sense id plus every surface form the card is known by
+// (lemma, inflected form, concept head). A standard and a reverse card for the
+// same word always share at least one key.
+func standardCardWordKeys(c Card) []string {
+	return wordKeys(c.ID, c.Entry, c.OriginalEntry, c.ConceptHead)
+}
+
+func reverseCardWordKeys(c ReverseCard) []string {
+	return wordKeys(c.ID, c.Expression, c.AltForm, c.ConceptHead)
+}
+
+func wordKeys(id string, forms ...string) []string {
+	var keys []string
+	if id != "" {
+		keys = append(keys, "id:"+id)
+	}
+	for _, f := range forms {
+		if f != "" {
+			keys = append(keys, "word:"+strings.ToLower(f))
+		}
+	}
+	return keys
+}
+
 // loadReverseCards is LoadReverseCards that also returns the learning
-// histories it read.
-func (s *Service) loadReverseCards(userID int64, notebookIDs []string, listMissingContext, includeUnstudied bool, sectionTitlesByID map[string][]string) ([]ReverseCard, map[string][]notebook.LearningHistory, error) {
+// histories it read. A card matching any key in exclude (see
+// reverseCardWordKeys) is dropped before the session order and spoiler masks
+// are built; nil keeps every card.
+func (s *Service) loadReverseCards(userID int64, notebookIDs []string, listMissingContext, includeUnstudied bool, sectionTitlesByID map[string][]string, exclude map[string]struct{}) ([]ReverseCard, map[string][]notebook.LearningHistory, error) {
 	reader, err := s.newReader()
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to initialize notebook reader: %w", err)
@@ -1780,6 +1866,16 @@ func (s *Service) loadReverseCards(userID int64, notebookIDs []string, listMissi
 	// Collapse member rows into one concept card per concept, mirroring
 	// LoadCards. Run before shuffle so concept ordering is stable.
 	cards = collapseConceptReverseCards(cards, buildAllConceptIndexes(reader, notebookIDs))
+	if exclude != nil {
+		cards = slices.DeleteFunc(cards, func(c ReverseCard) bool {
+			for _, k := range reverseCardWordKeys(c) {
+				if _, ok := exclude[k]; ok {
+					return true
+				}
+			}
+			return false
+		})
+	}
 	for i := range cards {
 		cards[i].AcceptedForms = reverseAcceptedForms(cards[i])
 	}
@@ -3200,10 +3296,13 @@ func definitionsSectionSummaries(
 	var sections []NotebookSectionSummary
 	for _, title := range titles {
 		one := map[string]map[string][]notebook.Note{title: defs[title]}
+		standardKeys := definitionNoteKeys(one, histories, false, includeUnstudied, conceptHeads)
+		reverseKeys := definitionNoteKeys(one, histories, true, includeUnstudied, conceptHeads)
 		sections = append(sections, NotebookSectionSummary{
-			Title:              title,
-			ReviewCount:        countDefinitionNotes(one, histories, false, includeUnstudied, conceptHeads),
-			ReverseReviewCount: countDefinitionNotes(one, histories, true, includeUnstudied, conceptHeads),
+			Title:               title,
+			ReviewCount:         len(standardKeys),
+			ReverseReviewCount:  len(reverseKeys),
+			CombinedReviewCount: countUnion(standardKeys, reverseKeys),
 		})
 	}
 	return sections
@@ -3231,21 +3330,20 @@ func trailingInt(s string) (int, bool) {
 	return n, true
 }
 
-// countDefinitionNotes counts notes in definitions-only books that need
-// review for the given direction. Both standard and reverse honour
-// includeUnstudied (the start-page toggle passes through to whichever
+// definitionNoteKeys returns the lowercased expression of every note in a
+// definitions-only book that needs review for the given direction (the badge
+// count is its size). Both standard and reverse honour includeUnstudied (the start-page toggle passes through to whichever
 // quiz the user is about to start). The count goes through
 // shouldIncludeDefinition so the badge stays in lockstep with what
 // loadDefinitionCards / loadDefinitionReverseCards actually return —
 // previously this function skipped the per-type SkippedAt gate the
 // loaders apply, so the badge over-counted any word the user had
 // excluded from that quiz mode.
-func countDefinitionNotes(defs map[string]map[string][]notebook.Note, histories []notebook.LearningHistory, isReverse, includeUnstudied bool, conceptHeads map[string]string) int {
+func definitionNoteKeys(defs map[string]map[string][]notebook.Note, histories []notebook.LearningHistory, isReverse, includeUnstudied bool, conceptHeads map[string]string) map[string]struct{} {
 	quizType := notebook.QuizTypeNotebook
 	if isReverse {
 		quizType = notebook.QuizTypeReverse
 	}
-	count := 0
 	// Dedupe by concept so the badge reflects what the quiz actually
 	// surfaces (one card per concept) rather than counting head+members
 	// independently. The first head-or-member encountered for a concept
@@ -3258,7 +3356,7 @@ func countDefinitionNotes(defs map[string]map[string][]notebook.Note, histories 
 	// counted once here mirrors the single card the loader emits. Without
 	// this, a notebook with homographs shows a badge larger than the cards
 	// it serves (count=2, loaded=1), breaking the count==loaded invariant.
-	seenEntry := make(map[string]bool)
+	seenEntry := make(map[string]struct{})
 	for storyTitle, sceneDefs := range defs {
 		for sceneTitle, notes := range sceneDefs {
 			for i := range notes {
@@ -3275,17 +3373,12 @@ func countDefinitionNotes(defs map[string]map[string][]notebook.Note, histories 
 					seenConcept[conceptKey] = true
 				}
 				if shouldIncludeDefinition(histories, storyTitle, sceneTitle, note, includeUnstudied, quizType, conceptHeads) {
-					entryKey := strings.ToLower(note.Expression)
-					if seenEntry[entryKey] {
-						continue
-					}
-					seenEntry[entryKey] = true
-					count++
+					seenEntry[strings.ToLower(note.Expression)] = struct{}{}
 				}
 			}
 		}
 	}
-	return count
+	return seenEntry
 }
 
 // shouldIncludeDefinition is the single source of truth for whether a

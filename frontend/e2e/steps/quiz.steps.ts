@@ -19,11 +19,44 @@ function checkboxLabel(page: Page, text: string): Locator {
     .filter({ hasText: text });
 }
 
+// Standard, Reverse and Roots are the parts of the "Notebook words" option:
+// checkboxes inside its card. Matched by their descriptions, which no notebook
+// name contains.
+const DIRECTION_DESCRIPTIONS: Record<string, string> = {
+  Standard: "See a word, type its meaning",
+  Reverse: "See a meaning, type the word",
+  Roots: "Sort words by their root and name it",
+};
+
+// chooseDirections opens "Notebook words" and ticks exactly `wanted`.
+async function chooseDirections(page: Page, wanted: string[]) {
+  const standard = checkboxLabel(page, DIRECTION_DESCRIPTIONS.Standard);
+  if (!(await standard.isVisible())) {
+    await page.getByText("Notebook words", { exact: true }).click();
+  }
+  // Tick the wanted ones first so at least one stays ticked throughout.
+  const ordered = Object.keys(DIRECTION_DESCRIPTIONS).sort(
+    (a, b) => Number(wanted.includes(b)) - Number(wanted.includes(a)),
+  );
+  for (const name of ordered) {
+    const label = checkboxLabel(page, DIRECTION_DESCRIPTIONS[name]);
+    if ((await label.locator("input").isChecked()) !== wanted.includes(name)) {
+      await label.click();
+    }
+  }
+}
+
 When("I choose the {string} quiz mode", async ({ page }, mode: string) => {
-  // Each mode card is a clickable Box. The mode title is the first <Text>;
-  // the description below it doesn't contain "Standard"/"Reverse"/"Freeform"
-  // as a standalone word, so exact-match on the mode name is unique.
+  if (mode in DIRECTION_DESCRIPTIONS) {
+    await chooseDirections(page, [mode]);
+    return;
+  }
+  // Each mode card is a clickable Box whose title is the first <Text>.
   await page.getByText(mode, { exact: true }).first().click();
+});
+
+When("I choose the Standard and Reverse quiz directions", async ({ page }) => {
+  await chooseDirections(page, ["Standard", "Reverse"]);
 });
 
 When("I include unstudied words", async ({ page }) => {
@@ -55,8 +88,9 @@ When("I select the {string} notebook", async ({ page }, name: string) => {
   await checkboxLabel(page, name).click();
 });
 
-// Starting a quiz navigates to one of the per-mode pages:
-//   /quiz/standard, /quiz/reverse, /quiz/freeform
+// Starting a quiz navigates to /quiz/vocabulary (Standard, Reverse or both)
+// or /quiz/freeform. The old /quiz/standard and /quiz/reverse URLs redirect to
+// /quiz/vocabulary.
 When("I start the quiz", async ({ page }) => {
   await page.getByRole("button", { name: /^start$/i }).click();
 });
@@ -268,6 +302,25 @@ Then("I see a meaning prompt", async ({ page }) => {
   await expect(page.getByPlaceholder(/type the word/i)).toBeVisible();
 });
 
+// In a Standard + Reverse session each card names its direction, and each
+// result card on the feedback and summary screens is labeled with it.
+Then("the question is a {string} question", async ({ page }, direction: string) => {
+  await expect(page.getByTestId("quiz-direction")).toContainText(direction);
+});
+
+Then(
+  "the results list {int} Standard and {int} Reverse answers",
+  async ({ page }, standard: number, reverse: number) => {
+    const labels = page.getByTestId("result-quiz-type");
+    await expect(labels.filter({ hasText: /^Standard$/ })).toHaveCount(standard);
+    await expect(labels.filter({ hasText: /^Reverse$/ })).toHaveCount(reverse);
+  },
+);
+
+Then("I should be on the vocabulary quiz page", async ({ page }) => {
+  await expect(page).toHaveURL(/\/quiz\/vocabulary$/);
+});
+
 Then("I see a freeform answer form", async ({ page }) => {
   await expect(page.getByPlaceholder(/e\.g\., hit the hay/i)).toBeVisible();
   await expect(page.getByPlaceholder(/e\.g\., to go to bed/i)).toBeVisible();
@@ -320,3 +373,22 @@ Then(
     ).toBeVisible();
   },
 );
+
+// covers routes: /quiz/standard and /quiz/reverse, the old per-direction
+// session URLs that now redirect to /quiz/vocabulary, and /quiz/root-family,
+// the old Roots quiz URL that now redirects to /quiz?tab=roots.
+Given("I open {string}", async ({ page }, path: string) => {
+  await page.goto(path);
+});
+
+Then("I should be on the home page", async ({ page }) => {
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/);
+});
+
+Then("only the {string} part is ticked", async ({ page }, part: string) => {
+  for (const [name, description] of Object.entries(DIRECTION_DESCRIPTIONS)) {
+    const input = checkboxLabel(page, description).locator("input");
+    if (name === part) await expect(input).toBeChecked();
+    else await expect(input).not.toBeChecked();
+  }
+});

@@ -18,13 +18,9 @@ Given("I use a phone-width screen", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
 });
 
-When("I open the Roots tab", async ({ page }) => {
-  await page.getByText("Roots", { exact: true }).click();
-});
-
-// covers route: /quiz/root-family
-Then("I should be on the Root Family quiz page", async ({ page }) => {
-  await expect(page).toHaveURL(/\/quiz\/root-family/);
+// The Roots rounds run in the Notebook words session.
+Then("I should be on the Notebook words session page", async ({ page }) => {
+  await expect(page).toHaveURL(/\/quiz\/vocabulary/);
 });
 
 Then("I am asked to sort the words into {int} groups", async ({ page }, n: number) => {
@@ -59,6 +55,23 @@ When(
   },
 );
 
+When("I go back to sorting", async ({ page }) => {
+  await page.getByRole("button", { name: "Back to sorting" }).click();
+});
+
+When("I move {string} to {string}", async ({ page }, word: string, group: string) => {
+  await page.getByRole("button", { name: word, exact: true }).click();
+  await page.getByRole("group", { name: group, exact: true }).click();
+  await expect(page.getByRole("group", { name: group, exact: true }).getByText(word, { exact: true })).toBeVisible();
+});
+
+// The naming step lists each group's words (in the round's word order).
+Then("the group {string} to name lists {string}", async ({ page }, group: string, words: string) => {
+  const box = page.getByText(group, { exact: true }).locator("..");
+  const shown = (await box.locator("p").nth(1).innerText()).split(",").map((w) => w.trim()).sort();
+  expect(shown).toEqual(words.split(",").map((w) => w.trim()).sort());
+});
+
 When("I check the root family answers", async ({ page }) => {
   await page.getByRole("button", { name: "Check answers" }).click();
 });
@@ -72,6 +85,33 @@ Then("the root family {string} is sorted and named correctly", async ({ page }, 
   await expect(card.getByText("✓ Sorted")).toBeVisible();
   await expect(card.getByText("✓ Meaning")).toBeVisible();
 });
+
+Then("the root family {string} is not sorted correctly", async ({ page }, origin: string) => {
+  await expect(familyCard(page, origin).getByText("✗ Sorted")).toBeVisible();
+});
+
+Then("the root family {string} is named correctly", async ({ page }, origin: string) => {
+  await expect(familyCard(page, origin).getByText("✓ Meaning")).toBeVisible();
+});
+
+Then(
+  "the feedback says {string} was put in {string} but belongs to {string}",
+  async ({ page }, word: string, group: string, origin: string) => {
+    await expect(
+      familyCard(page, origin).getByText(`You put it in ${group}; it belongs to ${origin}.`),
+    ).toBeVisible();
+    await expect(familyCard(page, origin).locator('[data-misplaced="true"]').getByText(word, { exact: true })).toBeVisible();
+  },
+);
+
+Then(
+  "the feedback flags {string} as put in another group than {string}",
+  async ({ page }, word: string, origin: string) => {
+    const card = familyCard(page, origin);
+    await expect(card.locator('[data-misplaced="true"]').getByText(word, { exact: true })).toBeVisible();
+    await expect(card.getByText(new RegExp(`^You put it in Group \\d+; it belongs to ${origin}\\.$`))).toBeVisible();
+  },
+);
 
 Then("the root family {string} is named incorrectly", async ({ page }, origin: string) => {
   await expect(familyCard(page, origin).getByText("✗ Meaning")).toBeVisible();
@@ -92,6 +132,9 @@ When("I finish the root family session", async ({ page }) => {
   await page.getByRole("button", { name: "Finish" }).click();
 });
 
+// The session summary (/quiz/complete) lists the Roots results under "Roots".
 Then("I see the root family session summary", async ({ page }) => {
-  await expect(page.getByRole("heading", { name: "Session complete" })).toBeVisible();
+  await expect(page).toHaveURL(/\/quiz\/complete/);
+  await expect(page.getByRole("heading", { name: "Roots" })).toBeVisible();
+  await expect(page.getByTestId("root-family-results").getByTestId("root-family-feedback").first()).toBeVisible();
 });

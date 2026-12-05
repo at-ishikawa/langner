@@ -196,15 +196,44 @@ func TestValidateLookAlikes(t *testing.T) {
 	}
 }
 
-func dueAll(families []RootFamily) map[string]bool {
-	due := make(map[string]bool)
-	for _, f := range families {
-		due[f.Key.Canonical()] = true
+// planState is a schedule: logs keyed by canonical key, nothing excluded,
+// played lists the notebooks with any root family log.
+func planState(logs map[string][]notebook.LearningRecord, played ...string) rootFamilyState {
+	st := rootFamilyState{logs: logs, excluded: map[string]bool{}, played: map[string]bool{}}
+	if st.logs == nil {
+		st.logs = map[string][]notebook.LearningRecord{}
 	}
-	return due
+	for _, id := range played {
+		st.played[id] = true
+	}
+	return st
 }
 
-func TestComposeRootFamilySession(t *testing.T) {
+// learnedCorrectly is a schedule entry that is not due (answered right, a
+// week to go).
+func learnedCorrectly() []notebook.LearningRecord {
+	return []notebook.LearningRecord{{
+		Status: notebook.LearnedStatusUnderstood, LearnedAt: notebook.NewDate(time.Now().Add(-time.Hour)), Quality: 4, IntervalDays: 7,
+	}}
+}
+
+func planOf(families []RootFamily, st rootFamilyState, notebookID string, sections []string, seed int64) RelearnRootFamilies {
+	catalog := rootFamilyCatalog{families: families, names: map[string]string{"nb": "NB", "nb2": "NB2"}}
+	plan, _ := rootFamilyPlan(catalog, st, notebookID, sections, time.Now(), rand.New(rand.NewSource(seed)))
+	return plan
+}
+
+func planTargets(plan RelearnRootFamilies) []string {
+	var out []string
+	for _, r := range plan.Rounds {
+		for _, k := range r.Targets {
+			out = append(out, k.Origin)
+		}
+	}
+	return out
+}
+
+func TestRootFamilyPlan_RoundShape(t *testing.T) {
 	notebooks, words := rfFixture()
 	families := buildRootFamilies(notebooks, words)
 	byCanon := make(map[string]RootFamily)
@@ -213,17 +242,20 @@ func TestComposeRootFamilySession(t *testing.T) {
 	}
 
 	for seed := int64(1); seed <= 50; seed++ {
-		rounds := composeRootFamilySession(families, dueAll(families), rand.New(rand.NewSource(seed)), 10)
-		require.NotEmpty(t, rounds, "seed %d", seed)
-		seen := make(map[string]bool)
-		for _, r := range rounds {
+		plan := planOf(families, planState(nil), "nb", nil, seed)
+		require.NotEmpty(t, plan.Rounds, "seed %d", seed)
+		targeted := make(map[string]int)
+		for _, rr := range plan.Rounds {
+			r := rr.Round
 			assert.GreaterOrEqual(t, len(r.Families), 1)
 			assert.LessOrEqual(t, len(r.Families), 3)
 			inRound := make(map[string]bool)
 			for _, k := range r.Families {
-				assert.False(t, seen[k.Canonical()], "a family appears in one round per session")
-				seen[k.Canonical()] = true
 				inRound[k.Canonical()] = true
+			}
+			for _, k := range rr.Targets {
+				assert.True(t, inRound[k.Canonical()], "a target is a family of its round")
+				targeted[k.Canonical()]++
 			}
 			assert.LessOrEqual(t, len(r.Words), rootFamilyRoundWords)
 			perFamily := make(map[string]int)
@@ -258,84 +290,76 @@ func TestComposeRootFamilySession(t *testing.T) {
 				assert.NotContains(t, r.Words, "glorbivexant", "a two-root word is left out when both its families are in the round")
 			}
 		}
-		assert.False(t, seen["nb|zundrare|latin|"], "a one-word family is never quizzed")
+		// Every due family is the target of exactly one round, whatever the
+		// shuffle: that is what makes the start screen's count exact.
+		assert.Equal(t, map[string]int{
+			"nb|glorbare|latin|": 1, "nb|vexanare|latin|": 1, "nb|plimtor|greek|": 1, "nb|skarvus|latin|": 1,
+		}, targeted, "seed %d", seed)
 	}
 }
 
-func TestComposeRootFamilySession_CompanionPreference(t *testing.T) {
+func TestRootFamilyPlan_Targets(t *testing.T) {
 	notebooks, words := rfFixture()
 	families := buildRootFamilies(notebooks, words)
-	only := func(origins ...string) map[string]bool {
-		due := make(map[string]bool)
+	canon := func(origin string) string { return familyByOrigin(t, families, origin).Key.Canonical() }
+	notDue := func(origins ...string) map[string][]notebook.LearningRecord {
+		logs := make(map[string][]notebook.LearningRecord)
 		for _, o := range origins {
-			due[familyByOrigin(t, families, o).Key.Canonical()] = true
+			logs[canon(o)] = learnedCorrectly()
 		}
-		return due
-	}
-	origins := func(r RootFamilyRound) []string {
-		var out []string
-		for _, k := range r.Families {
-			out = append(out, k.Origin)
-		}
-		return out
+		return logs
 	}
 
-	t.Run("same section first", func(t *testing.T) {
+	t.Run("a non-due family of the same unit is an uncounted companion", func(t *testing.T) {
 		for seed := int64(1); seed <= 20; seed++ {
-			rounds := composeRootFamilySession(families, only("plimtor"), rand.New(rand.NewSource(seed)), 10)
-			require.Len(t, rounds, 1)
-			got := origins(rounds[0])
-			require.GreaterOrEqual(t, len(got), 2)
-			assert.Equal(t, "plimtor", got[0])
-			assert.Equal(t, "skarvus", got[1], "the synonym root of the same unit is the first companion")
+			plan := planOf(families, planState(notDue("skarvus", "glorbare", "vexanare")), "nb", nil, seed)
+			require.Len(t, plan.Rounds, 1)
+			got := plan.Rounds[0].Round.Families
+			require.Len(t, got, 2)
+			assert.Equal(t, "plimtor", got[0].Origin)
+			assert.Equal(t, "skarvus", got[1].Origin, "the synonym root of the same unit is the companion")
+			assert.Equal(t, []string{"plimtor"}, planTargets(plan), "only the due family is counted")
 		}
 	})
 
-	t.Run("look-alike spellings next", func(t *testing.T) {
-		nbs := []rootFamilyOrigins{{notebookID: "nb", origins: []notebook.EtymologyOrigin{
-			rfOrigin("glorbare", "root", "Latin", "to shine", "UNIT ONE", "glorb"),
-			rfOrigin("plimtor", "root", "Greek", "to fear", "UNIT TWO", "plimt"),
-			rfOrigin("glorbus", "root", "Latin", "round", "UNIT THREE", "glorbo"),
-		}}}
-		fams := buildRootFamilies(nbs, []rootFamilyWord{
-			rfWord("nb", "glorbify", "glorbare"), rfWord("nb", "glorpish", "glorbare"),
-			rfWord("nb", "plimtic", "plimtor"), rfWord("nb", "plimtomania", "plimtor"),
-			rfWord("nb", "glorboid", "glorbus"), rfWord("nb", "glorbular", "glorbus"),
-		})
-		rounds := composeRootFamilySession(fams, map[string]bool{fams[0].Key.Canonical(): true}, rand.New(rand.NewSource(3)), 10)
-		require.Len(t, rounds, 1)
-		assert.Equal(t, []string{"glorbare", "glorbus"}, origins(rounds[0]),
-			"a not-due family with a look-alike spelling joins; an unrelated not-due one doesn't")
-
-		// Without a same-section or look-alike family, another due family
-		// is the companion.
-		rounds = composeRootFamilySession(fams[:2], dueAll(fams[:2]), rand.New(rand.NewSource(3)), 10)
-		require.Len(t, rounds, 1)
-		assert.ElementsMatch(t, []string{"glorbare", "plimtor"}, origins(rounds[0]))
+	t.Run("units narrow the targets, not the companions", func(t *testing.T) {
+		plan := planOf(families, planState(nil), "nb", []string{"UNIT TWO"}, 1)
+		assert.ElementsMatch(t, []string{"plimtor", "skarvus"}, planTargets(plan))
+		plan = planOf(families, planState(nil), "nb", []string{"UNIT ONE"}, 1)
+		assert.ElementsMatch(t, []string{"glorbare", "vexanare"}, planTargets(plan))
 	})
 
-	t.Run("max rounds", func(t *testing.T) {
-		rounds := composeRootFamilySession(families, dueAll(families), rand.New(rand.NewSource(1)), 1)
-		assert.Len(t, rounds, 1)
+	t.Run("nothing due, no rounds", func(t *testing.T) {
+		plan := planOf(families, planState(notDue("glorbare", "vexanare", "plimtor", "skarvus")), "nb", nil, 1)
+		assert.Empty(t, plan.Rounds)
 	})
 
-	t.Run("single family without look-alikes is skipped", func(t *testing.T) {
+	t.Run("a lone family borrows a companion only from a played notebook", func(t *testing.T) {
+		lone := []rootFamilyOrigins{{notebookID: "nb2", origins: []notebook.EtymologyOrigin{rfOrigin("dravare", "root", "Latin", "to pull", "U", "drav")}}}
+		all := buildRootFamilies(append(append([]rootFamilyOrigins{}, notebooks...), lone...),
+			append(append([]rootFamilyWord{}, words...), rfWord("nb2", "dravish", "dravare"), rfWord("nb2", "redravant", "dravare")))
+		plan := planOf(all, planState(nil), "nb2", nil, 1)
+		assert.Empty(t, plan.Rounds)
+		require.Len(t, plan.Undrillable, 1, "no companion and no look-alikes: it can't be asked, so it isn't counted")
+
+		plan = planOf(all, planState(nil, "nb"), "nb2", nil, 1)
+		require.Len(t, plan.Rounds, 1)
+		assert.Len(t, plan.Rounds[0].Round.Families, 2)
+		assert.Equal(t, []string{"dravare"}, planTargets(plan), "the borrowed family is not counted")
+	})
+
+	t.Run("a single family with look-alikes gets a round of its own", func(t *testing.T) {
 		nbs := []rootFamilyOrigins{{notebookID: "nb", origins: []notebook.EtymologyOrigin{rfOrigin("vexanare", "root", "Latin", "to carry", "U", "vexan")}}}
-		fams := buildRootFamilies(nbs, []rootFamilyWord{rfWord("nb", "vexanate", "vexanare"), rfWord("nb", "vexantry", "vexanare")})
-		assert.Empty(t, composeRootFamilySession(fams, dueAll(fams), rand.New(rand.NewSource(1)), 10))
-
 		nbs[0].origins[0].LookAlikes = []notebook.LookAlike{{Word: "vexanthe"}}
-		fams = buildRootFamilies(nbs, []rootFamilyWord{rfWord("nb", "vexanate", "vexanare"), rfWord("nb", "vexantry", "vexanare")})
-		rounds := composeRootFamilySession(fams, dueAll(fams), rand.New(rand.NewSource(1)), 10)
-		require.Len(t, rounds, 1)
-		assert.ElementsMatch(t, []string{"vexanate", "vexantry", "vexanthe"}, rounds[0].Words)
-		assert.True(t, rounds[0].HasLookAlikes)
+		fams := buildRootFamilies(nbs, []rootFamilyWord{rfWord("nb", "vexanate", "vexanare"), rfWord("nb", "vexantry", "vexanare")})
+		plan := planOf(fams, planState(nil), "nb", nil, 1)
+		require.Len(t, plan.Rounds, 1)
+		assert.ElementsMatch(t, []string{"vexanate", "vexantry", "vexanthe"}, plan.Rounds[0].Round.Words)
+		assert.True(t, plan.Rounds[0].Round.HasLookAlikes)
 	})
 
 	t.Run("deterministic with a seeded rng", func(t *testing.T) {
-		a := composeRootFamilySession(families, dueAll(families), rand.New(rand.NewSource(7)), 10)
-		b := composeRootFamilySession(families, dueAll(families), rand.New(rand.NewSource(7)), 10)
-		assert.Equal(t, a, b)
+		assert.Equal(t, planOf(families, planState(nil), "nb", nil, 7), planOf(families, planState(nil), "nb", nil, 7))
 	})
 }
 

@@ -26,6 +26,7 @@ const vexan = { notebookId: "nb", origin: "vexanare", language: "Latin", sense: 
 
 const round = {
   families: [glorb, vexan],
+  targets: [glorb, vexan],
   words: ["glorbify", "vexanate", "glorpish", "vexantry", "glorbin"],
   hasNotRelatedGroup: true,
 } as unknown as RootFamilyRound;
@@ -47,10 +48,17 @@ const response = {
       meaningReason: "",
       matchedGroup: 1,
       learnedAt: "2026-06-10",
+      counted: true,
       nextReviewDate: "",
       members: [
         { word: "glorbescent", meaning: "beginning to shine", inRound: false, placedCorrectly: false, placedGroup: 0 },
-        { word: "glorbify", meaning: "to make something shine", inRound: true, placedCorrectly: true, placedGroup: 1 },
+        {
+          word: "glorbify", meaning: "to make something shine", inRound: true, placedCorrectly: true, placedGroup: 1,
+          parts: [
+            { origin: "glorbare", type: "root", language: "Latin", meaning: "to shine" },
+            { origin: "-ify", type: "suffix", language: "Latin", meaning: "to make" },
+          ],
+        },
         { word: "glorpish", meaning: "slightly shiny", inRound: true, placedCorrectly: false, placedGroup: 2 },
       ],
     },
@@ -69,6 +77,7 @@ const response = {
       meaningReason: "Expected answer: \"to carry\".",
       matchedGroup: 2,
       learnedAt: "2026-06-10",
+      counted: true,
       nextReviewDate: "",
       members: [
         { word: "vexanate", meaning: "to carry from place to place", inRound: true, placedCorrectly: true, placedGroup: 2 },
@@ -164,6 +173,7 @@ describe("RootFamilyRoundCard", () => {
 
     expect(quizClient.submitRootFamilyRound).toHaveBeenCalledWith({
       families: [glorb, vexan],
+      targets: [glorb, vexan],
       groups: [
         { words: ["glorbify", "glorpish"], meaning: "to shine" },
         { words: ["vexanate", "vexantry"], meaning: "to carry" },
@@ -180,6 +190,46 @@ describe("RootFamilyRoundCard", () => {
     expect(within(cards[0]).getByText("You put it in Group 2; it belongs to glorbare.")).toBeInTheDocument();
     expect(within(cards[1]).getByText(/You wrote: “to throw”/)).toBeInTheDocument();
     expect(screen.getByText("from an unrelated word for a small cup")).toBeInTheDocument();
+  });
+
+  it("going back to sorting after naming sends and shows the changed sort", async () => {
+    vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(response);
+    renderCard();
+    sortAll();
+    nameGroups();
+    fireEvent.click(screen.getByRole("button", { name: "Back to sorting" }));
+    tapInto("glorpish", "Group 2");
+    fireEvent.click(screen.getByRole("button", { name: "Next: name the groups" }));
+    // The naming step shows the new groups, keeping the typed meanings.
+    expect(screen.getByText("glorbify")).toBeInTheDocument();
+    expect(screen.getByText("vexanate, glorpish, vexantry")).toBeInTheDocument();
+    expect(screen.getByLabelText("What does the shared root of Group 1 mean?")).toHaveValue("to shine");
+
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+    await screen.findByText("to make something shine");
+    expect(quizClient.submitRootFamilyRound).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groups: [
+          { words: ["glorbify"], meaning: "to shine" },
+          { words: ["vexanate", "glorpish", "vexantry"], meaning: "to carry" },
+        ],
+      }),
+    );
+  });
+
+  it("breaks each word of a family down into all its origin parts", async () => {
+    vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(response);
+    renderCard();
+    sortAll();
+    nameGroups();
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+    const word = (await screen.findByText("to make something shine")).parentElement!;
+    for (const text of ["glorbare", "(to shine)", "-ify", "(to make)", "suffix", "+"]) {
+      expect(within(word).getByText(text)).toBeInTheDocument();
+    }
+    // A word without parts shows no breakdown.
+    const other = screen.getByText("slightly shiny").parentElement!;
+    expect(within(other).queryByText("+")).not.toBeInTheDocument();
   });
 
   it("shows the error code of a failed submit and stays on the round", async () => {

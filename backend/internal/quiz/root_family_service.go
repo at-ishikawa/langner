@@ -3,7 +3,9 @@ package quiz
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"math/rand"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -14,10 +16,10 @@ import (
 	"github.com/at-ishikawa/langner/internal/notebook"
 )
 
-// rootFamilyMaxRounds bounds one Root Family session, the way the other
-// quizzes bound a session to a finishable size; whatever isn't reached stays
-// due for the next session.
-const rootFamilyMaxRounds = 10
+// rootFamilyRecentWindow is how far back a family answered correctly counts
+// as "just answered right": such a family is used as a companion only as a
+// last resort (the same rule, and default window, as Relearn).
+const rootFamilyRecentWindow = 12 * time.Hour
 
 // SetRootFamilyRepository installs the store of the Root Family quiz's
 // per-family series and exclusions. Without it (no database) the quiz fails
@@ -183,6 +185,19 @@ type RootFamilyNotebookSummary struct {
 	Name           string
 	FamilyCount    int // quizzable, not excluded
 	DueFamilyCount int
+	// UnsortableFamilyCount is the due families no round can be built for:
+	// nothing to sort them against, so a session can't ask them.
+	UnsortableFamilyCount int
+	// Sections splits the counts by family Section, in first-seen order.
+	Sections []RootFamilySectionSummary
+}
+
+// RootFamilySectionSummary is the counts of one notebook unit (a family's
+// Section).
+type RootFamilySectionSummary struct {
+	Title          string
+	FamilyCount    int
+	DueFamilyCount int
 }
 
 // RootFamilyOptions is the Root Family start screen: the notebooks with
@@ -195,7 +210,11 @@ type RootFamilyOptions struct {
 }
 
 // RootFamilyOptions lists the etymology notebooks that have root families to
-// sort, with how many are due, plus the excluded families (to resume).
+// sort, with how many a session would grade and save, plus the excluded
+// families (to resume). The due counts are the targets of the very plan
+// StartRootFamilyQuiz composes (rootFamilyPlan), so they equal what a session
+// over the same notebook or units saves — a due family no round can be built
+// for is not counted but reported as UnsortableFamilyCount.
 func (s *Service) RootFamilyOptions(ctx context.Context, userID int64) (RootFamilyOptions, error) {
 	catalog, err := s.loadRootFamilyCatalog(userID)
 	if err != nil {
@@ -207,6 +226,19 @@ func (s *Service) RootFamilyOptions(ctx context.Context, userID int64) (RootFami
 		return RootFamilyOptions{}, err
 	}
 	now := time.Now()
+	counted := make(map[string]bool)
+	unsortable := make(map[string]int)
+	for _, id := range ids {
+		// Which families are targets doesn't depend on the shuffle, so any
+		// seed gives the counts the real start will save.
+		plan, _ := rootFamilyPlan(catalog, state, id, nil, now, rand.New(rand.NewSource(1)))
+		for _, r := range plan.Rounds {
+			for _, k := range r.Targets {
+				counted[k.Canonical()] = true
+			}
+		}
+		unsortable[id] = len(plan.Undrillable)
+	}
 	summaries := make(map[string]*RootFamilyNotebookSummary)
 	out := RootFamilyOptions{NotebookNames: catalog.names}
 	for _, f := range catalog.families {
@@ -223,23 +255,79 @@ func (s *Service) RootFamilyOptions(ctx context.Context, userID int64) (RootFami
 			sum = &RootFamilyNotebookSummary{NotebookID: f.Key.NotebookID, Name: catalog.names[f.Key.NotebookID]}
 			summaries[f.Key.NotebookID] = sum
 		}
+		due := counted[canon]
 		sum.FamilyCount++
-		if rootFamilyDue(state.logs[canon], now) {
+		if due {
 			sum.DueFamilyCount++
+		}
+		sec := sectionSummary(sum, f.Section)
+		sec.FamilyCount++
+		if due {
+			sec.DueFamilyCount++
 		}
 	}
 	for _, id := range ids {
 		if sum, ok := summaries[id]; ok {
+			sum.UnsortableFamilyCount = unsortable[id]
 			out.Notebooks = append(out.Notebooks, *sum)
 		}
 	}
 	return out, nil
 }
 
-// StartRootFamilyQuiz composes a session of rounds over the due, non-excluded
-// families of notebookIDs. A notebook that isn't a visible etymology notebook
-// is RFQ-113; an invalid look-alike in one is RFQ-107.
-func (s *Service) StartRootFamilyQuiz(ctx context.Context, userID int64, notebookIDs []string, rng *rand.Rand) ([]RootFamilyRound, error) {
+// sectionSummary returns sum's summary of section, adding it when new.
+func sectionSummary(sum *RootFamilyNotebookSummary, section string) *RootFamilySectionSummary {
+	for i := range sum.Sections {
+		if sum.Sections[i].Title == section {
+			return &sum.Sections[i]
+		}
+	}
+	sum.Sections = append(sum.Sections, RootFamilySectionSummary{Title: section})
+	return &sum.Sections[len(sum.Sections)-1]
+}
+
+// rootFamilyPlan composes the rounds of one notebook narrowed to sections
+// (none: the whole notebook), with Relearn's composition: every due,
+// quizzable, non-excluded family of the selection is a target — graded and
+// saved — of exactly one round. Its companions keep the sort meaningful and
+// are neither counted nor saved: families of the same unit, then of the same
+// notebook, then ONE of another notebook the user has played; families
+// answered correctly in the last rootFamilyRecentWindow only as a last
+// resort. A due family no round can be built for is Undrillable.
+//
+// Which families are targets depends only on the notebooks and the schedule,
+// never on rng: a due family gets a round iff some family forms a viable
+// round with it or it has look-alikes. So RootFamilyOptions counts with the
+// same plan. It also returns the candidate families, for validateLookAlikes.
+func rootFamilyPlan(catalog rootFamilyCatalog, state rootFamilyState, notebookID string, sections []string, now time.Time, rng *rand.Rand) (RelearnRootFamilies, []RootFamily) {
+	var candidates []RootFamily
+	due := make(map[string]bool)
+	for _, f := range catalog.families {
+		canon := f.Key.Canonical()
+		own := f.Key.NotebookID == notebookID
+		if state.excluded[canon] || (!own && !state.played[f.Key.NotebookID]) {
+			continue
+		}
+		candidates = append(candidates, f)
+		if own && f.quizzable() && inSections(sections, f.Section) && rootFamilyDue(state.logs[canon], now) {
+			due[canon] = true
+		}
+	}
+	recent := relearnRecentlyCorrect(candidates, state, now.Add(-rootFamilyRecentWindow))
+	return composeRelearnRootFamilyRounds(candidates, due, recent, rng), candidates
+}
+
+// StartRootFamilyQuiz composes a session over notebookIDs. Which families it
+// asks and saves (the targets) is each notebook's plan (rootFamilyPlan), so
+// the start screen's counts stay exact; the rounds are then composed over
+// ALL the selected notebooks at once, so the due families are mixed with each
+// other across notebooks and units, and a non-due companion joins only a
+// family that would otherwise have nothing to sort against. sections narrows
+// a notebook to the families whose Section it lists; a notebook without an
+// entry (or with an empty one) gives all its families. A notebook that isn't
+// a visible etymology notebook is RFQ-113; an invalid look-alike among the
+// round candidates is RFQ-107.
+func (s *Service) StartRootFamilyQuiz(ctx context.Context, userID int64, notebookIDs []string, sections map[string][]string, rng *rand.Rand) ([]RootFamilyRound, error) {
 	catalog, err := s.loadRootFamilyCatalog(userID)
 	if err != nil {
 		return nil, err
@@ -251,31 +339,53 @@ func (s *Service) StartRootFamilyQuiz(ctx context.Context, userID int64, noteboo
 		}
 		selected[id] = true
 	}
-	var families []RootFamily
-	for _, f := range catalog.families {
-		if selected[f.Key.NotebookID] {
-			families = append(families, f)
-		}
-	}
-	if err := validateLookAlikes(families); err != nil {
-		return nil, err
-	}
-	state, err := s.loadRootFamilyState(ctx, userID, notebookIDs)
+	state, err := s.loadRootFamilyState(ctx, userID, sortedKeys(catalog.names))
 	if err != nil {
 		return nil, err
 	}
 	now := time.Now()
-	due := make(map[string]bool)
-	var candidates []RootFamily
-	for _, f := range families {
-		canon := f.Key.Canonical()
-		if state.excluded[canon] {
-			continue
+	targets := make(map[string]bool)
+	for _, id := range sortedKeys(selected) {
+		plan, candidates := rootFamilyPlan(catalog, state, id, sections[id], now, rng)
+		if err := validateLookAlikes(candidates); err != nil {
+			return nil, err
 		}
-		candidates = append(candidates, f)
-		due[canon] = rootFamilyDue(state.logs[canon], now)
+		for _, r := range plan.Rounds {
+			for _, k := range r.Targets {
+				targets[k.Canonical()] = true
+			}
+		}
+		if len(plan.Undrillable) > 0 {
+			slog.WarnContext(ctx, "due root families without a round", "user_id", userID, "families", rootFamilyCanonicals(plan.Undrillable))
+		}
 	}
-	return composeRootFamilySession(candidates, due, rng, rootFamilyMaxRounds), nil
+	// Every notebook a plan could take a companion from: the selected ones
+	// and the ones the user has played.
+	var candidates []RootFamily
+	for _, f := range catalog.families {
+		if (selected[f.Key.NotebookID] || state.played[f.Key.NotebookID]) && !state.excluded[f.Key.Canonical()] {
+			candidates = append(candidates, f)
+		}
+	}
+	recent := relearnRecentlyCorrect(candidates, state, now.Add(-rootFamilyRecentWindow))
+	session := composeRelearnRootFamilyRounds(candidates, targets, recent, rng)
+	if len(session.Undrillable) > 0 {
+		// Can't happen: each target had a round within its own notebook's
+		// candidates, a subset of these.
+		return nil, apperr.Errorf(apperr.RootFamilyFailed, "due root families %v of user %d got no round across the selected notebooks", rootFamilyCanonicals(session.Undrillable), userID)
+	}
+	rounds := make([]RootFamilyRound, 0, len(session.Rounds))
+	for _, r := range session.Rounds {
+		r.Round.Targets = r.Targets
+		rounds = append(rounds, r.Round)
+	}
+	return rounds, nil
+}
+
+// inSections reports whether a family of section is in a notebook narrowed to
+// titles; no titles means the whole notebook.
+func inSections(titles []string, section string) bool {
+	return len(titles) == 0 || slices.Contains(titles, section)
 }
 
 // RootFamilyGroup is one group the learner formed: its words and the root
@@ -285,10 +395,12 @@ type RootFamilyGroup struct {
 	Meaning string
 }
 
-// RootFamilySubmission is one sorted round: the round's families (as Start
-// returned them), the groups, and the words put in "Not related".
+// RootFamilySubmission is one sorted round: the round's families and targets
+// (as Start returned them), the groups, and the words put in "Not related".
+// Relearn submissions carry no targets (Relearn saves nothing).
 type RootFamilySubmission struct {
 	Families   []learning.RootFamilyKey
+	Targets    []learning.RootFamilyKey
 	Groups     []RootFamilyGroup
 	NotRelated []string
 }
@@ -297,6 +409,7 @@ type RootFamilySubmission struct {
 type RootFamilyMemberResult struct {
 	Word            string
 	Meaning         string
+	Parts           []WordOriginPart
 	InRound         bool
 	PlacedCorrectly bool
 	PlacedGroup     int // group index the word was put in, -1 for "Not related"
@@ -315,8 +428,12 @@ type RootFamilyResult struct {
 	LearnedAt       string
 	NextReviewDate  string
 	// AttemptID is the saved root_family_logs row of this result, which Mark
-	// as correct / incorrect and Undo name; 0 when nothing was saved (Relearn).
+	// as correct / incorrect and Undo name; 0 when nothing was saved (Relearn,
+	// or a companion).
 	AttemptID int64
+	// Counted is true when the Roots quiz saved this result: the family is a
+	// target of the round. A companion's result is shown only.
+	Counted bool
 }
 
 // RootFamilyLookAlikeResult is the feedback for one look-alike of a round.
@@ -521,11 +638,26 @@ func (s *Service) gradeRootFamilyRound(ctx context.Context, userID int64, catalo
 }
 
 // SubmitRootFamilyRound grades one sorted round and records one log per
-// family in the family's own series — all of them or none (RFQ-101/102). It
+// TARGET family in the family's own series — all of them or none
+// (RFQ-101/102). The round's companions are graded for the feedback only:
+// nothing is written for them and their schedule doesn't move. The targets
+// are checked statelessly first: each must be a family of the round that is
+// still due and not excluded, else nothing is graded or saved (RFQ-118). It
 // never reads or writes any word's learning history.
 func (s *Service) SubmitRootFamilyRound(ctx context.Context, userID int64, sub RootFamilySubmission) (RootFamilyRoundResult, error) {
 	catalog, err := s.loadRootFamilyCatalog(userID)
 	if err != nil {
+		return RootFamilyRoundResult{}, err
+	}
+	notebookIDs := make([]string, 0, len(sub.Targets))
+	for _, k := range sub.Targets {
+		notebookIDs = append(notebookIDs, k.NotebookID)
+	}
+	state, err := s.loadRootFamilyState(ctx, userID, notebookIDs)
+	if err != nil {
+		return RootFamilyRoundResult{}, err
+	}
+	if err := checkRootFamilyTargets(catalog, state, sub, time.Now()); err != nil {
 		return RootFamilyRoundResult{}, err
 	}
 	result, qualities, err := s.gradeRootFamilyRound(ctx, userID, catalog, sub)
@@ -533,31 +665,32 @@ func (s *Service) SubmitRootFamilyRound(ctx context.Context, userID int64, sub R
 		return RootFamilyRoundResult{}, err
 	}
 
-	notebookIDs := make([]string, 0, len(result.Families))
-	for _, r := range result.Families {
-		notebookIDs = append(notebookIDs, r.Family.Key.NotebookID)
+	targets := make(map[string]bool, len(sub.Targets))
+	for _, k := range sub.Targets {
+		targets[k.Canonical()] = true
 	}
-	state, err := s.loadRootFamilyState(ctx, userID, notebookIDs)
-	if err != nil {
-		return RootFamilyRoundResult{}, err
-	}
-
 	now := time.Now()
-	logs := make([]learning.RootFamilyLog, len(result.Families))
+	var logs []learning.RootFamilyLog
+	var saved []int // result index of each log
 	for f := range result.Families {
 		r := &result.Families[f]
+		if !targets[r.Family.Key.Canonical()] {
+			continue
+		}
+		r.Counted = true
 		status := notebook.LearnedStatusMisunderstood
 		if r.Correct {
 			status = notebook.LearnedStatusUnderstood
 		}
 		interval := s.rootFamilyInterval(state.logs[r.Family.Key.Canonical()], status, qualities[f], now)
-		logs[f] = learning.RootFamilyLog{
+		logs = append(logs, learning.RootFamilyLog{
 			UserID: userID, Key: r.Family.Key, Status: string(status),
 			SortedCorrectly: r.SortedCorrectly, MeaningCorrect: r.MeaningCorrect, MeaningAnswer: r.MeaningAnswer,
 			Quality: qualities[f], IntervalDays: interval, LearnedAt: now,
-		}
-		saved := savedAttempt(&learning.LearningLog{LearnedAt: now, IntervalDays: interval})
-		r.LearnedAt, r.NextReviewDate = saved.LearnedAt, saved.NextReviewDate
+		})
+		saved = append(saved, f)
+		attempt := savedAttempt(&learning.LearningLog{LearnedAt: now, IntervalDays: interval})
+		r.LearnedAt, r.NextReviewDate = attempt.LearnedAt, attempt.NextReviewDate
 	}
 	ids, err := s.rootFamilyRepo.CreateLogs(ctx, logs)
 	if err != nil {
@@ -566,10 +699,38 @@ func (s *Service) SubmitRootFamilyRound(ctx context.Context, userID int64, sub R
 		}
 		return RootFamilyRoundResult{}, err
 	}
-	for f := range result.Families {
-		result.Families[f].AttemptID = ids[f]
+	for i, f := range saved {
+		result.Families[f].AttemptID = ids[i]
 	}
 	return result, nil
+}
+
+// checkRootFamilyTargets fails with RFQ-118 unless the submission names at
+// least one target and every target is a distinct family of the round that is
+// quizzable, not excluded and still due (RFQ-103 when it no longer exists).
+func checkRootFamilyTargets(catalog rootFamilyCatalog, state rootFamilyState, sub RootFamilySubmission, now time.Time) error {
+	if len(sub.Targets) == 0 {
+		return apperr.Errorf(apperr.RootFamilyTargetMismatch, "round %v has no targets", rootFamilyCanonicals(sub.Families))
+	}
+	inRound := make(map[string]bool, len(sub.Families))
+	for _, k := range sub.Families {
+		inRound[k.Canonical()] = true
+	}
+	seen := make(map[string]bool, len(sub.Targets))
+	for _, k := range sub.Targets {
+		canon := k.Canonical()
+		f, ok := catalog.find(k)
+		switch {
+		case !inRound[canon] || seen[canon]:
+			return apperr.Errorf(apperr.RootFamilyTargetMismatch, "target %s is not a distinct family of round %v", canon, rootFamilyCanonicals(sub.Families))
+		case !ok:
+			return apperr.Errorf(apperr.RootFamilyNotFound, "target %s is no longer in the notebooks", canon)
+		case !f.quizzable() || state.excluded[canon] || !rootFamilyDue(state.logs[canon], now):
+			return apperr.Errorf(apperr.RootFamilyTargetMismatch, "target %s is no longer a due family", canon)
+		}
+		seen[canon] = true
+	}
+	return nil
 }
 
 // rootFamilyInterval is THE interval of a graded root family attempt: the
@@ -591,7 +752,7 @@ func rootFamilyMemberResults(family RootFamily, familyIndex, matchedGroup int, p
 	}
 	out := make([]RootFamilyMemberResult, len(family.Members))
 	for i, m := range family.Members {
-		out[i] = RootFamilyMemberResult{Word: m.Word, Meaning: m.Meaning, PlacedGroup: -1}
+		out[i] = RootFamilyMemberResult{Word: m.Word, Meaning: m.Meaning, Parts: m.Parts, PlacedGroup: -1}
 		g, inRound := where[normalizeRootField(m.Word)]
 		if !inRound {
 			continue

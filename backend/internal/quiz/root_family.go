@@ -27,9 +27,6 @@ const (
 	rootFamilyMaxCompanions = 2
 	// rootFamilyMaxLookAlikes is how many look-alike decoys a round shows.
 	rootFamilyMaxLookAlikes = 2
-	// rootFamilySimilarPrefix is how long a leading substring two families'
-	// English forms must share to count as look-alike families.
-	rootFamilySimilarPrefix = 3
 )
 
 // RootFamily is one root family: a root-type etymology origin and every
@@ -51,6 +48,9 @@ type RootFamily struct {
 type RootFamilyMember struct {
 	Word    string
 	Meaning string
+	// Parts is the word's full origin breakdown (prefixes, roots, suffixes,
+	// in its origin_parts order), each resolved the way family membership is.
+	Parts []WordOriginPart
 	// families holds the canonical keys of EVERY root family the word belongs
 	// to (two or more for a word built from several roots).
 	families []string
@@ -85,7 +85,7 @@ func isRootOrigin(o notebook.EtymologyOrigin) bool {
 // one notebook's origins, and whether that origin is a root. The reference's
 // sense must match; a reference without a sense falls back to the first
 // declared sense, and one without a language to any language.
-func resolveRootRef(nb rootFamilyOrigins, ref notebook.OriginPartRef) (learning.RootFamilyKey, bool, bool) {
+func resolveRootRef(nb rootFamilyOrigins, ref notebook.OriginPartRef) (learning.RootFamilyKey, notebook.EtymologyOrigin, bool) {
 	origin, language, sense := normalizeRootField(ref.Origin), normalizeRootField(ref.Language), normalizeRootField(ref.Sense)
 	matches := func(o notebook.EtymologyOrigin, exactSense bool) bool {
 		if normalizeRootField(o.Origin) != origin {
@@ -103,11 +103,11 @@ func resolveRootRef(nb rootFamilyOrigins, ref notebook.OriginPartRef) (learning.
 		for _, o := range nb.origins {
 			if matches(o, exact) {
 				key := learning.RootFamilyKey{NotebookID: nb.notebookID, Origin: o.Origin, Language: o.Language, Sense: o.Sense}
-				return key, isRootOrigin(o), true
+				return key, o, true
 			}
 		}
 	}
-	return learning.RootFamilyKey{}, false, false
+	return learning.RootFamilyKey{}, notebook.EtymologyOrigin{}, false
 }
 
 // buildRootFamilies groups words into root families. Only root-type origins
@@ -140,6 +140,7 @@ func buildRootFamilies(notebooks []rootFamilyOrigins, words []rootFamilyWord) []
 		word, meaning string
 		families      map[string]bool
 		order         []string
+		parts         []WordOriginPart
 	}
 	byWord := make(map[string]*wordInfo)
 	var wordOrder []string
@@ -157,20 +158,30 @@ func buildRootFamilies(notebooks []rootFamilyOrigins, words []rootFamilyWord) []
 		if info.meaning == "" {
 			info.meaning = w.meaning
 		}
+		var parts []WordOriginPart
 		for _, ref := range w.refs {
-			key, isRoot, ok := resolveRootRefInNotebooks(byID, notebooks, w.bookID, ref)
-			if !ok || !isRoot || info.families[key.Canonical()] {
+			key, o, ok := resolveRootRefInNotebooks(byID, notebooks, w.bookID, ref)
+			if !ok {
+				// Undeclared: shown as written, without a meaning.
+				parts = append(parts, WordOriginPart{Origin: ref.Origin, Language: ref.Language})
+				continue
+			}
+			parts = append(parts, WordOriginPart{Origin: o.Origin, Type: o.Type, Language: o.Language, Meaning: o.Meaning})
+			if !isRootOrigin(o) || info.families[key.Canonical()] {
 				continue
 			}
 			info.families[key.Canonical()] = true
 			info.order = append(info.order, key.Canonical())
+		}
+		if info.parts == nil {
+			info.parts = parts
 		}
 	}
 	for _, lower := range wordOrder {
 		info := byWord[lower]
 		for _, canon := range info.order {
 			f := &families[index[canon]]
-			f.Members = append(f.Members, RootFamilyMember{Word: info.word, Meaning: info.meaning, families: info.order})
+			f.Members = append(f.Members, RootFamilyMember{Word: info.word, Meaning: info.meaning, Parts: info.parts, families: info.order})
 		}
 	}
 	for i := range families {
@@ -181,21 +192,21 @@ func buildRootFamilies(notebooks []rootFamilyOrigins, words []rootFamilyWord) []
 	return families
 }
 
-func resolveRootRefInNotebooks(byID map[string]rootFamilyOrigins, sorted []rootFamilyOrigins, bookID string, ref notebook.OriginPartRef) (learning.RootFamilyKey, bool, bool) {
+func resolveRootRefInNotebooks(byID map[string]rootFamilyOrigins, sorted []rootFamilyOrigins, bookID string, ref notebook.OriginPartRef) (learning.RootFamilyKey, notebook.EtymologyOrigin, bool) {
 	if nb, ok := byID[bookID]; ok {
-		if key, isRoot, found := resolveRootRef(nb, ref); found {
-			return key, isRoot, true
+		if key, o, found := resolveRootRef(nb, ref); found {
+			return key, o, true
 		}
 	}
 	for _, nb := range sorted {
 		if nb.notebookID == bookID {
 			continue
 		}
-		if key, isRoot, found := resolveRootRef(nb, ref); found {
-			return key, isRoot, true
+		if key, o, found := resolveRootRef(nb, ref); found {
+			return key, o, true
 		}
 	}
-	return learning.RootFamilyKey{}, false, false
+	return learning.RootFamilyKey{}, notebook.EtymologyOrigin{}, false
 }
 
 // mergeRootOrigin folds one declaration of the family's origin into it: every
@@ -277,6 +288,9 @@ type RootFamilyRound struct {
 	Families      []learning.RootFamilyKey
 	Words         []string
 	HasLookAlikes bool
+	// Targets are the families a Roots quiz round grades and saves; the
+	// others are companions. Unset in Relearn (RelearnRootFamilyRound.Targets).
+	Targets []learning.RootFamilyKey
 }
 
 // eligibleMembers returns f's members that can appear in a round of the
@@ -298,112 +312,6 @@ func eligibleMembers(f RootFamily, inRound map[string]bool) []RootFamilyMember {
 		}
 	}
 	return out
-}
-
-// similarRootForms reports whether two families' spellings look alike: some
-// English form (or the origin itself) of each shares a leading substring of
-// rootFamilySimilarPrefix letters.
-func similarRootForms(a, b RootFamily) bool {
-	formsOf := func(f RootFamily) []string {
-		out := []string{normalizeRootField(f.Origin)}
-		for _, ef := range f.EnglishForms {
-			out = append(out, normalizeRootField(ef))
-		}
-		return out
-	}
-	for _, x := range formsOf(a) {
-		for _, y := range formsOf(b) {
-			if len(x) >= rootFamilySimilarPrefix && len(y) >= rootFamilySimilarPrefix && x[:rootFamilySimilarPrefix] == y[:rootFamilySimilarPrefix] {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// composeRootFamilySession builds a session's rounds from the quizzable,
-// non-excluded families. Each due family anchors a round (in random order);
-// the anchor gets up to two companion families, preferring families of the
-// same notebook section, then families whose spellings look alike, then other
-// due families. Every family appears in at most one round. due is keyed by
-// RootFamilyKey.Canonical.
-func composeRootFamilySession(families []RootFamily, due map[string]bool, rng *rand.Rand, maxRounds int) []RootFamilyRound {
-	var anchors []int
-	for i, f := range families {
-		if f.quizzable() && due[f.Key.Canonical()] {
-			anchors = append(anchors, i)
-		}
-	}
-	rng.Shuffle(len(anchors), func(i, j int) { anchors[i], anchors[j] = anchors[j], anchors[i] })
-
-	used := make(map[int]bool)
-	var rounds []RootFamilyRound
-	for _, a := range anchors {
-		if len(rounds) >= maxRounds {
-			break
-		}
-		if used[a] {
-			continue
-		}
-		chosen := pickCompanions(families, a, due, used, rng)
-		round, ok := buildRootFamilyRound(families, chosen, rng)
-		if !ok {
-			continue
-		}
-		for _, i := range chosen {
-			used[i] = true
-		}
-		rounds = append(rounds, round)
-	}
-	return rounds
-}
-
-// pickCompanions returns the anchor plus up to rootFamilyMaxCompanions
-// companions, tier by tier (same section, look-alike spellings, other due
-// families); within the first two tiers due families come first, and the
-// last tier only supplies a single companion when the first two found none.
-// A companion is only added when every family keeps at least two eligible
-// members.
-func pickCompanions(families []RootFamily, anchor int, due map[string]bool, used map[int]bool, rng *rand.Rand) []int {
-	a := families[anchor]
-	var sameSection, similar, otherDue []int
-	for i, f := range families {
-		if i == anchor || used[i] || !f.quizzable() {
-			continue
-		}
-		switch {
-		case f.Key.NotebookID == a.Key.NotebookID && f.Section == a.Section:
-			sameSection = append(sameSection, i)
-		case similarRootForms(a, f):
-			similar = append(similar, i)
-		case due[f.Key.Canonical()]:
-			otherDue = append(otherDue, i)
-		}
-	}
-	dueFirst := func(ids []int) []int {
-		rng.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
-		sort.SliceStable(ids, func(i, j int) bool {
-			return due[families[ids[i]].Key.Canonical()] && !due[families[ids[j]].Key.Canonical()]
-		})
-		return ids
-	}
-	chosen := []int{anchor}
-	for tier, ids := range [][]int{dueFirst(sameSection), dueFirst(similar), dueFirst(otherDue)} {
-		// An unrelated due family only fills in when nothing better was
-		// found, so it doesn't take a family that pairs better elsewhere.
-		if tier == 2 && len(chosen) > 1 {
-			break
-		}
-		for _, c := range ids {
-			if len(chosen) > rootFamilyMaxCompanions || (tier == 2 && len(chosen) > 1) {
-				return chosen
-			}
-			if roundViable(families, append(append([]int{}, chosen...), c)) {
-				chosen = append(chosen, c)
-			}
-		}
-	}
-	return chosen
 }
 
 func roundInSet(families []RootFamily, chosen []int) map[string]bool {

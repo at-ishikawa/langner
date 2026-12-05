@@ -158,6 +158,12 @@ func TestRelearnRootFamily_CrossNotebookCompanion_RealConfig_PG_Integration(t *t
 		assert.Equal(t, int32(1), res.GetUndrillableRootFamilies())
 	})
 
+	t.Run("no other notebook played: the Roots start reports it as unsortable", func(t *testing.T) {
+		due, unsortable := untypedRootCounts(t, f.h, userID)
+		assert.Zero(t, due, "a session can't ask it, so it isn't counted")
+		assert.Equal(t, 1, unsortable, "shown, not dropped silently")
+	})
+
 	// Play the Roots quiz on root-families-demo (all right, so nothing there
 	// is missed): it becomes a notebook the user has played.
 	for _, round := range f.start(t, f.h, userID) {
@@ -168,6 +174,9 @@ func TestRelearnRootFamily_CrossNotebookCompanion_RealConfig_PG_Integration(t *t
 	t.Run("a played notebook lends the companion, named in the round", func(t *testing.T) {
 		res := relearnStart(t, f.h, userID)
 		assert.Zero(t, res.GetUndrillableRootFamilies())
+		due, unsortable := untypedRootCounts(t, f.h, userID)
+		assert.Equal(t, 1, due, "the played notebook makes it sortable in the Roots quiz too")
+		assert.Zero(t, unsortable)
 		require.Len(t, res.GetRootFamilyRounds(), 1)
 		r := res.GetRootFamilyRounds()[0]
 		require.Len(t, r.GetTargets(), 1)
@@ -219,6 +228,7 @@ func TestRelearnRootFamily_SkipsJustCorrectCompanions_RealConfig_PG_Integration(
 		t.Helper()
 		res, err := f.h.SubmitRootFamilyRound(userCtx(userID), connect.NewRequest(&apiv1.SubmitRootFamilyRoundRequest{
 			Families: []*apiv1.RootFamilyKey{key("brindare"), key("kelvare"), key("morvare")},
+			Targets:  []*apiv1.RootFamilyKey{key("brindare"), key("kelvare"), key("morvare")},
 			Groups: []*apiv1.RootFamilyGroup{
 				{Words: []string{"brindable", "unbrindant"}, Meaning: "to stand"},
 				{Words: []string{"kelvate", "rekelvance"}, Meaning: "to place"},
@@ -252,7 +262,8 @@ func TestRelearnRootFamily_SkipsJustCorrectCompanions_RealConfig_PG_Integration(
 		require.NoError(t, err)
 		playRound(t, userID)
 		for i := 0; i < 10; i++ { // composition is random per start
-			assert.Equal(t, []string{"morvare", "taskare"}, roundOf(t, userID))
+			origins := roundOf(t, userID)
+			assert.ElementsMatch(t, []string{"morvare", "taskare", "gendare"}, origins, "the UNIT TWO roots, not the just-correct ones")
 		}
 	})
 
@@ -260,13 +271,100 @@ func TestRelearnRootFamily_SkipsJustCorrectCompanions_RealConfig_PG_Integration(
 		userID, err := dbseed.SeedUser(context.Background(), f.db, "relearn-companions-b", "")
 		require.NoError(t, err)
 		playRound(t, userID)
-		_, err = f.h.ExcludeRootFamily(userCtx(userID), connect.NewRequest(&apiv1.ExcludeRootFamilyRequest{Key: key("taskare")}))
-		require.NoError(t, err)
+		for _, o := range []string{"taskare", "gendare"} {
+			_, err = f.h.ExcludeRootFamily(userCtx(userID), connect.NewRequest(&apiv1.ExcludeRootFamilyRequest{Key: key(o)}))
+			require.NoError(t, err)
+		}
 		for i := 0; i < 10; i++ {
 			origins := roundOf(t, userID)
 			require.Len(t, origins, 2)
 			assert.Contains(t, []string{"brindare", "kelvare"}, origins[1])
 		}
+	})
+}
+
+// A Relearn retry mixes the root answered wrong with OTHER roots than the
+// ones just sorted: the round's families (passed as avoid) are companions
+// only when nothing else is left. Same shape as above: brindare and kelvare
+// right, morvare wrong in the Roots quiz; UNIT TWO has taskare and gendare.
+func TestRelearnRootFamily_RetryMixesOtherRoots_RealConfig_PG_Integration(t *testing.T) {
+	f := setupRootFamilyFixture(t)
+	const nb = "relearn-companions-demo"
+	key := func(origin string) *apiv1.RootFamilyKey {
+		return &apiv1.RootFamilyKey{NotebookId: nb, Origin: origin, Language: "Latin"}
+	}
+	play := func(t *testing.T, name string) int64 {
+		t.Helper()
+		userID, err := dbseed.SeedUser(context.Background(), f.db, name, "")
+		require.NoError(t, err)
+		_, err = f.h.SubmitRootFamilyRound(userCtx(userID), connect.NewRequest(&apiv1.SubmitRootFamilyRoundRequest{
+			Families: []*apiv1.RootFamilyKey{key("brindare"), key("kelvare"), key("morvare")},
+			Targets:  []*apiv1.RootFamilyKey{key("brindare"), key("kelvare"), key("morvare")},
+			Groups: []*apiv1.RootFamilyGroup{
+				{Words: []string{"brindable", "unbrindant"}, Meaning: "to stand"},
+				{Words: []string{"kelvate", "rekelvance"}, Meaning: "to place"},
+				{Words: []string{"morvish", "morvance"}, Meaning: "wrong on purpose"},
+			},
+		}))
+		require.NoError(t, err)
+		return userID
+	}
+	retry := func(userID int64, avoid ...string) (*apiv1.RetryRelearnRootFamiliesResponse, error) {
+		req := &apiv1.RetryRelearnRootFamiliesRequest{Targets: []*apiv1.RootFamilyKey{key("morvare")}, WindowHours: 24}
+		for _, o := range avoid {
+			req.Avoid = append(req.Avoid, key(o))
+		}
+		res, err := f.h.RetryRelearnRootFamilies(userCtx(userID), connect.NewRequest(req))
+		if err != nil {
+			return nil, err
+		}
+		return res.Msg, nil
+	}
+	originsOf := func(t *testing.T, res *apiv1.RetryRelearnRootFamiliesResponse) []string {
+		t.Helper()
+		require.Len(t, res.GetRounds(), 1)
+		r := res.GetRounds()[0]
+		require.Len(t, r.GetTargets(), 1)
+		require.Equal(t, "morvare", r.GetTargets()[0].GetOrigin())
+		var origins []string
+		for _, k := range r.GetRound().GetFamilies() {
+			origins = append(origins, k.GetOrigin())
+		}
+		return origins
+	}
+
+	t.Run("a root just sorted is swapped for another root", func(t *testing.T) {
+		userID := play(t, "relearn-retry-fresh")
+		for shown, fresh := range map[string]string{"taskare": "gendare", "gendare": "taskare"} {
+			for i := 0; i < 10; i++ { // composition is random per call
+				res, err := retry(userID, "morvare", shown)
+				require.NoError(t, err)
+				assert.Equal(t, []string{"morvare", fresh}, originsOf(t, res), "avoiding %s", shown)
+			}
+		}
+	})
+
+	t.Run("with nothing else left, a root just sorted is the last resort", func(t *testing.T) {
+		userID := play(t, "relearn-retry-last-resort")
+		_, err := f.h.ExcludeRootFamily(userCtx(userID), connect.NewRequest(&apiv1.ExcludeRootFamilyRequest{Key: key("gendare")}))
+		require.NoError(t, err)
+		for i := 0; i < 10; i++ {
+			res, err := retry(userID, "morvare", "taskare")
+			require.NoError(t, err)
+			origins := originsOf(t, res)
+			require.Len(t, origins, 2, "one last-resort companion")
+			assert.Contains(t, []string{"taskare", "brindare", "kelvare"}, origins[1])
+		}
+	})
+
+	t.Run("a target no longer missed is RLN-103", func(t *testing.T) {
+		userID := play(t, "relearn-retry-gone")
+		_, err := f.h.RetryRelearnRootFamilies(userCtx(userID), connect.NewRequest(&apiv1.RetryRelearnRootFamiliesRequest{
+			Targets: []*apiv1.RootFamilyKey{key("brindare")}, WindowHours: 24,
+		}))
+		require.Error(t, err)
+		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+		assert.Contains(t, err.Error(), "(Error RLN-103)")
 	})
 }
 
@@ -299,6 +397,7 @@ func TestRelearn_WindowAppliesToWordsAndRootFamilies_RealConfig_PG_Integration(t
 	}
 	_, err = f.h.SubmitRootFamilyRound(userCtx(userID), connect.NewRequest(&apiv1.SubmitRootFamilyRoundRequest{
 		Families: []*apiv1.RootFamilyKey{key("plimtor", "Greek"), key("skarvus", "Latin")},
+		Targets:  []*apiv1.RootFamilyKey{key("plimtor", "Greek"), key("skarvus", "Latin")},
 		Groups: []*apiv1.RootFamilyGroup{
 			{Words: []string{"plimtic", "plimtomania"}, Meaning: "wrong on purpose"},
 			{Words: []string{"skarvid", "unskarvable"}, Meaning: "to be afraid"},
@@ -328,4 +427,19 @@ func TestRelearn_WindowAppliesToWordsAndRootFamilies_RealConfig_PG_Integration(t
 	// shown for 24h is still accepted.
 	_, err = f.h.SubmitRelearnRootFamilyRound(userCtx(userID), connect.NewRequest(relearnRequest(answer(t, day.GetRootFamilyRounds()[0].GetRound(), false))))
 	require.NoError(t, err)
+}
+
+// untypedRootCounts is roots-untyped's due and unsortable family counts on the
+// Roots start screen.
+func untypedRootCounts(t *testing.T, h *QuizHandler, userID int64) (int, int) {
+	t.Helper()
+	res, err := h.GetRootFamilyOptions(userCtx(userID), connect.NewRequest(&apiv1.GetRootFamilyOptionsRequest{}))
+	require.NoError(t, err)
+	for _, n := range res.Msg.GetNotebooks() {
+		if n.GetNotebookId() == "roots-untyped" {
+			return int(n.GetDueFamilyCount()), int(n.GetUnsortableFamilyCount())
+		}
+	}
+	require.Fail(t, "roots-untyped is not on the Roots start screen")
+	return 0, 0
 }

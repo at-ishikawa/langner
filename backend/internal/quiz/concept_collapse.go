@@ -190,7 +190,7 @@ func buildAllConceptIndexes(reader *notebook.Reader, notebookIDs []string) map[s
 // callers can branch cheaply (canonicalDefinitionExpression accepts nil).
 // The migration MergeConcepts folds per-member history rows into the
 // head; without this lookup, read-side gates (needsDefinitionReview,
-// countDefinitionNotes, IsExpressionSkipped) miss the head's row when
+// definitionNoteKeys, IsExpressionSkipped) miss the head's row when
 // asked about a member and incorrectly report the member as unstudied.
 func definitionConceptHeads(reader *notebook.Reader, bookID string) map[string]string {
 	byExpression, _ := reader.GetDefinitionsBookConceptInfo(bookID)

@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { isRootFamilyRound, solveRootFamilyRound } from "../support/rootFamilyRound";
 
@@ -312,6 +312,55 @@ When("I reach the root family relearn round", async ({ page }) => {
   throw new Error("no root family round in the Relearn session");
 });
 
+const relearnTypeBox = (page: Page, name: string) =>
+  page.getByRole("group", { name: "Quiz types to relearn" }).getByRole("checkbox", { name: new RegExp(`^${name}`) });
+// relearnTypeLabel is what the learner taps: the visible label, not the
+// visually hidden input.
+const relearnTypeLabel = (page: Page, name: string) =>
+  page
+    .getByRole("group", { name: "Quiz types to relearn" })
+    .locator('label[data-scope="checkbox"][data-part="root"]')
+    .filter({ hasText: new RegExp(`^${name}`) });
+
+Then("I see nothing to relearn", async ({ page }) => {
+  await expect(page.getByText("Nothing to relearn.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
+});
+
+Then("every relearn quiz type is ticked", async ({ page }) => {
+  for (const name of ["Standard", "Reverse", "Grammar", "Roots"]) {
+    await expect(relearnTypeBox(page, name)).toBeChecked();
+  }
+});
+
+// tick only sets the exact choice (it is remembered on the device, so a later
+// visit starts from the previous one).
+When("I tick only the relearn quiz types {string}", async ({ page }, names: string) => {
+  const wanted = names.split(",").map((n) => n.trim());
+  for (const name of ["Standard", "Reverse", "Grammar", "Roots"]) {
+    const box = relearnTypeBox(page, name);
+    if ((await box.isChecked()) !== wanted.includes(name)) await relearnTypeLabel(page, name).click();
+    await expect(box).toBeChecked({ checked: wanted.includes(name) });
+  }
+});
+
+Then("only the relearn quiz types {string} are ticked", async ({ page }, names: string) => {
+  const wanted = names.split(",").map((n) => n.trim());
+  for (const name of ["Standard", "Reverse", "Grammar", "Roots"]) {
+    await expect(relearnTypeBox(page, name)).toBeChecked({ checked: wanted.includes(name) });
+  }
+});
+
+Then("the relearn count is only root families", async ({ page }) => {
+  await expect(page.getByText(/^\d+ root famil(y|ies) to relearn$/)).toBeVisible();
+});
+
+Then("the relearn count has no root families", async ({ page }) => {
+  const count = page.getByText(/to relearn/);
+  await expect(count).toBeVisible();
+  await expect(count).not.toContainText("root famil");
+});
+
 Then("I see {string} to relearn", async ({ page }, what: string) => {
   await expect(page.getByText(new RegExp(`${what} to relearn`))).toBeVisible();
 });
@@ -319,6 +368,13 @@ Then("I see {string} to relearn", async ({ page }, what: string) => {
 When("I answer the root family relearn round naming {string} wrong", async ({ page }, root: string) => {
   await solveRootFamilyRound(page, root);
 });
+
+When(
+  "I answer the root family relearn round, then go back and move {string} to the other root",
+  async ({ page }, word: string) => {
+    await solveRootFamilyRound(page, "", word);
+  },
+);
 
 When("I answer the root family relearn round correctly", async ({ page }) => {
   await solveRootFamilyRound(page);

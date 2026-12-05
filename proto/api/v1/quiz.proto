@@ -70,6 +70,7 @@ service QuizService {
   // grading and writes NOTHING: no root family log, no word log. A round none
   // of whose families is still recently missed is RLN-103.
   rpc SubmitRelearnRootFamilyRound(SubmitRelearnRootFamilyRoundRequest) returns (SubmitRelearnRootFamilyRoundResponse);
+  rpc RetryRelearnRootFamilies(RetryRelearnRootFamiliesRequest) returns (RetryRelearnRootFamiliesResponse);
 
   // Grammar Quiz — corrects grammar mistakes annotated in journal notebooks.
   // Each card shows a sentence with an incorrect span; the user types the fix,
@@ -159,6 +160,10 @@ message NotebookSummary {
   // toggle. Grammar summaries are 0. The Vocabulary tab lists a notebook iff
   // this is > 0, so grammar-only and definition-less journal rows drop out.
   int32 vocabulary_count = 11;
+  // combined_review_count is the number of distinct words a Standard + Reverse
+  // session asks for this notebook: words due in either direction, each counted
+  // once (a word due both ways is asked in ONE direction per session).
+  int32 combined_review_count = 12;
 }
 
 // NotebookSectionSummary holds the display title and per-mode review counts
@@ -170,6 +175,8 @@ message NotebookSectionSummary {
   int32 etymology_review_count = 4;
   int32 etymology_reverse_review_count = 5;
   int32 grammar_review_count = 6;
+  // combined_review_count: see NotebookSummary.combined_review_count.
+  int32 combined_review_count = 7;
 }
 
 // NotebookSection narrows a quiz request to specific sections within a single
@@ -305,6 +312,13 @@ message StartReverseQuizRequest {
   // reverse SR interval. Ignored when list_missing_context is set (that
   // mode lists by context presence, not review state).
   bool include_unstudied = 4;
+  // exclude_standard_due drops every word that the standard quiz would also
+  // serve for the same selection (notebook_sections + include_unstudied). A
+  // combined Standard + Reverse session sets it so a word due in both
+  // directions is asked only once, in Standard: a Standard card shows the word
+  // (the Reverse answer) and Reverse feedback shows the meaning (the Standard
+  // answer), so asking both would leak one answer into the other.
+  bool exclude_standard_due = 5;
 }
 
 message StartReverseQuizResponse {
@@ -621,6 +635,25 @@ message RelearnRootFamilyRound {
   // notebook_names maps the notebook id of every family in the round to its
   // display name.
   map<string, string> notebook_names = 3;
+}
+
+// RetryRelearnRootFamiliesRequest asks for fresh rounds for the targets of a
+// Relearn round answered wrong, mixed with other root families than the ones
+// just sorted. It saves nothing.
+message RetryRelearnRootFamiliesRequest {
+  repeated RootFamilyKey targets = 1 [
+    (buf.validate.field).repeated.min_items = 1
+  ];
+  // avoid are the families the learner just sorted (the round's families and
+  // those relearned this session); they join a round only when no other
+  // family is available.
+  repeated RootFamilyKey avoid = 2;
+  // window_hours is the session's look-back, as in StartRelearnQuizRequest.
+  int32 window_hours = 3;
+}
+
+message RetryRelearnRootFamiliesResponse {
+  repeated RelearnRootFamilyRound rounds = 1;
 }
 
 // SubmitRelearnRootFamilyRoundRequest is a sorted Relearn root-family round,
@@ -993,6 +1026,22 @@ message RootFamilyNotebook {
   // family_count is how many families (2+ words, not excluded) it has.
   int32 family_count = 3;
   int32 due_family_count = 4;
+  // sections splits the counts by the unit each family's root is first
+  // declared in (its etymology notebook's event title). The vocabulary start
+  // screen matches them to the notebook's section titles by title; a family
+  // whose unit has no matching section is counted only at notebook level.
+  repeated RootFamilySection sections = 5;
+  // unsortable_family_count is the due families a session can't ask: there
+  // is no other root family or look-alike to sort them against. They are not
+  // in due_family_count.
+  int32 unsortable_family_count = 6;
+}
+
+// RootFamilySection is one unit of an etymology notebook on the start screen.
+message RootFamilySection {
+  string title = 1;
+  int32 family_count = 2;
+  int32 due_family_count = 3;
 }
 
 message RootFamilySummary {
@@ -1006,6 +1055,10 @@ message StartRootFamilyQuizRequest {
   repeated string notebook_ids = 1 [
     (buf.validate.field).repeated.min_items = 1
   ];
+  // notebook_sections narrows a notebook of notebook_ids to the families of
+  // the listed units (RootFamilySection.title). A notebook not listed here, or
+  // listed with no section_titles, contributes all its families.
+  repeated NotebookSection notebook_sections = 2;
 }
 
 message StartRootFamilyQuizResponse {
@@ -1020,6 +1073,12 @@ message RootFamilyRound {
   repeated string words = 2;
   // has_not_related_group is true when the round has look-alike words.
   bool has_not_related_group = 3;
+  // targets are the families of a Roots quiz round that are graded AND saved:
+  // the due families of the selection. The round's other families are
+  // companions that keep the sort meaningful; their result is shown but not
+  // saved, and their schedule doesn't move. Empty in Relearn, whose rounds
+  // carry their targets on RelearnRootFamilyRound.
+  repeated RootFamilyKey targets = 4;
 }
 
 message SubmitRootFamilyRoundRequest {
@@ -1030,6 +1089,11 @@ message SubmitRootFamilyRoundRequest {
   repeated RootFamilyGroup groups = 2;
   // not_related are the words put in the "Not related" group.
   repeated string not_related = 3;
+  // targets is the round's targets, sent back unchanged. Each must be a
+  // family of the round that is still due, else nothing is saved (RFQ-118).
+  repeated RootFamilyKey targets = 4 [
+    (buf.validate.field).repeated.min_items = 1
+  ];
 }
 
 message RootFamilyGroup {
@@ -1065,8 +1129,12 @@ message RootFamilyResult {
   string learned_at = 15;
   string next_review_date = 16;
   // attempt_id is the saved result's id, which Mark as correct / incorrect
-  // and Undo name; 0 when nothing was saved (Relearn).
+  // and Undo name; 0 when nothing was saved (Relearn, or a companion).
   int64 attempt_id = 17;
+  // counted is true when the Roots quiz graded AND saved this family (one of
+  // the round's targets); false for a companion, whose result is shown only.
+  // Always false in Relearn, which saves nothing.
+  bool counted = 18;
 }
 
 message RootFamilyMemberResult {
@@ -1077,6 +1145,9 @@ message RootFamilyMemberResult {
   // placed_group is the 1-based group the word was put in, 0 for "Not
   // related" (only meaningful when in_round).
   int32 placed_group = 5;
+  // parts is the word's full origin breakdown (prefixes, roots, suffixes) with
+  // their meanings, in its origin_parts order.
+  repeated WordOriginPart parts = 6;
 }
 
 message RootFamilyLookAlikeResult {

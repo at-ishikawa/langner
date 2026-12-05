@@ -14,6 +14,7 @@ const submitRootFamilyRound = vi.fn();
 const excludeRootFamily = vi.fn();
 const overrideRootFamilyMeaning = vi.fn();
 const undoRootFamilyOverride = vi.fn();
+const retryRelearnRootFamilies = vi.fn();
 vi.mock("@/lib/client", async () => {
   const actual = await vi.importActual<typeof import("@/lib/client")>("@/lib/client");
   return {
@@ -26,6 +27,7 @@ vi.mock("@/lib/client", async () => {
       excludeRootFamily: (...args: unknown[]) => excludeRootFamily(...args),
       overrideRootFamilyMeaning: (...args: unknown[]) => overrideRootFamilyMeaning(...args),
       undoRootFamilyOverride: (...args: unknown[]) => undoRootFamilyOverride(...args),
+      retryRelearnRootFamilies: (...args: unknown[]) => retryRelearnRootFamilies(...args),
     },
   };
 });
@@ -114,6 +116,9 @@ describe("Relearn session — root families", () => {
     excludeRootFamily.mockReset();
     overrideRootFamilyMeaning.mockReset();
     undoRootFamilyOverride.mockReset();
+    // The server's retry round: with no other missed root to mix in, glorbare
+    // keeps its companion.
+    retryRelearnRootFamilies.mockReset().mockResolvedValue({ rounds: [missedRound] });
     pushMock.mockReset();
     useRelearnStore.getState().reset();
     useRelearnStore.getState().seedQueue([], [missedRound]);
@@ -145,10 +150,15 @@ describe("Relearn session — root families", () => {
     expect(screen.queryByRole("button", { name: /Exclude/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Next review/)).not.toBeInTheDocument();
 
+    // The retry round comes from the server; with no other root to mix in it
+    // pairs glorbare with the same companion.
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    const queue = useRelearnStore.getState().queue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind === "roots" && queue[0].roots.attempt).toBe(1);
+    await waitFor(() => {
+      const queue = useRelearnStore.getState().queue;
+      expect(queue).toHaveLength(1);
+      expect(queue[0].kind === "roots" && queue[0].roots.attempt).toBe(1);
+    });
+    expect(retryRelearnRootFamilies).toHaveBeenCalledWith({ targets: [glorb], avoid: [glorb, vexan], windowHours: 0 });
     expect(pushMock).not.toHaveBeenCalled();
 
     // Pass 2: the re-queued round, fresh, answered right.
@@ -240,7 +250,9 @@ describe("Relearn session — root families", () => {
       expect(targetCard().getByText("✗ Incorrect — sorting")).toBeInTheDocument();
       expect(targetCard().getByText("Comes back later this session.")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      await waitFor(() => expect(useRelearnStore.getState().queue[0]?.kind).toBe("roots"));
       expect(useRelearnStore.getState().queue).toHaveLength(1);
+      expect(retryRelearnRootFamilies).toHaveBeenCalledWith(expect.objectContaining({ targets: [glorb] }));
       expect(overrideRootFamilyMeaning).not.toHaveBeenCalled();
     });
 
@@ -254,6 +266,7 @@ describe("Relearn session — root families", () => {
       expect(targetCard().getByText("Relearned — cleared for this session.")).toBeInTheDocument();
       fireEvent.click(targetCard().getByRole("button", { name: "Mark as incorrect" }));
       fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      await waitFor(() => expect(useRelearnStore.getState().queue[0]?.kind).toBe("roots"));
       const queue = useRelearnStore.getState().queue;
       expect(queue).toHaveLength(1);
       expect(queue[0].kind === "roots" && queue[0].roots.targets).toEqual([glorb]);

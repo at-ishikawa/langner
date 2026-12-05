@@ -4,11 +4,8 @@ import {
   type RelearnCard,
   type RelearnRootFamilyRound,
   type RootFamilyKey,
-  type RootFamilyLookAlikeResult,
-  type RootFamilyResult,
   type RootFamilyRound,
 } from "@/lib/client";
-import { rootFamilyKeyId } from "@/lib/rootFamily";
 
 // The Relearn Quiz is a client-driven loop over a working queue. The existing
 // quiz store advances a fixed list with a monotonically increasing index and
@@ -39,9 +36,10 @@ import { rootFamilyKeyId } from "@/lib/rootFamily";
 // A root-family round (RelearnItem "roots") is a Roots quiz round of recently
 // missed root families (its targets) plus, when needed, companion families that
 // keep the sort meaningful. It mirrors the loop too (completeRootFamilyRound):
-// the targets answered correctly clear, the wrong ones re-queue at the back as a
-// smaller round (rootFamilyRetry) until each is answered correctly. A
-// companion's result is never counted.
+// the targets answered correctly clear, the wrong ones re-queue at the back in a
+// fresh round the server composes (rootFamilyRetryItems) — mixed with other
+// root families than the ones just sorted — until each is answered correctly.
+// A companion's result is never counted.
 //
 // Relearn persists nothing regardless: re-queuing only reshapes this session's
 // working queue (no backend write, no skip/exclude), so a blank not answered
@@ -107,50 +105,19 @@ export type RelearnItem =
   | { kind: "card"; card: RelearnCard }
   | { kind: "post"; post: RelearnPostGroup }
   | { kind: "origin"; group: RelearnOriginGroup }
-  | { kind: "roots"; roots: RelearnRootFamilyItem };
+  | { kind: "roots"; roots: RelearnRootFamilyItem }
+  // rootsRetry is the root families answered wrong in this pass over the
+  // Roots rounds, waiting for the server to compose their fresh rounds
+  // (RetryRelearnRootFamilies) — mixed with each other, across notebooks.
+  | { kind: "rootsRetry"; targets: RootFamilyKey[]; attempt: number };
 
-// rootFamilyRetry is the smaller round the wrongly answered targets of a graded
-// round re-queue as, or null when every target was right. It keeps the wrong
-// targets and the companions with their words, and the look-alikes of the kept
-// families; the targets answered right drop out — unless that would leave a
-// single family with nothing to sort against, in which case every family stays
-// (the right ones now as companions) — the original round, whose companions
-// already came from the server's companion pool, so it stays sortable. The
-// round's words are reused, so the server resolves it exactly like the
-// original.
-export function rootFamilyRetry(
-  item: RelearnRootFamilyItem,
-  result: { families: RootFamilyResult[]; lookAlikes: RootFamilyLookAlikeResult[] },
-): RelearnRootFamilyItem | null {
-  const targetIds = new Set(item.targets.map(rootFamilyKeyId));
-  const wrong = new Set(
-    result.families.filter((f) => targetIds.has(rootFamilyKeyId(f.key)) && !f.correct).map((f) => rootFamilyKeyId(f.key)),
+// rootFamilyRetryItems turns the server's retry rounds for the root families
+// answered wrong in a pass (RetryRelearnRootFamilies — mixed with each other,
+// across notebooks) into queue items, one attempt later.
+export function rootFamilyRetryItems(rounds: RelearnRootFamilyRound[], attempt: number): RelearnRootFamilyItem[] {
+  return rounds.flatMap((r) =>
+    r.round ? [{ round: r.round, targets: r.targets, notebookNames: r.notebookNames, attempt: attempt + 1 }] : [],
   );
-  if (wrong.size === 0) return null;
-  const familyOfWord = new Map<string, string>();
-  for (const f of result.families) {
-    for (const m of f.members) if (m.inRound) familyOfWord.set(m.word, rootFamilyKeyId(f.key));
-  }
-  const lookAlikeOf = new Map(result.lookAlikes.map((la) => [la.word, la.looksLike]));
-  const build = (families: RootFamilyKey[]) => {
-    const ids = new Set(families.map(rootFamilyKeyId));
-    const origins = new Set(families.map((k) => k.origin));
-    const words = item.round.words.filter((w) =>
-      lookAlikeOf.has(w) ? origins.has(lookAlikeOf.get(w) ?? "") : ids.has(familyOfWord.get(w) ?? ""),
-    );
-    const hasLookAlikes = words.some((w) => lookAlikeOf.has(w));
-    return { families, words, hasLookAlikes };
-  };
-  let kept = build(
-    item.round.families.filter((k) => wrong.has(rootFamilyKeyId(k)) || !targetIds.has(rootFamilyKeyId(k))),
-  );
-  if (kept.families.length < 2 && !kept.hasLookAlikes) kept = build(item.round.families);
-  return {
-    round: { ...item.round, families: kept.families, words: kept.words, hasNotRelatedGroup: kept.hasLookAlikes },
-    targets: item.targets.filter((k) => wrong.has(rootFamilyKeyId(k))),
-    notebookNames: item.notebookNames,
-    attempt: item.attempt + 1,
-  };
 }
 
 // relearnCountLabel names what is left to relearn, e.g. "2 words",
@@ -169,11 +136,24 @@ interface RelearnState {
   clearedCount: number;
   clearedFamilies: number;
   totalAnswers: number;
-  seedQueue: (cards: RelearnCard[], rootFamilyRounds?: RelearnRootFamilyRound[]) => void;
+  // windowHours is the session's look-back (0: the server default), sent with
+  // a root-family retry.
+  windowHours: number;
+  // relearnedFamilies are the root families answered correctly this session;
+  // a retry round avoids them as companions.
+  relearnedFamilies: RootFamilyKey[];
+  // rootsWrong collects the root families answered wrong in the current pass
+  // over the Roots rounds; lastRootFamilies are the families of the round
+  // just sorted (a retry avoids them as companions).
+  rootsWrong: RootFamilyKey[];
+  lastRootFamilies: RootFamilyKey[];
+  seedQueue: (cards: RelearnCard[], rootFamilyRounds?: RelearnRootFamilyRound[], windowHours?: number) => void;
   resolveFront: (correct: boolean) => void;
   completeGrammarPost: (wrongBlanks: RelearnCard[], correctCount: number) => void;
   completeOrigin: (wrongWords: RelearnCard[], correctCount: number) => void;
-  completeRootFamilyRound: (retry: RelearnRootFamilyItem | null, correctCount: number) => void;
+  completeRootFamilyRound: (relearned: RootFamilyKey[], wrong: RootFamilyKey[]) => void;
+  // resolveRootsRetry replaces the front rootsRetry item with its rounds.
+  resolveRootsRetry: (rounds: RelearnRootFamilyItem[]) => void;
   reset: () => void;
 }
 
@@ -228,6 +208,10 @@ const initialState = {
   clearedCount: 0,
   clearedFamilies: 0,
   totalAnswers: 0,
+  windowHours: 0,
+  relearnedFamilies: [] as RootFamilyKey[],
+  rootsWrong: [] as RootFamilyKey[],
+  lastRootFamilies: [] as RootFamilyKey[],
 };
 
 // rootFamilyItems turns the server's root-family rounds into queue items; they
@@ -242,12 +226,16 @@ function rootFamilyItems(rounds: RelearnRootFamilyRound[]): RelearnItem[] {
 
 export const useRelearnStore = create<RelearnState>((set) => ({
   ...initialState,
-  seedQueue: (cards, rootFamilyRounds = []) =>
+  seedQueue: (cards, rootFamilyRounds = [], windowHours = 0) =>
     set({
       queue: [...groupIntoItems(cards), ...rootFamilyItems(rootFamilyRounds)],
       clearedCount: 0,
       clearedFamilies: 0,
       totalAnswers: 0,
+      windowHours,
+      relearnedFamilies: [],
+      rootsWrong: [],
+      lastRootFamilies: [],
     }),
   resolveFront: (correct) =>
     set((state) => {
@@ -321,24 +309,40 @@ export const useRelearnStore = create<RelearnState>((set) => ({
       };
       return { ...counts, queue: [...rest, retry] };
     }),
-  // completeRootFamilyRound ends one pass over the front root-family round:
-  // each target was answered once (totalAnswers), the right ones clear
-  // (clearedFamilies), and retry — the wrong targets' smaller round, see
-  // rootFamilyRetry — re-queues at the BACK. A null retry drops the round.
-  completeRootFamilyRound: (retry, correctCount) =>
+  // completeRootFamilyRound ends the front root-family round: each target was
+  // answered once (totalAnswers), the relearned ones clear (clearedFamilies,
+  // relearnedFamilies) and the wrong ones join this pass's rootsWrong. Once
+  // no Roots round of the pass is left, the pass's wrong families re-queue at
+  // the BACK as ONE rootsRetry item, so their fresh rounds mix them with each
+  // other rather than with roots already answered right.
+  completeRootFamilyRound: (relearned, wrong) =>
     set((state) => {
       const [front, ...rest] = state.queue;
       if (!front || front.kind !== "roots") {
         return {};
       }
-      const counts = {
-        clearedFamilies: state.clearedFamilies + correctCount,
+      const rootsWrong = [...state.rootsWrong, ...wrong];
+      const passOver = !rest.some((item) => item.kind === "roots" || item.kind === "rootsRetry");
+      const retry: RelearnItem[] =
+        passOver && rootsWrong.length > 0
+          ? [{ kind: "rootsRetry", targets: rootsWrong, attempt: front.roots.attempt }]
+          : [];
+      return {
+        clearedFamilies: state.clearedFamilies + relearned.length,
         totalAnswers: state.totalAnswers + front.roots.targets.length,
+        relearnedFamilies: [...state.relearnedFamilies, ...relearned],
+        rootsWrong: passOver ? [] : rootsWrong,
+        lastRootFamilies: front.roots.round.families,
+        queue: [...rest, ...retry],
       };
-      if (!retry) {
-        return { ...counts, queue: rest };
+    }),
+  resolveRootsRetry: (rounds) =>
+    set((state) => {
+      const [front, ...rest] = state.queue;
+      if (!front || front.kind !== "rootsRetry") {
+        return {};
       }
-      return { ...counts, queue: [...rest, { kind: "roots", roots: retry }] };
+      return { queue: [...rounds.map((roots) => ({ kind: "roots" as const, roots })), ...rest] };
     }),
   reset: () => set(initialState),
 }));

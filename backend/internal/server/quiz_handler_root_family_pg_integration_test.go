@@ -160,7 +160,7 @@ func (f rootFamilyFixture) start(t *testing.T, h *QuizHandler, userID int64) []*
 // one-family round).
 func answer(t *testing.T, round *apiv1.RootFamilyRound, wrong bool) *apiv1.SubmitRootFamilyRoundRequest {
 	t.Helper()
-	req := &apiv1.SubmitRootFamilyRoundRequest{Families: round.GetFamilies()}
+	req := &apiv1.SubmitRootFamilyRoundRequest{Families: round.GetFamilies(), Targets: round.GetTargets()}
 	groupOf := make(map[string]int)
 	for i, k := range round.GetFamilies() {
 		groupOf[k.GetOrigin()] = i
@@ -306,7 +306,18 @@ func TestRootFamily_RealConfig_PG_Integration(t *testing.T) {
 
 		_, freshHandler := f.newHandler()
 		stale := answer(t, round, false)
-		stale.Families = append([]*apiv1.RootFamilyKey{{NotebookId: rootFamilyNotebook, Origin: "glorbaroo", Language: "Latin"}}, stale.Families[1:]...)
+		gone := &apiv1.RootFamilyKey{NotebookId: rootFamilyNotebook, Origin: "glorbaroo", Language: "Latin"}
+		renamed := func(keys []*apiv1.RootFamilyKey) []*apiv1.RootFamilyKey {
+			out := make([]*apiv1.RootFamilyKey, len(keys))
+			for i, k := range keys {
+				out[i] = k
+				if k.GetOrigin() == round.GetFamilies()[0].GetOrigin() {
+					out[i] = gone
+				}
+			}
+			return out
+		}
+		stale.Families, stale.Targets = renamed(stale.Families), renamed(stale.Targets)
 		_, err = freshHandler.SubmitRootFamilyRound(userCtx(fresh), connect.NewRequest(stale))
 		require.Error(t, err)
 		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
@@ -325,7 +336,8 @@ func TestRootFamily_RealConfig_PG_Integration(t *testing.T) {
 		res, err := freshHandler.SubmitRootFamilyRound(userCtx(fresh), connect.NewRequest(answer(t, round, false)))
 		require.NoError(t, err)
 		assert.Len(t, res.Msg.GetFamilies(), len(round.GetFamilies()))
-		assert.Equal(t, before+len(round.GetFamilies()), f.count(t, `SELECT count(*) FROM root_family_logs`))
+		assert.Equal(t, before+len(round.GetTargets()), f.count(t, `SELECT count(*) FROM root_family_logs`),
+			"one row per target; a family targeted by another round is only a companion here")
 	})
 
 	t.Run("a save the database rejects is a coded error and writes nothing", func(t *testing.T) {
@@ -337,4 +349,77 @@ func TestRootFamily_RealConfig_PG_Integration(t *testing.T) {
 		assert.Contains(t, err.Error(), "Couldn't save this round. (Error RFQ-101)")
 		assert.Equal(t, before, f.count(t, `SELECT count(*) FROM root_family_logs`))
 	})
+}
+
+// The feedback breaks every word of a family down into ALL its origin parts —
+// prefixes and suffixes too, with the meanings the etymology notebook
+// declares — resolved the same way the word joined the family.
+func TestRootFamily_MemberOriginBreakdown_RealConfig_PG_Integration(t *testing.T) {
+	f := setupRootFamilyFixture(t)
+	userID, err := dbseed.SeedUser(context.Background(), f.db, "root-family-breakdown", "")
+	require.NoError(t, err)
+
+	var parts []*apiv1.WordOriginPart
+	for _, round := range f.start(t, f.h, userID) {
+		res, err := f.h.SubmitRootFamilyRound(userCtx(userID), connect.NewRequest(answer(t, round, false)))
+		require.NoError(t, err)
+		for _, fam := range res.Msg.GetFamilies() {
+			for _, m := range fam.GetMembers() {
+				if fam.GetOrigin() == "glorbare" && m.GetWord() == "reglorbant" {
+					parts = m.GetParts()
+				}
+			}
+		}
+	}
+	type part struct{ Origin, Type, Meaning string }
+	var got []part
+	for _, p := range parts {
+		got = append(got, part{p.GetOrigin(), p.GetType(), p.GetMeaning()})
+	}
+	assert.Equal(t, []part{
+		{"re", "prefix", "again, back"},
+		{"glorbare", "root", "to shine"},
+		{"ant", "suffix", "one who, that which"},
+	}, got, "reglorbant's breakdown, in its origin_parts order")
+}
+
+// A Roots session over several notebooks mixes the due families with each
+// other across notebooks and units: a round holds a non-due companion only
+// when its one due family would have nothing else to sort against. The
+// session asks and saves exactly the start screen's count.
+func TestRootFamily_SessionMixesDueRootsAcrossNotebooks_RealConfig_PG_Integration(t *testing.T) {
+	f := setupRootFamilyFixture(t)
+	userID, err := dbseed.SeedUser(context.Background(), f.db, "root-family-mix", "")
+	require.NoError(t, err)
+
+	opts, err := f.h.GetRootFamilyOptions(userCtx(userID), connect.NewRequest(&apiv1.GetRootFamilyOptionsRequest{}))
+	require.NoError(t, err)
+	due := 0
+	var ids []string
+	for _, n := range opts.Msg.GetNotebooks() {
+		due += int(n.GetDueFamilyCount())
+		ids = append(ids, n.GetNotebookId())
+	}
+	require.Greater(t, due, 3, "the examples have due roots in several notebooks")
+
+	for attempt := 0; attempt < 5; attempt++ { // composition is random per start
+		res, err := f.h.StartRootFamilyQuiz(userCtx(userID), connect.NewRequest(&apiv1.StartRootFamilyQuizRequest{NotebookIds: ids}))
+		require.NoError(t, err)
+		targets, crossNotebook := 0, false
+		for _, r := range res.Msg.GetRounds() {
+			targets += len(r.GetTargets())
+			notebooks := map[string]bool{}
+			for _, k := range r.GetFamilies() {
+				notebooks[k.GetNotebookId()] = true
+			}
+			if len(notebooks) > 1 && len(r.GetTargets()) > 1 {
+				crossNotebook = true
+			}
+			if len(r.GetTargets()) > 1 {
+				assert.Len(t, r.GetFamilies(), len(r.GetTargets()), "a round of several due roots has no companion: %v", r.GetFamilies())
+			}
+		}
+		assert.Equal(t, due, targets, "the session asks exactly the start screen's count")
+		assert.True(t, crossNotebook, "due roots of different notebooks share a round")
+	}
 }

@@ -104,10 +104,31 @@ Feature: Relearn Quiz
   # and the session ends only once it is answered correctly. The round pairs
   # the missed root (scribo) with a companion (dico) so there is something to
   # sort against.
+  # Going back to sorting after naming a Relearn round grades the changed sort.
+  Scenario: A Relearn root round re-sorted after naming is graded as re-sorted
+    Given I am on the Quiz page
+    When I choose the "Roots" quiz mode
+    And I select the "Word Stems" notebook
+    And I start the quiz
+    And I sort the root family words
+    And I go on to name the groups
+    And I name the root of the group with "describe" as "wrong on purpose"
+    And I name the root of the group with "dictate" as "say"
+    And I check the root family answers
+    When I finish the root family session
+
+    When I open the Relearn Quiz
+    And I start the relearn session
+    And I reach the root family relearn round
+    And I answer the root family relearn round, then go back and move "inscribe" to the other root
+    Then the root family "scribo" is not sorted correctly
+    And the feedback flags "inscribe" as put in another group than "scribo"
+    And the root family "scribo" comes back later in the session
+
   Scenario: Relearn a root family missed in the Roots quiz
     Given I use a phone-width screen
     And I am on the Quiz page
-    When I open the Roots tab
+    When I choose the "Roots" quiz mode
     And I select the "Word Stems" notebook
     And I start the quiz
     And I sort the root family words
@@ -133,3 +154,38 @@ Feature: Relearn Quiz
     When I continue past the root family relearn feedback
     And I clear every remaining relearn card
     Then I should be on the Relearn Complete page
+
+  # Relearn can be narrowed to the quiz types the misses came from, like the
+  # Notebook words parts. Other scenarios share this learner, so the counts
+  # are checked by kind, not by number.
+  Scenario: Relearn only the quiz types I pick
+    Given I am on the Quiz page
+    When I choose the "Roots" quiz mode
+    And I select the "Word Stems" notebook
+    And I start the quiz
+    And I sort the root family words
+    And I go on to name the groups
+    And I name the root of the group with "describe" as "wrong on purpose"
+    And I name the root of the group with "dictate" as "say"
+    And I check the root family answers
+    When I finish the root family session
+
+    When I open the Relearn Quiz
+    Then every relearn quiz type is ticked
+    When I tick only the relearn quiz types "Roots"
+    Then the relearn count is only root families
+    When I start the relearn session
+    And I reach the root family relearn round
+    When I open the Relearn Quiz
+    Then only the relearn quiz types "Roots" are ticked
+    When I tick only the relearn quiz types "Standard, Reverse, Grammar"
+    Then the relearn count has no root families
+
+  # The quiz types are always shown — even with nothing to relearn — so they
+  # can be picked before a session has anything in them.
+  Scenario: The quiz types can be picked with nothing to relearn
+    When I open the Relearn Quiz
+    Then I see nothing to relearn
+    And every relearn quiz type is ticked
+    When I tick only the relearn quiz types "Reverse"
+    Then only the relearn quiz types "Reverse" are ticked

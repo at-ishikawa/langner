@@ -19,6 +19,7 @@ vi.mock("next/link", () => ({
 vi.mock("@/lib/client", () => ({
   quizClient: {
     getQuizOptions: vi.fn().mockResolvedValue({ notebooks: [] }),
+    getRootFamilyOptions: vi.fn().mockResolvedValue({ notebooks: [], excludedFamilies: [] }),
   },
 }));
 
@@ -71,7 +72,8 @@ describe("QuizHubPage", () => {
 
     renderPage();
 
-    // Standard mode auto-selected (Start visible) and the notebook pre-picked,
+    // Notebook words in the Standard direction auto-selected (Start visible)
+    // and the notebook pre-picked,
     // so the bounded session is one tap away — framed as "selected", not a wall.
     await waitFor(() => {
       expect(screen.getByText("14 words selected")).toBeInTheDocument();
@@ -89,34 +91,40 @@ describe("QuizHubPage", () => {
     expect(screen.queryByText("< Home")).not.toBeInTheDocument();
   });
 
-  it("shows Vocabulary tab with 3 quiz mode cards by default", async () => {
+  it("shows Vocabulary tab with the notebook-words and freeform options by default", async () => {
     renderPage();
     await waitFor(() => {
-      expect(screen.getByText("Standard")).toBeInTheDocument();
+      expect(screen.getByText("Notebook words")).toBeInTheDocument();
     });
-    expect(screen.getByText("See a word, type its meaning")).toBeInTheDocument();
-    expect(screen.getByText("Reverse")).toBeInTheDocument();
     expect(screen.getByText("Freeform")).toBeInTheDocument();
+    // Standard and Reverse are directions of one option, not separate options.
+    expect(screen.queryByText("Standard")).not.toBeInTheDocument();
+    expect(screen.queryByText("Reverse")).not.toBeInTheDocument();
   });
 
-  it("selecting a mode highlights it and shows Start button", async () => {
+  it("selecting notebook words shows Standard, Reverse and Roots, all ticked, and Start", async () => {
     renderPage();
     await waitFor(() => {
-      expect(screen.getByText("Standard")).toBeInTheDocument();
+      expect(screen.getByText("Notebook words")).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByText("Standard"));
+    fireEvent.click(screen.getByText("Notebook words"));
+    expect(screen.getByRole("checkbox", { name: /Standard/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Reverse/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Roots/ })).toBeChecked();
+    expect(screen.getByText("See a word, type its meaning")).toBeInTheDocument();
+    expect(screen.getByText("See a meaning, type the word")).toBeInTheDocument();
     expect(screen.getByText("Start")).toBeInTheDocument();
   });
 
   it("deselects mode when clicking it again", async () => {
     renderPage();
     await waitFor(() => {
-      expect(screen.getByText("Standard")).toBeInTheDocument();
+      expect(screen.getByText("Notebook words")).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByText("Standard"));
+    fireEvent.click(screen.getByText("Notebook words"));
     expect(screen.getByText("Start")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Standard"));
+    fireEvent.click(screen.getByText("Notebook words"));
     expect(screen.queryByText("Start")).not.toBeInTheDocument();
   });
 
@@ -124,8 +132,7 @@ describe("QuizHubPage", () => {
     renderPageDark();
     await waitFor(() => {
       expect(screen.getByText("Quiz")).toBeInTheDocument();
-      expect(screen.getByText("Standard")).toBeInTheDocument();
-      expect(screen.getByText("Reverse")).toBeInTheDocument();
+      expect(screen.getByText("Notebook words")).toBeInTheDocument();
       expect(screen.getByText("Freeform")).toBeInTheDocument();
     });
   });
@@ -171,15 +178,13 @@ describe("QuizHubPage vocab-tab filtering by vocabularyCount", () => {
 
   async function openPickerWithUnstudied() {
     const { container } = renderPage();
-    await waitFor(() => expect(screen.getByText("Standard")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Notebook words")).toBeInTheDocument());
     // Select a mode so the notebook picker + "Include unstudied" toggle appear.
-    fireEvent.click(screen.getByText("Standard"));
+    fireEvent.click(screen.getByText("Notebook words"));
     // Turn the toggle ON: a with-vocabulary notebook that has no due reviews
     // (reviewCount 0) must still appear — the structural gate never removes it.
-    // Before the toggle the SR filter hides every reviewCount-0 notebook, so
-    // the only checkbox input present is the toggle itself.
     const toggle = await waitFor(() => {
-      const input = container.querySelector('input[type="checkbox"]');
+      const input = container.querySelector('label[data-scope="switch"] input');
       if (!input) throw new Error("toggle not rendered yet");
       return input;
     });

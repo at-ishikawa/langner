@@ -4,7 +4,9 @@
 #
 # UNIT ONE has three roots, so one Roots round can hold all three: answer two
 # right and one wrong, and Relearn must not pair the missed root with the two
-# just answered right while another root (taskare, UNIT TWO) is available.
+# just answered right while another root (taskare or gendare, UNIT TWO) is
+# available. UNIT TWO has two roots so a Relearn retry can swap the companion
+# it just showed for a fresh one.
 # No look-alikes, so only companion families make a round sortable.
 - event: "UNIT ONE"
   scenes:
@@ -38,3 +40,10 @@
           language: Latin
           meaning: "to write"
           english_forms: [task]
+    - scene: "gend (to bend)"
+      origins:
+        - origin: gendare
+          type: root
+          language: Latin
+          meaning: "to bend"
+          english_forms: [gend]

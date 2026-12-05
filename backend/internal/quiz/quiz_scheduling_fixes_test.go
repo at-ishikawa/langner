@@ -211,7 +211,7 @@ func reverseCountFor(t *testing.T, svc *Service, notebookID string) int {
 // surface of the same track-purity defect (the user's actual bug 1): the reverse
 // quiz's "words available" count (NotebookSummary.ReverseReviewCount) inflated by
 // including a mature, NOT-due, reverse-only word. That count flows through
-// countReverseStoryDefinitions / countReverseFlashcardCards / countDefinitionNotes,
+// reverseStoryDefinitionKeys / reverseFlashcardCardKeys / definitionNoteKeys,
 // which call the SAME reverse gates reverseSeriesDue now governs.
 //
 // For each path: measure the baseline count (all example words pristine → all
@@ -301,7 +301,7 @@ func reverseCardsContain(cards []ReverseCard, word string) bool {
 // (NotebookSummary.ReverseReviewCount) MUST equal the number of cards the reverse
 // quiz actually serves (len(LoadReverseCards(...))) for the same notebook +
 // includeUnstudied. The badge over-counted because the count helpers
-// (countReverseStoryDefinitions / countReverseFlashcardCards) omitted the reverse
+// (reverseStoryDefinitionKeys / reverseFlashcardCardKeys) omitted the reverse
 // skipped_at filter that the loaders (loadStoryReverseCards / loadFlashcardReverseCards)
 // apply — so a word excluded from the reverse quiz still inflated the badge (14 vs 12).
 //
@@ -314,7 +314,7 @@ func reverseCardsContain(cards []ReverseCard, word string) bool {
 // (count > loaded).
 //
 // A general sweep then asserts count == loaded for EVERY example notebook (stories,
-// flashcards, and definitions books — whose count, countDefinitionNotes, already
+// flashcards, and definitions books — whose count, definitionNoteKeys, already
 // folds concepts and applies skip), locking the invariant in across the board.
 // Concept-collapse is definitions-only (buildConceptIndex reads definitions books),
 // so the story/flashcard skip filter is the whole story/flashcard gap.
@@ -389,7 +389,7 @@ func TestExampleData_ReverseReviewCountEqualsLoaded(t *testing.T) {
 	})
 
 	// General invariant across every example notebook: the badge equals the served
-	// count. Covers definitions books (concepts + skip via countDefinitionNotes).
+	// count. Covers definitions books (concepts + skip via definitionNoteKeys).
 	t.Run("all example notebooks: count == loaded", func(t *testing.T) {
 		svc := newExampleService(t, t.TempDir())
 		summaries, err := svc.LoadNotebookSummaries(0, true)

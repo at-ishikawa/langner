@@ -2,8 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Box, Heading, Spinner, Text } from "@chakra-ui/react";
-import { quizClient, QuizType, messageForRpcError, type SubmitRelearnAnswerResponse } from "@/lib/client";
+import { Box, Button, Heading, Spinner, Text } from "@chakra-ui/react";
+import {
+  quizClient,
+  QuizType,
+  messageForActionError,
+  messageForRpcError,
+  type SubmitRelearnAnswerResponse,
+} from "@/lib/client";
+import type { RootFamilyRoundResult } from "@/components/RootFamilyFeedback";
 import { AnswerInput } from "@/components/AnswerInput";
 import { QuizScaffold } from "@/components/QuizScaffold";
 import { FeedbackActions } from "@/components/FeedbackActions";
@@ -11,7 +18,7 @@ import { PronounceButton } from "@/components/PronounceButton";
 import { RelearnGrammarPost } from "@/components/RelearnGrammarPost";
 import { RelearnOriginPost } from "@/components/RelearnOriginPost";
 import RootFamilyRoundCard from "@/components/RootFamilyRoundCard";
-import { relearnCountLabel, rootFamilyRetry, useRelearnStore } from "@/store/relearnStore";
+import { relearnCountLabel, rootFamilyRetryItems, useRelearnStore } from "@/store/relearnStore";
 import { rootFamilyKeyId } from "@/lib/rootFamily";
 import RelearnContext from "@/components/RelearnContext";
 
@@ -36,6 +43,14 @@ export default function RelearnSessionPage() {
   const completeGrammarPost = useRelearnStore((s) => s.completeGrammarPost);
   const completeOrigin = useRelearnStore((s) => s.completeOrigin);
   const completeRootFamilyRound = useRelearnStore((s) => s.completeRootFamilyRound);
+  const windowHours = useRelearnStore((s) => s.windowHours);
+  const relearnedFamilies = useRelearnStore((s) => s.relearnedFamilies);
+  const lastRootFamilies = useRelearnStore((s) => s.lastRootFamilies);
+  const resolveRootsRetry = useRelearnStore((s) => s.resolveRootsRetry);
+  // The rootsRetry item at the front waits for its rounds; a failed request
+  // shows retryError with "Try again" (retryAttempt re-runs it).
+  const [retryError, setRetryError] = useState<string | null>(null);
+  const [retryAttempt, setRetryAttempt] = useState(0);
 
   const front = queue[0];
   const [phase, setPhase] = useState<Phase>("answering");
@@ -59,7 +74,8 @@ export default function RelearnSessionPage() {
     if (item.kind === "card") wordsLeft += 1;
     else if (item.kind === "post") wordsLeft += item.post.blanks.length;
     else if (item.kind === "origin") wordsLeft += item.group.words.length;
-    else familiesLeft += item.roots.targets.length;
+    else if (item.kind === "roots") familiesLeft += item.roots.targets.length;
+    else familiesLeft += item.targets.length;
   }
   const itemsLeft = wordsLeft + familiesLeft;
 
@@ -77,6 +93,33 @@ export default function RelearnSessionPage() {
       router.push(totalAnswers > 0 ? "/quiz/relearn/complete" : "/quiz?tab=relearn");
     }
   }, [queue.length, totalAnswers, router]);
+
+  // The root families answered wrong in a pass come back as fresh rounds the
+  // server composes, mixing them with each other (RetryRelearnRootFamilies);
+  // the families just sorted and those relearned are companions only as a
+  // last resort.
+  const retryTargets = front?.kind === "rootsRetry" ? front : null;
+  useEffect(() => {
+    if (!retryTargets) return;
+    let cancelled = false;
+    setRetryError(null);
+    quizClient
+      .retryRelearnRootFamilies({
+        targets: retryTargets.targets,
+        avoid: [...lastRootFamilies, ...relearnedFamilies],
+        windowHours,
+      })
+      .then((res) => {
+        if (!cancelled) resolveRootsRetry(rootFamilyRetryItems(res.rounds, retryTargets.attempt));
+      })
+      .catch((e) => {
+        if (!cancelled) setRetryError(messageForActionError(e, "Couldn't set up the next roots round."));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only for a new retry item or "Try again"
+  }, [retryTargets, retryAttempt]);
 
   // Reset the per-card timer whenever a new screen reaches the front.
   useEffect(() => {
@@ -130,13 +173,41 @@ export default function RelearnSessionPage() {
     );
   }
 
+  if (front.kind === "rootsRetry") {
+    return (
+      <QuizScaffold label={relearnLabel} progress={relearnProgress}>
+        {retryError ? (
+          <Box>
+            <Text role="alert" color="red.fg" mb={3}>
+              {retryError}
+            </Text>
+            <Button colorPalette="brand" onClick={() => setRetryAttempt((n) => n + 1)}>
+              Try again
+            </Button>
+          </Box>
+        ) : (
+          <Spinner />
+        )}
+      </QuizScaffold>
+    );
+  }
+
   // A root-family round re-drills recently missed root families with the
   // Roots quiz's round (sort, then name each group); it is graded without
-  // saving anything. Its targets answered wrong re-queue as a smaller round
-  // (rootFamilyRetry → completeRootFamilyRound) until each is right; the key
-  // includes attempt so a re-queued round remounts fresh.
+  // saving anything. Its targets answered wrong come back after the pass over
+  // the Roots rounds, in fresh rounds that mix them with each other (the
+  // rootsRetry item above), until each is right; the key includes attempt so
+  // a re-queued round remounts fresh.
   if (front.kind === "roots") {
     const { round, targets, notebookNames, attempt } = front.roots;
+    const finishRound = (result: RootFamilyRoundResult) => {
+      const targetIds = new Set(targets.map(rootFamilyKeyId));
+      const graded = result.families.filter((f) => f.key && targetIds.has(rootFamilyKeyId(f.key)));
+      completeRootFamilyRound(
+        graded.filter((f) => f.correct).map((f) => f.key!),
+        graded.filter((f) => !f.correct).map((f) => f.key!),
+      );
+    };
     return (
       <QuizScaffold label={relearnLabel} progress={relearnProgress}>
         <Box pb={8}>
@@ -149,11 +220,7 @@ export default function RelearnSessionPage() {
             relearnTargets={targets}
             relearnNotebookNames={notebookNames}
             nextLabel="Continue"
-            onNext={(result) => {
-              const targetIds = new Set(targets.map(rootFamilyKeyId));
-              const correct = result.families.filter((f) => f.correct && targetIds.has(rootFamilyKeyId(f.key))).length;
-              completeRootFamilyRound(rootFamilyRetry(front.roots, result), correct);
-            }}
+            onNext={finishRound}
           />
         </Box>
       </QuizScaffold>

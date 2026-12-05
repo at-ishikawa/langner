@@ -2,8 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Box, Button, Input, Spinner, Text } from "@chakra-ui/react";
-import { quizClient, messageForActionError, type RelearnCard, type RelearnRootFamilyRound } from "@/lib/client";
+import { Box, Button, Checkbox, Input, Spinner, Text, VStack } from "@chakra-ui/react";
+import {
+  quizClient,
+  messageForActionError,
+  QuizType,
+  type RelearnCard,
+  type RelearnRootFamilyRound,
+} from "@/lib/client";
 import { relearnCountLabel, useRelearnStore } from "@/store/relearnStore";
 
 // The look-back window, in whole hours: the server accepts 1..MAX_WINDOW_HOURS
@@ -13,6 +19,48 @@ export const MAX_WINDOW_HOURS = 720;
 const QUICK_PICKS = [6, 12, 24, 48, 168];
 // WINDOW_STORAGE_KEY remembers the learner's last window on this device.
 export const WINDOW_STORAGE_KEY = "langner.relearnWindowHours";
+
+// A Relearn session can be narrowed to the quiz types the misses came from,
+// like the Notebook words parts. A missed word is Reverse or Grammar when it
+// was missed there, else Standard (recognition); Roots are the root families
+// missed in the Roots quiz.
+export type RelearnPart = "standard" | "reverse" | "grammar" | "roots";
+const relearnParts: { key: RelearnPart; title: string }[] = [
+  { key: "standard", title: "Standard" },
+  { key: "reverse", title: "Reverse" },
+  { key: "grammar", title: "Grammar" },
+  { key: "roots", title: "Roots" },
+];
+const ALL_PARTS: Record<RelearnPart, boolean> = { standard: true, reverse: true, grammar: true, roots: true };
+// PARTS_STORAGE_KEY remembers the learner's last choice on this device.
+export const PARTS_STORAGE_KEY = "langner.relearnParts";
+
+// cardPart is the quiz type a missed word is relearned under.
+export function cardPart(card: RelearnCard): RelearnPart {
+  if (card.sourceQuizType === QuizType.REVERSE) return "reverse";
+  if (card.sourceQuizType === QuizType.GRAMMAR) return "grammar";
+  return "standard";
+}
+
+function readSavedParts(): Record<RelearnPart, boolean> {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(PARTS_STORAGE_KEY) ?? "null");
+    if (saved && typeof saved === "object") {
+      return Object.fromEntries(relearnParts.map(({ key }) => [key, saved[key] !== false])) as Record<RelearnPart, boolean>;
+    }
+  } catch {
+    // Unreadable: every part.
+  }
+  return ALL_PARTS;
+}
+
+function saveParts(parts: Record<RelearnPart, boolean>) {
+  try {
+    window.localStorage.setItem(PARTS_STORAGE_KEY, JSON.stringify(parts));
+  } catch {
+    // Remembering the choice is a convenience; without storage it resets.
+  }
+}
 
 // parseWindowHours is the typed window as whole hours, or null when it isn't
 // one the server accepts.
@@ -63,12 +111,24 @@ export default function RelearnStart() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const seedQueue = useRelearnStore((s) => s.seedQueue);
+  // parts are the quiz types the session covers (all by default; read after
+  // mount like the window).
+  const [parts, setParts] = useState<Record<RelearnPart, boolean>>(ALL_PARTS);
 
   useEffect(() => {
     const saved = readSavedWindow();
     setWindowText(String(saved));
     setWindowHours(saved);
+    setParts(readSavedParts());
   }, []);
+
+  const togglePart = (part: RelearnPart) => {
+    setParts((prev) => {
+      const next = { ...prev, [part]: !prev[part] };
+      saveParts(next);
+      return next;
+    });
+  };
 
   const loadPool = useCallback(async (hours: number) => {
     setLoading(true);
@@ -104,12 +164,23 @@ export default function RelearnStart() {
     setWindowHours(hours);
   };
 
-  const familyCount = rootRounds.reduce((n, r) => n + r.targets.length, 0);
-  const empty = cards.length === 0 && familyCount === 0;
+  // What each part holds, and what the ticked parts start.
+  const partCount: Record<RelearnPart, number> = {
+    standard: cards.filter((c) => cardPart(c) === "standard").length,
+    reverse: cards.filter((c) => cardPart(c) === "reverse").length,
+    grammar: cards.filter((c) => cardPart(c) === "grammar").length,
+    roots: rootRounds.reduce((n, r) => n + r.targets.length, 0),
+  };
+  const pickedCards = cards.filter((c) => parts[cardPart(c)]);
+  const pickedRounds = parts.roots ? rootRounds : [];
+  const familyCount = parts.roots ? partCount.roots : 0;
+  const nothingMissed = cards.length === 0 && partCount.roots === 0;
+  const empty = pickedCards.length === 0 && familyCount === 0;
+  const anyPart = relearnParts.some(({ key }) => parts[key]);
 
   const handleStart = () => {
     if (empty) return;
-    seedQueue(cards, rootRounds);
+    seedQueue(pickedCards, pickedRounds, windowHours ?? 0);
     router.push("/quiz/relearn/session");
   };
 
@@ -172,6 +243,25 @@ export default function RelearnStart() {
           : `Any whole number of hours up to ${MAX_WINDOW_HOURS} (30 days). Default: ${DEFAULT_WINDOW_HOURS}.`}
       </Text>
 
+      {/* The quiz types are always shown, so they can be picked before (or
+          without) anything to relearn; their counts appear once loaded. */}
+      <VStack align="stretch" gap={2} py={2} role="group" aria-label="Quiz types to relearn">
+        {relearnParts.map(({ key, title }) => (
+          <Checkbox.Root key={key} checked={parts[key]} onCheckedChange={() => togglePart(key)}>
+            <Checkbox.HiddenInput />
+            <Checkbox.Control />
+            <Checkbox.Label>
+              {title}
+              {!loading && !error && !windowInvalid && (
+                <Text as="span" fontSize="xs" color="fg.muted" fontWeight="normal">
+                  {" "}({key === "roots" ? relearnCountLabel(0, partCount[key]) : relearnCountLabel(partCount[key], 0)})
+                </Text>
+              )}
+            </Checkbox.Label>
+          </Checkbox.Root>
+        ))}
+      </VStack>
+
       {windowInvalid ? null : loading ? (
         <Box textAlign="center" py={4} aria-live="polite">
           <Spinner size="sm" />
@@ -180,7 +270,7 @@ export default function RelearnStart() {
         <Text color="red.fg" fontSize="sm" py={2} role="alert">
           {error}
         </Text>
-      ) : empty ? (
+      ) : nothingMissed ? (
         <Box textAlign="center" py={4}>
           <Text fontSize="2xl">🎉</Text>
           <Text fontSize="sm" fontWeight="medium" mt={1}>
@@ -191,11 +281,15 @@ export default function RelearnStart() {
           </Text>
         </Box>
       ) : (
-        <Text fontSize="sm" fontWeight="medium" py={2} aria-live="polite">
-          {relearnCountLabel(cards.length, familyCount)} to relearn
+        <Text fontSize="sm" fontWeight="medium" py={2} aria-live="polite" color={anyPart && !empty ? undefined : "red.fg"}>
+          {!anyPart
+            ? "Pick at least one quiz type."
+            : empty
+              ? "Nothing to relearn in the ticked quiz types."
+              : `${relearnCountLabel(pickedCards.length, familyCount)} to relearn`}
         </Text>
       )}
-      {!windowInvalid && !loading && !error && undrillable > 0 && (
+      {!windowInvalid && !loading && !error && parts.roots && undrillable > 0 && (
         <Text fontSize="xs" color="fg.muted" role="status">
           {undrillable} missed root {undrillable === 1 ? "family" : "families"} can&apos;t be re-drilled here: there is
           no other root family or look-alike to sort it against.

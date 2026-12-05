@@ -1,0 +1,637 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Box,
+  Button,
+  Heading,
+  Spinner,
+  Text,
+  VStack,
+} from "@chakra-ui/react";
+import {
+  quizClient,
+  messageForRpcError,
+  type SubmitAnswerResponse,
+  type SubmitReverseAnswerResponse,
+} from "@/lib/client";
+import { useQuizStore, type Flashcard, type ReverseFlashcard } from "@/store/quizStore";
+import { useRootFamilyStore } from "@/store/rootFamilyStore";
+import RootFamilyRoundCard from "@/components/RootFamilyRoundCard";
+import { QuizScaffold } from "@/components/QuizScaffold";
+import { AnswerInput } from "@/components/AnswerInput";
+import { BatchFeedback } from "@/components/BatchFeedback";
+import { PronounceButton } from "@/components/PronounceButton";
+import type { ResultItem } from "@/components/QuizResultCard";
+import { standardResultToItem, reverseResultToItem } from "@/lib/quizResultItems";
+import { useQuizResultActions } from "@/lib/useQuizResultActions";
+import { responseTimeSince } from "@/lib/responseTime";
+import { highlightExpression } from "@/lib/highlight";
+
+// The Notebook words session: Standard cards (see a word, type its meaning),
+// Reverse cards (see a meaning, type the word) and Roots rounds (sort words by
+// their root, name it), any mix in one session. Each answer goes to its own
+// part's RPC and is logged under its own quiz type (Roots per root family).
+//
+// Every Reverse card comes before every Standard card. A Standard card's
+// examples and feedback show words in full, so a Reverse card asked after it
+// could have its answer on screen already; asked first, a Reverse card's
+// answer is hidden until its feedback, and no Standard card asks about that
+// word (the backend asks a word due both ways in Standard only). The Roots
+// rounds come last: their feedback lists every word of a family with its
+// meaning, which would give away word answers asked after it. A word may be
+// sorted in a Roots round after its own card; Roots grades the grouping and
+// the root's meaning, not the word's.
+
+type QuizPhase =
+  | "answering"
+  | "grading"
+  | "grading-failed"
+  | "synonym-retry"
+  | "retry-grading"
+  | "batch-feedback"
+  | "roots";
+
+type SessionCard =
+  | { direction: "standard"; card: Flashcard }
+  | { direction: "reverse"; card: ReverseFlashcard };
+
+interface AnswerFields {
+  answer: string;
+  displayAnswer: string;
+  responseTimeMs: bigint;
+  isSkipped?: boolean;
+}
+
+type StandardAnswer = AnswerFields & { direction: "standard"; card: Flashcard };
+type ReverseAnswer = AnswerFields & { direction: "reverse"; card: ReverseFlashcard };
+type BufferedAnswer = StandardAnswer | ReverseAnswer;
+
+// PendingBatch is one feedback batch on its way to the server. A direction's
+// responses are kept as soon as its RPC succeeds, so retrying after a partial
+// failure resubmits only the direction that failed and never saves an answer
+// twice. Nothing reaches the store until every answer in the batch is graded.
+interface PendingBatch {
+  answers: BufferedAnswer[];
+  standard?: SubmitAnswerResponse[];
+  reverse?: SubmitReverseAnswerResponse[];
+}
+
+interface RetrySlot {
+  reverseIndex: number; // index into the batch's reverse answers
+  originalAnswer: string;
+}
+
+interface BatchRef {
+  quizType: "standard" | "reverse";
+  index: number; // into results / reverseResults
+}
+
+const isStandard = (a: BufferedAnswer): a is StandardAnswer => a.direction === "standard";
+const isReverse = (a: BufferedAnswer): a is ReverseAnswer => a.direction === "reverse";
+
+function standardRequest(a: StandardAnswer) {
+  return {
+    noteId: a.card.noteId,
+    answer: a.answer,
+    responseTimeMs: a.responseTimeMs,
+    isSkipped: a.isSkipped ?? false,
+    // Echo the quizzed notebook so a word shared across notebooks (one
+    // sense_id) resolves its feedback card to the right notebook.
+    notebookName: a.card.notebookName,
+  };
+}
+
+function reverseRequest(a: ReverseAnswer) {
+  return {
+    noteId: a.card.noteId,
+    answer: a.answer,
+    responseTimeMs: a.responseTimeMs,
+    isSkipped: a.isSkipped ?? false,
+    notebookName: a.card.notebookName,
+  };
+}
+
+// expectAll fails a batch whose response doesn't answer every request, so a
+// short reply is reported instead of leaving answers silently ungraded.
+function expectAll<T>(responses: T[], sent: number): T[] {
+  if (responses.length !== sent) {
+    throw new Error(`expected ${sent} graded answers, got ${responses.length}`);
+  }
+  return responses;
+}
+
+export default function VocabularyQuizPage() {
+  const router = useRouter();
+  const flashcards = useQuizStore((s) => s.flashcards);
+  const reverseFlashcards = useQuizStore((s) => s.reverseFlashcards);
+  const quizType = useQuizStore((s) => s.quizType);
+  const currentIndex = useQuizStore((s) => s.currentIndex);
+  const results = useQuizStore((s) => s.results);
+  const reverseResults = useQuizStore((s) => s.reverseResults);
+  const feedbackInterval = useQuizStore((s) => s.feedbackInterval);
+  const submitResult = useQuizStore((s) => s.submitResult);
+  const submitReverseResult = useQuizStore((s) => s.submitReverseResult);
+  const nextCard = useQuizStore((s) => s.nextCard);
+  const rounds = useRootFamilyStore((s) => s.rounds);
+  const addRootResult = useRootFamilyStore((s) => s.addResult);
+
+  const [phase, setPhase] = useState<QuizPhase>("answering");
+  const [answer, setAnswer] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [retryQueueIdx, setRetryQueueIdx] = useState(0);
+  const [batchRefs, setBatchRefs] = useState<BatchRef[]>([]);
+  const [roundIndex, setRoundIndex] = useState(0);
+
+  const bufferRef = useRef<BufferedAnswer[]>([]);
+  const pendingRef = useRef<PendingBatch | null>(null);
+  const retrySlotsRef = useRef<RetrySlot[]>([]);
+  const retryAnswersRef = useRef<Record<number, ReverseAnswer>>({});
+  const startTimeRef = useRef<number>(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const { handleOverride, handleUndo, handleSkip: handleItemSkip, handleResume } =
+    useQuizResultActions();
+
+  const combined = quizType === "combined";
+  const cards = useMemo((): SessionCard[] => {
+    const reverse: SessionCard[] = reverseFlashcards.map((card) => ({ direction: "reverse", card }));
+    const standard: SessionCard[] = flashcards.map((card) => ({ direction: "standard", card }));
+    if (quizType === "standard") return standard;
+    if (quizType === "reverse") return reverse;
+    if (quizType === "combined") return [...reverse, ...standard];
+    return [];
+  }, [quizType, flashcards, reverseFlashcards]);
+
+  useEffect(() => {
+    if (cards.length === 0 && rounds.length === 0) {
+      router.push("/");
+    }
+  }, [cards, rounds, router]);
+
+  useEffect(() => {
+    startTimeRef.current = Date.now();
+    setAnswer("");
+    if (phase === "answering" || phase === "synonym-retry") {
+      setTimeout(() => inputRef.current?.focus(), 50);
+    }
+  }, [currentIndex, phase, retryQueueIdx]);
+
+  const batchItems = useMemo(
+    (): ResultItem[] =>
+      batchRefs.map((ref) =>
+        ref.quizType === "standard"
+          ? standardResultToItem(results[ref.index], ref.index)
+          : reverseResultToItem(reverseResults[ref.index], ref.index),
+      ),
+    [batchRefs, results, reverseResults],
+  );
+
+  if (cards.length === 0 && rounds.length === 0) return null;
+
+  // A session with no word cards is all Roots rounds.
+  const activePhase: QuizPhase = cards.length === 0 ? "roots" : phase;
+  const total = cards.length + rounds.length;
+  const position = activePhase === "roots" ? cards.length + roundIndex + 1 : currentIndex + 1;
+  const progress = (position / total) * 100;
+  const current = cards[currentIndex];
+  const isFinalCard = currentIndex + 1 >= cards.length;
+  // Results are labeled with their kind when the session mixes kinds.
+  const labelKinds = combined || (cards.length > 0 && rounds.length > 0);
+
+  const commitBatch = (batch: PendingBatch) => {
+    const refs: BatchRef[] = [];
+    let s = 0;
+    let r = 0;
+    for (const a of batch.answers) {
+      if (isStandard(a)) {
+        const res = batch.standard![s++];
+        refs.push({ quizType: "standard", index: useQuizStore.getState().results.length });
+        submitResult({
+          noteId: a.card.noteId,
+          entry: a.card.entry,
+          answer: a.displayAnswer,
+          correct: res.correct,
+          meaning: res.meaning,
+          reason: res.reason,
+          contexts: a.card.examples.map((ex) => (ex.speaker ? `${ex.speaker}: "${ex.text}"` : `"${ex.text}"`)),
+          wordDetail: res.wordDetail,
+          learnedAt: res.learnedAt || undefined,
+          attemptId: res.attemptId || undefined,
+          senseId: res.senseId || undefined,
+          images: res.images.length > 0 ? res.images : undefined,
+          saveError: res.error || undefined,
+        });
+      } else {
+        const res = batch.reverse![r];
+        const retry = retryAnswersRef.current[r];
+        r++;
+        refs.push({ quizType: "reverse", index: useQuizStore.getState().reverseResults.length });
+        submitReverseResult({
+          noteId: a.card.noteId,
+          answer: retry ? `${a.displayAnswer} -> ${retry.displayAnswer}` : a.displayAnswer,
+          correct: res.correct,
+          expression: res.expression,
+          // An unsaved answer's response carries no card, so show the meaning
+          // the learner was asked about.
+          meaning: res.error ? a.card.meaning : res.meaning,
+          reason: res.reason,
+          contexts: res.contexts ?? [],
+          wordDetail: res.wordDetail,
+          learnedAt: res.learnedAt || undefined,
+          attemptId: res.attemptId || undefined,
+          senseId: res.senseId || undefined,
+          images: res.images.length > 0 ? res.images : undefined,
+          saveError: res.error || undefined,
+        });
+      }
+    }
+    pendingRef.current = null;
+    retrySlotsRef.current = [];
+    retryAnswersRef.current = {};
+    setBatchRefs(refs);
+    setPhase("batch-feedback");
+  };
+
+  // startSynonymRetry asks again for every Reverse answer the grader called a
+  // synonym of the word (a valid word, but not the one asked for).
+  const startSynonymRetry = (batch: PendingBatch) => {
+    const reverseAnswers = batch.answers.filter(isReverse);
+    const slots: RetrySlot[] = [];
+    (batch.reverse ?? []).forEach((res, i) => {
+      if (res.classification === "synonym") {
+        slots.push({ reverseIndex: i, originalAnswer: reverseAnswers[i].displayAnswer });
+      }
+    });
+    if (slots.length === 0) {
+      commitBatch(batch);
+      return;
+    }
+    retrySlotsRef.current = slots;
+    retryAnswersRef.current = {};
+    setRetryQueueIdx(0);
+    setPhase("synonym-retry");
+  };
+
+  const gradePending = async () => {
+    const batch = pendingRef.current;
+    if (!batch) return;
+    setPhase("grading");
+    setError(null);
+    const standardAnswers = batch.answers.filter(isStandard);
+    const reverseAnswers = batch.answers.filter(isReverse);
+    // A direction with no answers in this batch (or already graded) sends nothing.
+    const [standardRes, reverseRes] = await Promise.allSettled([
+      batch.standard || standardAnswers.length === 0
+        ? Promise.resolve(batch.standard ?? [])
+        : quizClient
+            .batchSubmitAnswers({ answers: standardAnswers.map(standardRequest) })
+            .then((res) => expectAll(res.responses, standardAnswers.length)),
+      batch.reverse || reverseAnswers.length === 0
+        ? Promise.resolve(batch.reverse ?? [])
+        : quizClient
+            .batchSubmitReverseAnswers({ answers: reverseAnswers.map(reverseRequest) })
+            .then((res) => expectAll(res.responses, reverseAnswers.length)),
+    ]);
+    if (standardRes.status === "fulfilled") batch.standard = standardRes.value;
+    if (reverseRes.status === "fulfilled") batch.reverse = reverseRes.value;
+
+    const failures: string[] = [];
+    for (const [label, res] of [["Standard", standardRes], ["Reverse", reverseRes]] as const) {
+      if (res.status === "rejected") {
+        const message = messageForRpcError(res.reason, "Couldn't grade your answers. Try again.");
+        failures.push(combined ? `${label}: ${message}` : message);
+      }
+    }
+    if (failures.length > 0) {
+      setError(failures.join(" "));
+      setPhase("grading-failed");
+      return;
+    }
+    startSynonymRetry(batch);
+  };
+
+  const gradeRetries = async () => {
+    const batch = pendingRef.current;
+    if (!batch?.reverse) return;
+    setPhase("retry-grading");
+    setError(null);
+    const slots = retrySlotsRef.current;
+    try {
+      const res = await quizClient.batchSubmitReverseAnswers({
+        answers: slots.map((slot) => ({
+          ...reverseRequest(retryAnswersRef.current[slot.reverseIndex]),
+          acceptSynonymAsCorrect: true,
+        })),
+      });
+      const responses = expectAll(res.responses, slots.length);
+      slots.forEach((slot, j) => {
+        const retryRes = responses[j];
+        const initial = batch.reverse![slot.reverseIndex];
+        // An accepted-on-retry synonym is saved by the backend; carry the
+        // retry's attempt (attemptId / learnedAt / nextReviewDate) through — it
+        // is the saved attempt the feedback card's override button rewrites.
+        // Graded otherwise, or not saved (retryRes.error), the retry's response
+        // replaces the first one.
+        batch.reverse![slot.reverseIndex] =
+          retryRes.classification === "synonym"
+            ? {
+                ...initial,
+                correct: true,
+                reason: retryRes.reason + " (accepted on retry)",
+                learnedAt: retryRes.learnedAt,
+                nextReviewDate: retryRes.nextReviewDate,
+                attemptId: retryRes.attemptId,
+              }
+            : retryRes;
+      });
+      commitBatch(batch);
+    } catch (err) {
+      setError(messageForRpcError(err, "Couldn't grade your retries. Try again."));
+      setPhase("synonym-retry");
+    }
+  };
+
+  const recordAndAdvance = (entry: BufferedAnswer) => {
+    bufferRef.current = [...bufferRef.current, entry];
+    const isBatchBoundary = (currentIndex + 1) % feedbackInterval === 0;
+    if (isFinalCard || isBatchBoundary) {
+      pendingRef.current = { answers: bufferRef.current };
+      bufferRef.current = [];
+      void gradePending();
+    } else {
+      nextCard();
+    }
+  };
+
+  const recordCurrent = (fields: AnswerFields) => {
+    recordAndAdvance(
+      current.direction === "standard"
+        ? { ...fields, direction: "standard", card: current.card }
+        : { ...fields, direction: "reverse", card: current.card },
+    );
+  };
+
+  const handleSubmit = () => {
+    if (phase !== "answering" || !answer.trim()) return;
+    const userAnswer = answer.trim();
+    recordCurrent({
+      answer: userAnswer,
+      displayAnswer: userAnswer,
+      responseTimeMs: responseTimeSince(startTimeRef.current),
+    });
+  };
+
+  // "Don't know" is a normal wrong attempt (is_skipped), never an exclusion.
+  const handleSkip = () => {
+    if (phase !== "answering") return;
+    recordCurrent({
+      answer: "",
+      displayAnswer: "(skipped)",
+      responseTimeMs: responseTimeSince(startTimeRef.current),
+      isSkipped: true,
+    });
+  };
+
+  const currentRetrySlot =
+    phase === "synonym-retry" && retryQueueIdx < retrySlotsRef.current.length
+      ? retrySlotsRef.current[retryQueueIdx]
+      : null;
+  const retryCard = currentRetrySlot
+    ? pendingRef.current?.answers.filter(isReverse)[currentRetrySlot.reverseIndex]?.card
+    : undefined;
+
+  const recordRetryAndAdvance = (fields: AnswerFields) => {
+    if (!currentRetrySlot || !retryCard) return;
+    retryAnswersRef.current[currentRetrySlot.reverseIndex] = {
+      ...fields,
+      direction: "reverse",
+      card: retryCard,
+    };
+    if (retryQueueIdx + 1 >= retrySlotsRef.current.length) {
+      void gradeRetries();
+    } else {
+      setRetryQueueIdx(retryQueueIdx + 1);
+    }
+  };
+
+  const handleRetrySubmit = () => {
+    if (phase !== "synonym-retry" || !answer.trim()) return;
+    const userAnswer = answer.trim();
+    recordRetryAndAdvance({
+      answer: userAnswer,
+      displayAnswer: userAnswer,
+      responseTimeMs: responseTimeSince(startTimeRef.current),
+    });
+  };
+
+  // is_skipped tells the backend to grade the retry wrong without the LLM, so
+  // the synonym answer is replaced with an incorrect one.
+  const handleRetrySkip = () => {
+    if (phase !== "synonym-retry") return;
+    recordRetryAndAdvance({
+      answer: "",
+      displayAnswer: "(skipped)",
+      responseTimeMs: responseTimeSince(startTimeRef.current),
+      isSkipped: true,
+    });
+  };
+
+  const handleContinue = () => {
+    if (isFinalCard) {
+      if (rounds.length > 0) setPhase("roots");
+      else router.push("/quiz/complete");
+    } else {
+      setPhase("answering");
+      nextCard();
+    }
+  };
+
+  const handleSeeResults = () => router.push("/quiz/complete");
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    if (phase === "answering") handleSubmit();
+    else if (phase === "synonym-retry") handleRetrySubmit();
+  };
+
+  const renderContexts = (card: ReverseFlashcard) =>
+    card.contexts.length > 0 && (
+      <VStack align="stretch" gap={2}>
+        {card.contexts.map((ctx, i) => (
+          <Text key={i} fontSize="md" color="fg.muted" fontStyle="italic">
+            {ctx.maskedContext}
+          </Text>
+        ))}
+      </VStack>
+    );
+
+  return (
+    <QuizScaffold label={`${position} / ${total}`} progress={progress}>
+      {activePhase === "roots" ? (
+        <VStack align="stretch" gap={4} pb={8}>
+          {labelKinds && (
+            <Text
+              fontSize="xs"
+              color="fg.muted"
+              textTransform="uppercase"
+              letterSpacing="wider"
+              textAlign="center"
+              data-testid="quiz-direction"
+            >
+              Roots · round {roundIndex + 1} of {rounds.length}
+            </Text>
+          )}
+          <RootFamilyRoundCard
+            key={roundIndex}
+            round={rounds[roundIndex]}
+            nextLabel={roundIndex + 1 >= rounds.length ? "Finish" : "Next round"}
+            onNext={(result) => {
+              addRootResult(result);
+              if (roundIndex + 1 >= rounds.length) router.push("/quiz/complete");
+              else setRoundIndex(roundIndex + 1);
+            }}
+          />
+        </VStack>
+      ) : phase === "batch-feedback" ? (
+        <BatchFeedback
+          items={batchItems}
+          showQuizType={labelKinds}
+          isFinal={isFinalCard && rounds.length === 0}
+          onContinue={handleContinue}
+          onSeeResults={handleSeeResults}
+          onOverride={handleOverride}
+          onUndo={handleUndo}
+          onSkip={handleItemSkip}
+          onResume={handleResume}
+        />
+      ) : phase === "grading" || phase === "retry-grading" ? (
+        <Box textAlign="center" py={8}>
+          <Spinner size="lg" mb={4} />
+          <Text>{phase === "grading" ? "Checking your answers..." : "Checking retries..."}</Text>
+        </Box>
+      ) : phase === "grading-failed" ? (
+        <VStack align="stretch" gap={3} py={4}>
+          <Text role="alert" color="red.fg">{error}</Text>
+          <Button w="full" colorPalette="brand" variant="outline" onClick={() => void gradePending()}>
+            Retry grading
+          </Button>
+        </VStack>
+      ) : phase === "synonym-retry" && retryCard && currentRetrySlot ? (
+        <VStack align="stretch" gap={4}>
+          <Text fontSize="sm" color="fg.muted">
+            Retry {retryQueueIdx + 1} / {retrySlotsRef.current.length}
+          </Text>
+          <Heading size="xl" textAlign="center" color="brand.fg">
+            {retryCard.meaning}
+          </Heading>
+
+          <Box p={3} borderRadius="md" bg="orange.subtle" color="orange.fg">
+            <Text fontWeight="bold">
+              That&apos;s a valid synonym! But we&apos;re looking for a specific word.
+            </Text>
+            <Text fontSize="sm" mt={1}>
+              Your word &quot;{currentRetrySlot.originalAnswer}&quot; means the same thing. Try the exact word.
+            </Text>
+          </Box>
+
+          {renderContexts(retryCard)}
+
+          <AnswerInput
+            ref={inputRef}
+            label="Word"
+            value={answer}
+            onChange={setAnswer}
+            onKeyDown={handleKeyDown}
+            onSubmit={handleRetrySubmit}
+            onSkip={handleRetrySkip}
+            placeholder="Try again..."
+          />
+          {error && (
+            <VStack align="stretch" gap={2}>
+              <Text role="alert" color="red.fg">{error}</Text>
+              <Button w="full" colorPalette="brand" variant="outline" onClick={() => void gradeRetries()}>
+                Retry grading
+              </Button>
+            </VStack>
+          )}
+        </VStack>
+      ) : (
+        <VStack align="stretch" gap={4}>
+          {labelKinds && (
+            <Text
+              fontSize="xs"
+              color="fg.muted"
+              textTransform="uppercase"
+              letterSpacing="wider"
+              textAlign="center"
+              data-testid="quiz-direction"
+            >
+              {current.direction === "standard" ? "Standard · type the meaning" : "Reverse · type the word"}
+            </Text>
+          )}
+          {current.direction === "standard" ? (
+            <>
+              {/* Standard is a recognition card: the word is the prompt, so
+                  hearing it leaks nothing (on a Reverse card the word is the
+                  hidden answer, so it gets no pronounce button). */}
+              <Box display="flex" alignItems="center" justifyContent="center" gap={2}>
+                <Heading size="xl" textAlign="center">
+                  {current.card.entry}
+                </Heading>
+                <PronounceButton text={current.card.entry} size="sm" />
+              </Box>
+
+              {current.card.conceptHead && current.card.conceptMembers && current.card.conceptMembers.length > 1 && (
+                <Text
+                  fontSize="sm"
+                  color="fg.muted"
+                  textAlign="center"
+                  data-testid="concept-family-chip"
+                >
+                  Family: {current.card.conceptMembers.join(", ")}
+                </Text>
+              )}
+
+              {current.card.examples.length > 0 && (
+                <VStack align="stretch" gap={2}>
+                  {current.card.examples.map((ex, i) => (
+                    <Text key={i} fontSize="md" color="fg.muted">
+                      {ex.speaker && <>{ex.speaker}: &ldquo;</>}
+                      {!ex.speaker && <>&ldquo;</>}
+                      {highlightExpression(
+                        ex.text,
+                        [current.card.originalEntry, current.card.entry],
+                        ex.highlight,
+                      )}
+                      &rdquo;
+                    </Text>
+                  ))}
+                </VStack>
+              )}
+            </>
+          ) : (
+            <>
+              <Heading size="xl" textAlign="center" color="brand.fg">
+                {current.card.meaning}
+              </Heading>
+              {renderContexts(current.card)}
+            </>
+          )}
+
+          <AnswerInput
+            ref={inputRef}
+            label={current.direction === "standard" ? "Meaning" : "Word"}
+            value={answer}
+            onChange={setAnswer}
+            onKeyDown={handleKeyDown}
+            onSubmit={handleSubmit}
+            onSkip={handleSkip}
+            placeholder={current.direction === "standard" ? "Type your answer" : "Type the word"}
+          />
+        </VStack>
+      )}
+    </QuizScaffold>
+  );
+}

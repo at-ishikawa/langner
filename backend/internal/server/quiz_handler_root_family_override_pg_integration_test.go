@@ -37,9 +37,22 @@ func (f rootFamilyFixture) rootFamilyRows(t *testing.T) []rootFamilyLogRow {
 }
 
 // submitPlimtorSkarvus submits one round of plimtor + skarvus with plimtor's
-// meaning wrong; swapSort also misplaces one word of each.
-func submitPlimtorSkarvus(t *testing.T, h *QuizHandler, userID int64, swapSort bool) *apiv1.SubmitRootFamilyRoundResponse {
+// meaning wrong; swapSort also misplaces one word of each. targets are the
+// origins the round counts (both when none are given: both are due for a
+// fresh user).
+func submitPlimtorSkarvus(t *testing.T, h *QuizHandler, userID int64, swapSort bool, targets ...string) *apiv1.SubmitRootFamilyRoundResponse {
 	t.Helper()
+	keys := map[string]*apiv1.RootFamilyKey{
+		"plimtor": {NotebookId: rootFamilyNotebook, Origin: "plimtor", Language: "Greek"},
+		"skarvus": {NotebookId: rootFamilyNotebook, Origin: "skarvus", Language: "Latin"},
+	}
+	if len(targets) == 0 {
+		targets = []string{"plimtor", "skarvus"}
+	}
+	var targetKeys []*apiv1.RootFamilyKey
+	for _, o := range targets {
+		targetKeys = append(targetKeys, keys[o])
+	}
 	plimtor := []string{"plimtic", "plimtomania"}
 	skarvus := []string{"skarvid", "unskarvable"}
 	if swapSort {
@@ -50,6 +63,7 @@ func submitPlimtorSkarvus(t *testing.T, h *QuizHandler, userID int64, swapSort b
 			{NotebookId: rootFamilyNotebook, Origin: "plimtor", Language: "Greek"},
 			{NotebookId: rootFamilyNotebook, Origin: "skarvus", Language: "Latin"},
 		},
+		Targets: targetKeys,
 		Groups: []*apiv1.RootFamilyGroup{
 			{Words: plimtor, Meaning: "wrong on purpose"},
 			{Words: skarvus, Meaning: "to be afraid"},
@@ -144,7 +158,7 @@ func TestRootFamilyOverride_RealConfig_PG_Integration(t *testing.T) {
 		assert.Contains(t, err.Error(), "(Error RFQ-114)")
 		assert.Equal(t, before, f.rootFamilyRows(t))
 
-		submitPlimtorSkarvus(t, f.h, owner, false) // plimtor answered again
+		submitPlimtorSkarvus(t, f.h, owner, false, "plimtor") // plimtor (still due) answered again
 		before = f.rootFamilyRows(t)
 		_, err = f.h.OverrideRootFamilyMeaning(userCtx(owner), connect.NewRequest(&apiv1.OverrideRootFamilyMeaningRequest{AttemptId: first, MarkCorrect: true}))
 		assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
