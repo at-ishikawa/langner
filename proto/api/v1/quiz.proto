@@ -114,6 +114,14 @@ service QuizService {
   // UndoRootFamilyOverride restores the values a marked result had before
   // (OverrideRootFamilyMeaningResponse's original_* fields).
   rpc UndoRootFamilyOverride(UndoRootFamilyOverrideRequest) returns (UndoRootFamilyOverrideResponse);
+
+  // GetPronunciation returns the spoken pronunciation of an etymology root
+  // (e.g. Latin "facere", Greek "logos"). The first request for a
+  // (language, text) anywhere generates it with the requesting learner's own
+  // LLM key and stores it; every later request, by any learner, returns the
+  // stored audio with no key and no model call. Every failure is a coded
+  // error ("... (Error PRN-1xx)").
+  rpc GetPronunciation(GetPronunciationRequest) returns (GetPronunciationResponse);
 }
 
 message GetQuizOptionsRequest {
@@ -1217,4 +1225,25 @@ message UndoRootFamilyOverrideResponse {
   bool meaning_correct = 2;
   bool correct = 3;
   string next_review_date = 4;
+}
+
+message GetPronunciationRequest {
+  // language is the root's source language as the notebook names it (e.g.
+  // "Latin", "Greek"); compared case-insensitively. May be empty.
+  string language = 1 [
+    (buf.validate.field).string.max_len = 32
+  ];
+  // text is the root itself, e.g. "facere".
+  string text = 2 [
+    (buf.validate.field).string = {
+      min_len: 1,
+      max_len: 64
+    }
+  ];
+}
+
+message GetPronunciationResponse {
+  bytes audio = 1;
+  // mime_type is the audio's type, e.g. "audio/mpeg" or "audio/wav".
+  string mime_type = 2;
 }

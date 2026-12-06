@@ -35,6 +35,7 @@ import (
 	"github.com/at-ishikawa/langner/internal/inference/factory"
 	"github.com/at-ishikawa/langner/internal/inference/mock"
 	"github.com/at-ishikawa/langner/internal/notebook"
+	"github.com/at-ishikawa/langner/internal/pronunciation"
 	"github.com/at-ishikawa/langner/internal/quiz"
 	"github.com/at-ishikawa/langner/internal/server"
 	"golang.org/x/net/http2"
@@ -161,10 +162,16 @@ func BuildHandler(cfg *config.Config) (http.Handler, *AuthComponents, func(), er
 	// solely for e2e/tests (a deterministic grader, no key). A nil resolver
 	// (CREDENTIAL_ENCRYPTION_KEY unset, or a user with no key yet) resolves to
 	// ErrNoCredential, surfaced as a clear FailedPrecondition, not a crash.
+	//
+	// Root pronunciations are generated the same way: with the requesting
+	// learner's own key (speakerResolver), or the silent mock speaker in mock
+	// mode.
 	var clientResolver inference.ClientResolver
+	var speakerResolver inference.SpeakerResolver
 	switch cfg.Inference.Mode {
 	case "mock":
 		clientResolver = inference.StaticResolver(mock.NewClient())
+		speakerResolver = inference.StaticSpeakerResolver(mock.NewSpeaker())
 		slog.Info("using mock inference client (substring grader; e2e/tests only)")
 	default:
 		if authSetup != nil && authSetup.Credentials != nil {
@@ -176,9 +183,11 @@ func BuildHandler(cfg *config.Config) (http.Handler, *AuthComponents, func(), er
 				authSetup.Handler.SetCredentialInvalidator(resolver.Invalidate)
 			}
 			clientResolver = resolver
+			speakerResolver = resolver
 			slog.Info("grading with each user's own LLM credential")
 		} else {
 			clientResolver = inference.StaticResolver(nil)
+			speakerResolver = inference.StaticSpeakerResolver(nil)
 			slog.Warn("per-user LLM credentials unavailable (set CREDENTIAL_ENCRYPTION_KEY); quiz grading will report 'no API key configured' until a user adds their key in Settings")
 		}
 	}
@@ -274,6 +283,9 @@ func BuildHandler(cfg *config.Config) (http.Handler, *AuthComponents, func(), er
 
 	handler := server.NewQuizHandler(svc)
 	handler.SetNoteRepository(noteRepo)
+	if repos.Pronunciation != nil {
+		handler.SetPronunciationService(pronunciation.NewService(repos.Pronunciation, speakerResolver))
+	}
 	analyticsHandler := server.NewAnalyticsHandler(analyticsRepo)
 
 	// The auth interceptor rejects any RPC lacking a verified session (populated

@@ -21,6 +21,7 @@ import (
 	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/inference"
 	"github.com/at-ishikawa/langner/internal/notebook"
+	"github.com/at-ishikawa/langner/internal/pronunciation"
 	"github.com/at-ishikawa/langner/internal/quiz"
 )
 
@@ -41,6 +42,8 @@ type QuizHandler struct {
 	// Override, and Skip all resolve a blank the same way vocab cards do.
 	grammarStore map[int64]grammarBlankCtx
 	nextID       int64
+	// pronunciation serves root pronunciations (GetPronunciation).
+	pronunciation *pronunciation.Service
 }
 
 // sessionIDBase offsets every ephemeral per-session card id (the noteStore /
