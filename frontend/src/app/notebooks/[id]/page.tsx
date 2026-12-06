@@ -28,6 +28,7 @@ import { LearningStatusBadge } from "@/components/LearningStatusBadge";
 import { PdfPreviewModal } from "@/components/PdfPreviewModal";
 import { formatReviewDate } from "@/lib/formatReviewDate";
 import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
+import { RootPronounceButton, isSpokenPart } from "@/components/RootPronounceButton";
 
 type OriginPartsMap = Map<string, { parts: EtymologyOriginPart[]; etymologyNotebookId: string }>;
 
@@ -836,6 +837,8 @@ function WordCard({
                       )}
                     </Box>
                   </Link>
+                  {/* Beside the chip, not inside its link: a tap plays the root. */}
+                  {isSpokenPart(part.type) && <RootPronounceButton text={part.origin} language={part.language} size="2xs" />}
                 </Box>
               ))}
             </Box>

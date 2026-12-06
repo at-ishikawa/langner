@@ -2,6 +2,7 @@
 
 import { Box, Text, VStack } from "@chakra-ui/react";
 import { FormsTable } from "@/components/FormsTable";
+import { RootPronounceButton, isSpokenPart } from "@/components/RootPronounceButton";
 import type { WordDetail } from "@/store/quizStore";
 
 interface WordDetailViewProps {
@@ -63,6 +64,7 @@ export function WordDetailView({ wordDetail }: WordDetailViewProps) {
                 >
                   {p.origin}
                 </Text>
+                {isSpokenPart(p.type) && <RootPronounceButton text={p.origin} language={p.language} size="2xs" />}
                 <Text fontSize="sm" color="fg.muted">
                   ({p.meaning})
                 </Text>

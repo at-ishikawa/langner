@@ -11,6 +11,7 @@ import {
   type RootFamilyResult,
 } from "@/lib/client";
 import { PronounceButton } from "@/components/PronounceButton";
+import { RootPronounceButton } from "@/components/RootPronounceButton";
 import { rootFamilyKeyId } from "@/lib/rootFamily";
 import { OriginBreakdown } from "@/components/OriginBreakdown";
 
@@ -214,12 +215,15 @@ function FamilyCard({
       borderRadius="lg"
     >
       <Box display="flex" justifyContent="space-between" alignItems="baseline" gap={2} flexWrap="wrap">
-        <Text fontWeight="bold" fontSize="lg" css={{ overflowWrap: "anywhere" }}>
-          {family.origin}{" "}
-          <Text as="span" fontSize="sm" fontWeight="normal" color="fg.muted">
-            {family.language}
+        <Box display="flex" alignItems="center" gap={1} flexWrap="wrap" minW={0}>
+          <Text fontWeight="bold" fontSize="lg" css={{ overflowWrap: "anywhere" }}>
+            {family.origin}{" "}
+            <Text as="span" fontSize="sm" fontWeight="normal" color="fg.muted">
+              {family.language}
+            </Text>
           </Text>
-        </Text>
+          <RootPronounceButton text={family.origin} language={family.language} />
+        </Box>
         <Text fontSize="xs" color="fg.muted">
           {family.matchedGroup > 0 ? `Your ${placedLabel(family.matchedGroup)}` : "No group matched"}
         </Text>

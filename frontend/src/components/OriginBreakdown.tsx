@@ -1,6 +1,7 @@
 "use client";
 
 import { Box, Text } from "@chakra-ui/react";
+import { RootPronounceButton, isSpokenPart } from "@/components/RootPronounceButton";
 
 /** OriginPartDisplay is one resolved etymology part (root/prefix/suffix) with
  * its meaning and optional language/type — the shape the origin breakdown row
@@ -28,8 +29,9 @@ function getTypeBadgeColors(type: string): { bg: string; darkBg: string; color: 
 
 /** OriginBreakdown renders the roots-with-meanings badge row (origin +
  * (meaning) + language pill + type pill, joined with "+") shown on etymology
- * feedback. The surrounding label (e.g. "Breakdown" / "Etymology") stays with
- * the caller. */
+ * feedback, with a 🔊 on each root (not on prefixes / suffixes). It is only
+ * rendered once the word is revealed. The surrounding label (e.g. "Breakdown"
+ * / "Etymology") stays with the caller. */
 export function OriginBreakdown({ parts }: { parts: OriginPartDisplay[] }) {
   return (
     <Box display="flex" gap={1} alignItems="center" flexWrap="wrap">
@@ -39,6 +41,7 @@ export function OriginBreakdown({ parts }: { parts: OriginPartDisplay[] }) {
           <Box key={i} display="flex" alignItems="center" gap={1}>
             {i > 0 && <Text fontSize="xs" color="fg.muted">+</Text>}
             <Text fontSize="xs" color="brand.fg" fontFamily="mono" fontWeight="medium">{p.origin}</Text>
+            {isSpokenPart(p.type) && <RootPronounceButton text={p.origin} language={p.language} size="2xs" />}
             <Text fontSize="xs" color="fg.muted">({p.meaning})</Text>
             {p.language && (
               <Box px={1.5} py={0} borderRadius="full" bg="bg.muted">

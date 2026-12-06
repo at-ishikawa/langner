@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState, useCallback, lazy } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Box, Spinner, Text } from "@chakra-ui/react";
+import { RootPronounceButton } from "@/components/RootPronounceButton";
 import {
   notebookClient,
   type EtymologyOriginPart,
@@ -116,9 +117,12 @@ function MindmapPage() {
             &larr; Origin Detail
           </Text>
         </Link>
-        <Text fontSize="sm" fontWeight="semibold">
-          {origin}
-        </Text>
+        <Box display="flex" alignItems="center" gap={1} minW={0}>
+          <Text fontSize="sm" fontWeight="semibold">
+            {origin}
+          </Text>
+          <RootPronounceButton text={origin} language={origins.find((o) => o.origin === origin)?.language} />
+        </Box>
         <Box w="70px" />
       </Box>
 

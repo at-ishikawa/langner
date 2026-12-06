@@ -10,6 +10,7 @@ import {
 } from "@/lib/client";
 import { OriginBreakdown } from "@/components/OriginBreakdown";
 import { PronounceButton } from "@/components/PronounceButton";
+import { RootPronounceButton } from "@/components/RootPronounceButton";
 import RelearnContext from "@/components/RelearnContext";
 import { responseTimeSince } from "@/lib/responseTime";
 
@@ -217,7 +218,13 @@ export function RelearnOriginPost({
         maxW="100%"
         data-testid="relearn-origin-post"
       >
-        <OriginHeader originText={originText} originBadge={originBadge} originMeaning={originMeaning} englishForms={englishForms} />
+        <OriginHeader
+          originText={originText}
+          originLanguage={language}
+          originBadge={originBadge}
+          originMeaning={originMeaning}
+          englishForms={englishForms}
+        />
 
         <Box display="flex" flexDirection="column" gap={2} mt={3}>
           {words.map((word, indexInOrder) => {
@@ -579,20 +586,28 @@ export function RelearnOriginPost({
 // type/language badge, the origin's English gloss, and — when present — its
 // English combining-form spellings as small chips (study context for learning
 // the derived vocabulary; e.g. the Latin root "liber" → lib, liv).
+//
+// The origin is shown from the start (it is the card's subject, never the
+// hidden answer, in recognition and reverse alike), so its 🔊 is too.
 function OriginHeader({
   originText,
+  originLanguage,
   originBadge,
   originMeaning,
   englishForms,
 }: {
   originText: string;
+  originLanguage: string;
   originBadge: string;
   originMeaning: string;
   englishForms: string[];
 }) {
   return (
     <Box>
-      <Text fontSize="lg" fontWeight="bold" overflowWrap="anywhere">{originText}</Text>
+      <Box display="flex" alignItems="center" gap={1} flexWrap="wrap" minW={0}>
+        <Text fontSize="lg" fontWeight="bold" overflowWrap="anywhere">{originText}</Text>
+        <RootPronounceButton text={originText} language={originLanguage} />
+      </Box>
       {originBadge && (
         <Text fontSize="xs" color="fg.muted">{originBadge}</Text>
       )}

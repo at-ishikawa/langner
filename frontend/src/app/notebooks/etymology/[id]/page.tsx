@@ -91,6 +91,7 @@ function EtymologyWordExclude({ def }: { def: EtymologyDefinition }) {
 }
 import { FormsTable } from "@/components/FormsTable";
 import { ConceptCard } from "@/components/ConceptCard";
+import { RootPronounceButton, isSpokenPart } from "@/components/RootPronounceButton";
 
 type Tab = "origins" | "meanings";
 
@@ -176,6 +177,7 @@ function OriginCard({
           >
             {origin.origin}
           </Text>
+          {isSpokenPart(origin.type) && <RootPronounceButton text={origin.origin} language={origin.language} />}
           {origin.type && <TypeBadge type={origin.type} />}
           <LanguageBadge language={origin.language} />
         </Box>
@@ -259,9 +261,12 @@ function OriginDetailView({
             bg="panel"
             borderColor="border"
           >
-            <Heading size="lg" mb={2}>
-              {originData.origin}
-            </Heading>
+            <Box display="flex" alignItems="center" gap={1} mb={2} flexWrap="wrap">
+              <Heading size="lg">{originData.origin}</Heading>
+              {isSpokenPart(originData.type) && (
+                <RootPronounceButton text={originData.origin} language={originData.language} size="sm" />
+              )}
+            </Box>
             <Box display="flex" alignItems="center" gap={2} mb={2}>
               {originData.type && <TypeBadge type={originData.type} />}
               <LanguageBadge language={originData.language} />
@@ -372,6 +377,9 @@ function OriginDetailView({
                         {part.origin}
                       </Text>
                     )}
+                    {part.origin !== selectedOrigin && isSpokenPart(part.type) && (
+                      <RootPronounceButton text={part.origin} language={part.language} size="2xs" />
+                    )}
                     {part.origin === selectedOrigin && (
                       <Text fontSize="xs" color="fg.muted">
                         (current)
@@ -452,6 +460,7 @@ function ByMeaningView({
                 >
                   {origin.origin}
                 </Text>
+                {isSpokenPart(origin.type) && <RootPronounceButton text={origin.origin} language={origin.language} size="2xs" />}
                 <LanguageBadge language={origin.language} />
                 <Text fontSize="xs" color="fg.muted">
                   {origin.wordCount}{" "}
