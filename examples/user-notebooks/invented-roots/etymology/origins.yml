@@ -1,0 +1,24 @@
+# Etymology family of the composite `invented-roots` notebook (same id as the
+# sibling definitions family). The roots are invented for the demo.
+- event: "UNIT ONE"
+  scenes:
+    - scene: "glorb (to shine dimly)"
+      origins:
+        - origin: glorbare
+          type: root
+          language: Latin
+          meaning: "to shine dimly"
+          note: "Look for glorb in English words."
+          english_forms: [glorb]
+    - scene: "vex (to trouble)"
+      origins:
+        - origin: vexare
+          type: root
+          language: Latin
+          meaning: "to trouble"
+          english_forms: [vex]
+        - origin: trundare
+          type: root
+          language: Latin
+          meaning: "to roll along"
+          english_forms: [trund]

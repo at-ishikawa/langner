@@ -233,6 +233,17 @@ const (
 	SentenceNotebookNotFound Code = "SNT-107"
 )
 
+// PSH — `langner notebooks push` couldn't compare the bundle with the stored
+// notebook.
+const (
+	// PushContentCheckFailed: checking whether the stored notebook already
+	// holds the pushed bundle failed.
+	PushContentCheckFailed Code = "PSH-101"
+	// PushCompareFailed: loading the stored content, or comparing it with the
+	// pushed bundle, failed; nothing was written.
+	PushCompareFailed Code = "PSH-102"
+)
+
 const (
 	hintRestartQuiz       = "This quiz session has expired — start the quiz again."
 	hintRestartRelearn    = "This Relearn session has expired — start Relearn again."
