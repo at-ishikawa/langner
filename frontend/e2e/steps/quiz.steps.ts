@@ -304,8 +304,12 @@ Then("I see a meaning prompt", async ({ page }) => {
 
 // In a Standard + Reverse session each card names its direction, and each
 // result card on the feedback and summary screens is labeled with it.
+// The features name the directions Standard / Reverse; the screen shows them
+// as Word → Meaning / Meaning → Word.
+const DIRECTION_LABELS: Record<string, string> = { Standard: "Word → Meaning", Reverse: "Meaning → Word" };
+
 Then("the question is a {string} question", async ({ page }, direction: string) => {
-  await expect(page.getByTestId("quiz-direction")).toContainText(direction);
+  await expect(page.getByTestId("quiz-direction")).toContainText(DIRECTION_LABELS[direction]);
 });
 
 Then(
