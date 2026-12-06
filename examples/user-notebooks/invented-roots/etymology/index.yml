@@ -1,0 +1,5 @@
+id: invented-roots
+kind: Etymology
+name: "Invented Roots (push change summary demo)"
+notebooks:
+  - ./origins.yml
