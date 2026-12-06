@@ -217,6 +217,12 @@ func TestTableDumpRoundTrip_LivePostgres_Integration(t *testing.T) {
 		 SELECT id, 'roundtrip-seed|vexare|latin|', 'roundtrip-seed', 'vexare', 'Latin', '', CURRENT_TIMESTAMP
 		 FROM users WHERE google_sub='roundtrip-seed-sub'`)
 
+	// Shared root pronunciation (migration 044): audio is binary BYTEA, so it
+	// exercises the lossless base64 bytea round trip.
+	seedIfEmpty(ctx, t, db, "pronunciation_audio",
+		`INSERT INTO pronunciation_audio (language, text, mime_type, audio, provider, model, voice)
+		 VALUES ('latin', 'facere', 'audio/wav', '\x52494646ff00fe'::bytea, 'mock', 'mock', 'silent')`)
+
 	// Every table must actually carry rows so the round trip is meaningful —
 	// especially the tables the notebook-shaped ExportAll never exported.
 	for _, table := range datasync.DataTablesInDependencyOrder() {

@@ -34,3 +34,23 @@ func TestRootFamilyCodes(t *testing.T) {
 		})
 	}
 }
+
+// TestPronunciationCodes pins what the learner reads when a root can't be
+// played: the cause they can fix (add or update a key) comes with the code.
+func TestPronunciationCodes(t *testing.T) {
+	tests := []struct {
+		code Code
+		want string
+	}{
+		{code: PronunciationNoKey, want: "Couldn't play this pronunciation. It hasn't been generated yet — add an API key in Settings to generate it. (Error PRN-101)"},
+		{code: PronunciationGenerationFailed, want: "Couldn't play this pronunciation. Generating it failed — try again in a moment. (Error PRN-102)"},
+		{code: PronunciationKeyNoCredits, want: "Couldn't play this pronunciation. Your API key has no remaining credits — update it in Settings. (Error PRN-105)"},
+		{code: PronunciationKeyInvalid, want: "Couldn't play this pronunciation. Your API key was rejected — update it in Settings. (Error PRN-106)"},
+		{code: PronunciationStorageFailed, want: "Couldn't play this pronunciation. (Error PRN-104)"},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.code), func(t *testing.T) {
+			assert.Equal(t, tt.want, Message("Couldn't play this pronunciation.", tt.code))
+		})
+	}
+}

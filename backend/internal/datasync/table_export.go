@@ -72,6 +72,7 @@ func DataTablesInDependencyOrder() []string {
 		"user_llm_credentials", // -> users (migration 034 per-user LLM keys); child of users
 		"root_family_logs",     // -> users (migration 043 Root Family quiz series)
 		"root_family_skips",    // -> users (migration 043 Root Family exclusions)
+		"pronunciation_audio",  // leaf (migration 044 shared root pronunciations)
 		// Notebook content (migration 038), children first; all -> notebooks.
 		"content_corrections",
 		"content_relations",
