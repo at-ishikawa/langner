@@ -137,6 +137,19 @@ func TestDiffContent(t *testing.T) {
 			},
 		},
 		{
+			name:   "an origin is keyed by its sense too",
+			family: notebook.FamilyEtymology,
+			before: diffOrigins,
+			after: replace(diffOrigins, `        - origin: vexare
+          language: Latin
+          meaning: "to trouble"
+`, ""),
+			want: []notebook.ContentChange{
+				{Kind: notebook.DiffKindFiles, Changed: []string{"etymology/a.yml"}},
+				{Kind: notebook.DiffKindOrigins, Removed: []string{"vexare"}},
+			},
+		},
+		{
 			name:   "a definition's example changes",
 			family: notebook.FamilyDefinitions,
 			before: diffDefinitions,
