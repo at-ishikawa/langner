@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/spf13/cobra"
 
 	"github.com/at-ishikawa/langner/internal/config"
 	"github.com/at-ishikawa/langner/internal/datasync"
@@ -41,11 +40,13 @@ func configContentDirs(cfg *config.Config) notebook.ContentDirs {
 
 // ImportShippedContent reads every notebook under the configured notebook
 // directories (the shipped example catalog) and stores it in Postgres under its
-// EXISTING id, with the notes its words need. The directories are only an
-// import source; the server reads content from Postgres. A notebook is skipped
-// when it is stored at the same bundle hash AND its content rows were built
-// from that hash, unless its id is in force. Returns the number of notebooks
-// stored (updated).
+// EXISTING id, with the notes its words need. It is the content step of
+// reset-db, seed-e2e and the e2e seed endpoint; a running deployment's
+// notebooks are updated with `langner notebooks push` instead. The directories
+// are only an import source; the server reads content from Postgres. A notebook
+// is skipped when it is stored at the same bundle hash AND its content rows
+// were built from that hash, unless its id is in force. Returns the number of
+// notebooks stored (updated).
 func ImportShippedContent(ctx context.Context, cfg *config.Config, db *sqlx.DB, out io.Writer, force ...string) (int, error) {
 	bundles, err := notebook.CollectBundles(configContentDirs(cfg))
 	if err != nil {
@@ -96,32 +97,4 @@ func storeShippedNotebook(ctx context.Context, db *sqlx.DB, store *notebook.Note
 		return fmt.Errorf("create notes of notebook %q: %w", id, err)
 	}
 	return nil
-}
-
-// newMigrateImportContentCommand imports the shipped notebook catalog into
-// Postgres. It is the standalone form of the step reset-db and seed-e2e run as
-// part of their seed. It stores every catalog notebook that changed.
-func newMigrateImportContentCommand() *cobra.Command {
-	var force []string
-	cmd := &cobra.Command{
-		Use:   "import-content",
-		Short: "Import shipped notebook content (configured example dirs) into Postgres",
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx := cmd.Context()
-			cfg, db, err := openConfigAndDB()
-			if err != nil {
-				return err
-			}
-			defer func() { _ = db.Close() }()
-
-			n, err := ImportShippedContent(ctx, cfg, db, cmd.OutOrStdout(), force...)
-			if err != nil {
-				return err
-			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%d notebook(s) updated.\n", n)
-			return nil
-		},
-	}
-	cmd.Flags().StringSliceVar(&force, "force", nil, "notebook ids to rebuild even when unchanged")
-	return cmd
 }
