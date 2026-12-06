@@ -297,9 +297,13 @@ func (h *NotebookHandler) PushNotebook(
 		}
 	}
 	if action != apiv1.PushAction_PUSH_ACTION_UNCHANGED {
-		stored, _, lerr := h.store.LoadContent(ctx, notebookID)
-		if lerr != nil {
-			return nil, pushCompareError(ctx, apperr.PushCompareFailed, lerr, notebookID)
+		// A minted id has no stored content: everything is added.
+		stored := notebook.NotebookContent{ID: notebookID}
+		if action == apiv1.PushAction_PUSH_ACTION_UPDATED {
+			var lerr error
+			if stored, _, lerr = h.store.LoadContent(ctx, notebookID); lerr != nil {
+				return nil, pushCompareError(ctx, apperr.PushCompareFailed, lerr, notebookID)
+			}
 		}
 		if changes, err = notebook.DiffContent(stored, content); err != nil {
 			return nil, pushCompareError(ctx, apperr.PushCompareFailed, err, notebookID)

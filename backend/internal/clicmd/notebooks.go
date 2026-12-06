@@ -3,6 +3,7 @@ package clicmd
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -343,16 +344,98 @@ uses in the catalog. All families upload as ONE notebook under one server-minted
 			if err != nil {
 				return fmt.Errorf("push notebook: %w", err)
 			}
-			fmt.Printf("Pushed notebook %s\n", resp.Msg.NotebookId)
-			for table, n := range resp.Msg.ImportedRows {
-				fmt.Printf("  imported %d %s\n", n, table)
-			}
+			printPushResult(cmd.OutOrStdout(), resp.Msg)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&server, "server", "", "server base URL")
 	cmd.Flags().StringVar(&notebookID, "id", "", "existing nb_ id to update (default: create a new notebook)")
 	return cmd
+}
+
+// printPushResult prints what a push did: whether it created, updated or left
+// the notebook unchanged, how an existing notebook was matched, what changed
+// per kind, and how many new vocabulary notes it created.
+func printPushResult(w io.Writer, r *apiv1.PushNotebookResponse) {
+	notes := r.ImportedRows["notes"]
+	switch r.Action {
+	case apiv1.PushAction_PUSH_ACTION_UNCHANGED:
+		_, _ = fmt.Fprintf(w, "Unchanged: %s already matches this bundle (nothing written)\n", r.NotebookId)
+		if notes > 0 {
+			_, _ = fmt.Fprintf(w, "  new vocabulary notes: %d\n", notes)
+		}
+		return
+	case apiv1.PushAction_PUSH_ACTION_CREATED:
+		_, _ = fmt.Fprintf(w, "Created notebook %s (new)\n", r.NotebookId)
+		parts := make([]string, 0, len(r.Changes))
+		for _, c := range r.Changes {
+			parts = append(parts, fmt.Sprintf("%s: %d added", c.Kind, c.Added))
+		}
+		if len(parts) > 0 {
+			_, _ = fmt.Fprintf(w, "  %s\n", strings.Join(parts, " · "))
+		}
+	case apiv1.PushAction_PUSH_ACTION_UPDATED:
+		_, _ = fmt.Fprintf(w, "Updated notebook %s (matched by %s)\n", r.NotebookId, pushMatchLabel(r.MatchedBy))
+		width := 0
+		for _, c := range r.Changes {
+			width = max(width, len(c.Kind)+1)
+		}
+		for _, c := range r.Changes {
+			_, _ = fmt.Fprintf(w, "  %-*s %s\n", width, c.Kind+":", pushChangeSummary(c))
+		}
+		if len(r.Changes) == 0 {
+			_, _ = fmt.Fprintln(w, "  no file or item changed")
+		}
+	default: // a server that predates the push report
+		_, _ = fmt.Fprintf(w, "Pushed notebook %s\n", r.NotebookId)
+	}
+	_, _ = fmt.Fprintf(w, "  new vocabulary notes: %d\n", notes)
+}
+
+// pushMatchLabel names how a push matched the notebook it updated.
+func pushMatchLabel(m apiv1.PushMatch) string {
+	switch m {
+	case apiv1.PushMatch_PUSH_MATCH_EXPLICIT_ID:
+		return "--id"
+	case apiv1.PushMatch_PUSH_MATCH_DECLARED_ID:
+		return "declared id"
+	case apiv1.PushMatch_PUSH_MATCH_DISPLAY_NAME:
+		return "display name"
+	}
+	return "unknown"
+}
+
+// pushChangeSummary describes one kind's changes, e.g. "2 changed (glorbare,
+// vexare), 1 added (plumere), 0 removed". Files list only their non-zero counts.
+func pushChangeSummary(c *apiv1.PushChange) string {
+	buckets := []struct {
+		label   string
+		n       int32
+		samples []string
+	}{
+		{"changed", c.Changed, c.ChangedSamples},
+		{"added", c.Added, c.AddedSamples},
+		{"removed", c.Removed, c.RemovedSamples},
+	}
+	parts := make([]string, 0, len(buckets))
+	for _, b := range buckets {
+		if c.Kind == notebook.DiffKindFiles {
+			if b.n > 0 {
+				parts = append(parts, fmt.Sprintf("%d %s", b.n, b.label))
+			}
+			continue
+		}
+		part := fmt.Sprintf("%d %s", b.n, b.label)
+		if len(b.samples) > 0 {
+			names := strings.Join(b.samples, ", ")
+			if int(b.n) > len(b.samples) {
+				names += ", …"
+			}
+			part += " (" + names + ")"
+		}
+		parts = append(parts, part)
+	}
+	return strings.Join(parts, ", ")
 }
 
 func newNotebooksPullCommand() *cobra.Command {
