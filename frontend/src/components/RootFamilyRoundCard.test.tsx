@@ -232,6 +232,24 @@ describe("RootFamilyRoundCard", () => {
     expect(within(other).queryByText("+")).not.toBeInTheDocument();
   });
 
+  // quiz-ui-invariants U4: a root's 🔊 appears once the roots are revealed
+  // (the feedback), never while sorting or naming, where no root is shown.
+  it("offers each root's pronunciation only in the feedback, on the root and its words' root parts", async () => {
+    vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(response);
+    renderCard();
+    expect(screen.queryByTestId("root-pronounce")).not.toBeInTheDocument();
+    sortAll();
+    nameGroups();
+    expect(screen.queryByTestId("root-pronounce")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+
+    const glorbCard = (await screen.findAllByTestId("root-family-feedback"))[0];
+    // The family header and glorbify's breakdown both name the root.
+    expect(within(glorbCard).getAllByRole("button", { name: "Play Latin pronunciation of glorbare" })).toHaveLength(2);
+    expect(within(glorbCard).queryByRole("button", { name: /pronunciation of -ify/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play Latin pronunciation of vexanare" })).toBeInTheDocument();
+  });
+
   it("shows the error code of a failed submit and stays on the round", async () => {
     vi.mocked(quizClient.submitRootFamilyRound).mockRejectedValue(
       new ConnectError("Couldn't save this round. (Error RFQ-101)", Code.Internal),

@@ -8,11 +8,13 @@ vi.mock("@/lib/client", () => ({
   notebookClient: {
     getNotebookDetail: vi.fn(),
     exportNotebookPDF: vi.fn(),
+    getEtymologyNotebook: vi.fn(),
   },
   quizClient: {
     skipWord: vi.fn(),
     resumeWord: vi.fn(),
     getQuizOptions: vi.fn().mockResolvedValue({ notebooks: [] }),
+    getPronunciation: vi.fn(),
   },
   QuizType: {
     UNSPECIFIED: 0,
@@ -447,5 +449,39 @@ describe("NotebookDetailPage — story detail (flashcard notebook)", () => {
       expect(screen.getByText("serendipity")).toBeInTheDocument();
       expect(screen.getByText("a happy accident")).toBeInTheDocument();
     });
+  });
+});
+
+describe("NotebookDetailPage — word origins", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  // quiz-ui-invariants U4: a word card's origin chips offer each root's
+  // pronunciation (beside the chip's link, so a tap doesn't navigate), not
+  // a prefix's.
+  it("offers a pronunciation beside each root chip of a word's origins", async () => {
+    vi.mocked(client.quizClient.getQuizOptions).mockResolvedValueOnce({
+      notebooks: [{ notebookId: "etym-1", name: "Roots", kind: "Etymology" }],
+    } as never);
+    vi.mocked(client.notebookClient.getEtymologyNotebook).mockResolvedValue({
+      definitions: [
+        {
+          expression: "serendipity",
+          notebookName: "Vocab Cards",
+          originParts: [
+            { origin: "sub", type: "prefix", language: "Latin", meaning: "under" },
+            { origin: "facere", type: "root", language: "Latin", meaning: "to make" },
+          ],
+        },
+      ],
+    } as never);
+    vi.mocked(client.notebookClient.getNotebookDetail).mockResolvedValue(mockFlashcardNotebook as never);
+    renderPage();
+    await waitFor(() => expect(screen.getByText("English Vocabulary")).toBeInTheDocument());
+    fireEvent.click(screen.getByText("English Vocabulary"));
+
+    const button = await screen.findByRole("button", { name: "Play Latin pronunciation of facere" });
+    expect(button.closest("a")).toBeNull();
+    expect(screen.getByText("facere").closest("a")).toHaveAttribute("href", "/notebooks/etymology/etym-1?origin=facere");
+    expect(screen.queryByRole("button", { name: /pronunciation of sub$/ })).not.toBeInTheDocument();
   });
 });

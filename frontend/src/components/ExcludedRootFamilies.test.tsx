@@ -33,6 +33,11 @@ describe("ExcludedRootFamilies", () => {
     expect(quizClient.resumeRootFamily).toHaveBeenLastCalledWith({ key: plimtKey });
   });
 
+  it("offers each excluded root's pronunciation in its language", () => {
+    render(<ChakraProvider value={defaultSystem}><ExcludedRootFamilies families={excluded} /></ChakraProvider>);
+    expect(screen.getByRole("button", { name: "Play Greek pronunciation of plimtor" })).toBeInTheDocument();
+  });
+
   it("renders nothing when no family is excluded", () => {
     const { container } = render(<ChakraProvider value={defaultSystem}><ExcludedRootFamilies families={[]} /></ChakraProvider>);
     expect(container.textContent).toBe("");
