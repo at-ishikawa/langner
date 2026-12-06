@@ -50,3 +50,19 @@ Feature: Root Family Quiz
     Then the root family "scribo" is not sorted correctly
     And the feedback says "inscribe" was put in "Group 2" but belongs to "scribo"
     And the root family "dico" is named correctly
+
+  Scenario: Play a root's pronunciation from the Roots feedback
+    The first play generates the root's audio (the mock speaker returns a
+    short silent clip) and stores it for every user; the button reports when
+    the browser starts playing it.
+    Given I am on the Quiz page
+    When I choose the "Roots" quiz mode
+    And I select the "Word Stems" notebook
+    And I start the quiz
+    And I sort the root family words
+    And I go on to name the groups
+    And I name the root of the group with "describe" as "write"
+    And I name the root of the group with "dictate" as "say"
+    And I check the root family answers
+    And I play the pronunciation of the root "scribo"
+    Then the root "scribo" is pronounced without an error
