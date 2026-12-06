@@ -165,3 +165,42 @@ func TestFallback_RateLimitedBatch_RetriesWholeBatchOnce(t *testing.T) {
 	assert.Equal(t, 1, primary.batchCalls)
 	assert.Equal(t, 1, secondary.batchCalls, "exactly one secondary batch call, not per-item")
 }
+
+// fakeSpeaker returns a preset error and tags its speech with its name.
+type fakeSpeaker struct {
+	name  string
+	err   error
+	calls int
+}
+
+func (f *fakeSpeaker) Speak(context.Context, inference.SpeechRequest) (inference.Speech, error) {
+	f.calls++
+	return inference.Speech{Provider: f.name}, f.err
+}
+
+func TestSpeaker_Speak(t *testing.T) {
+	tests := []struct {
+		name           string
+		primaryErr     error
+		wantProvider   string
+		wantSecondary  int
+		wantErrPresent bool
+	}{
+		{name: "primary succeeds", wantProvider: "primary"},
+		{name: "rate limit falls back", primaryErr: &inference.ProviderError{StatusCode: 429}, wantProvider: "secondary", wantSecondary: 1},
+		{name: "quota falls back", primaryErr: &inference.ProviderError{StatusCode: 403, Code: "insufficient_quota"}, wantProvider: "secondary", wantSecondary: 1},
+		{name: "invalid key does not fall back", primaryErr: &inference.ProviderError{StatusCode: 401, Code: "invalid_api_key"},
+			wantProvider: "primary", wantErrPresent: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			primary := &fakeSpeaker{name: "primary", err: tt.primaryErr}
+			secondary := &fakeSpeaker{name: "secondary"}
+			got, err := NewSpeaker(primary, secondary).Speak(context.Background(), inference.SpeechRequest{Text: "facere"})
+			assert.Equal(t, tt.wantErrPresent, err != nil)
+			assert.Equal(t, tt.wantProvider, got.Provider)
+			assert.Equal(t, 1, primary.calls)
+			assert.Equal(t, tt.wantSecondary, secondary.calls)
+		})
+	}
+}

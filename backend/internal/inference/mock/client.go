@@ -139,3 +139,24 @@ func (c *Client) LookupWord(_ context.Context, params inference.LookupWordReques
 		},
 	}, nil
 }
+
+// Speaker is the mock-mode inference.Speaker: it returns a short silent WAV
+// with no network call, so e2e and keyless dev can play a pronunciation.
+type Speaker struct{}
+
+func NewSpeaker() *Speaker {
+	return &Speaker{}
+}
+
+// Speak returns 0.1 s of silence at 24 kHz, whatever the word.
+func (s *Speaker) Speak(context.Context, inference.SpeechRequest) (inference.Speech, error) {
+	const sampleRate = 24000
+	pcm := make([]byte, sampleRate/10*2)
+	return inference.Speech{
+		Audio:    inference.WAVFromPCM16(pcm, sampleRate),
+		MimeType: "audio/wav",
+		Provider: "mock",
+		Model:    "mock",
+		Voice:    "silent",
+	}, nil
+}

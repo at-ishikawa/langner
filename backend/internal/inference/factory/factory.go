@@ -173,3 +173,43 @@ func (r *Resolver) buildClient(ctx context.Context, userID int64) (inference.Cli
 	}
 	return primary, nil
 }
+
+// buildSpeaker constructs the speech generator for provider with retries
+// internal retries.
+func buildSpeaker(provider, apiKey string, retries uint) (inference.Speaker, error) {
+	switch provider {
+	case inference.ProviderOpenAI:
+		return openai.NewSpeaker(apiKey, retries), nil
+	case inference.ProviderGemini:
+		return gemini.NewSpeaker(apiKey, retries), nil
+	default:
+		return nil, fmt.Errorf("unsupported provider %q", provider)
+	}
+}
+
+// ResolveSpeaker returns the speech generator backed by the user's own
+// credentials, in the same provider order as grading: the primary first and,
+// with a second provider, a rate-limit/quota fallback to it (the primary then
+// gets no internal retries). It implements inference.SpeakerResolver. Speech is
+// generated at most once per root for all users, so it is not cached.
+func (r *Resolver) ResolveSpeaker(ctx context.Context, userID int64) (inference.Speaker, error) {
+	creds, err := r.credentials.DecryptedCredentials(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("get credentials: %w", err)
+	}
+	if len(creds) == 0 {
+		return nil, inference.ErrNoCredential
+	}
+	if len(creds) == 1 {
+		return buildSpeaker(creds[0].Provider, creds[0].APIKey, inference.DefaultMaxRetryAttempts)
+	}
+	primary, err := buildSpeaker(creds[0].Provider, creds[0].APIKey, 0)
+	if err != nil {
+		return nil, err
+	}
+	secondary, err := buildSpeaker(creds[1].Provider, creds[1].APIKey, inference.DefaultMaxRetryAttempts)
+	if err != nil {
+		return nil, err
+	}
+	return fallback.NewSpeaker(primary, secondary), nil
+}
