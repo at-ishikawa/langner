@@ -88,7 +88,52 @@ message PushNotebookRequest {
 
 message PushNotebookResponse {
   string notebook_id = 1;                // the minted / confirmed nb_ id
-  map<string, int32> imported_rows = 2;  // per-table counts from the importer
+  // Counts of rows the push created: "notes" is the number of NEW vocabulary
+  // note rows, not the content that changed (see changes). Kept for older CLIs.
+  map<string, int32> imported_rows = 2;
+  PushAction action = 3;
+  // How an existing notebook was picked as the target. UNSPECIFIED when the
+  // push created a new notebook.
+  PushMatch matched_by = 4;
+  // What the push changed against the stored content, one entry per kind with
+  // at least one added, changed or removed item. Empty for UNCHANGED.
+  repeated PushChange changes = 5;
+}
+
+// PushAction is what a push did to the target notebook.
+enum PushAction {
+  PUSH_ACTION_UNSPECIFIED = 0;
+  // A new notebook id was minted.
+  PUSH_ACTION_CREATED = 1;
+  // An existing notebook was updated in place and its content changed.
+  PUSH_ACTION_UPDATED = 2;
+  // An existing notebook already held exactly this bundle; nothing was written.
+  PUSH_ACTION_UNCHANGED = 3;
+}
+
+// PushMatch is how a push picked an existing notebook to update.
+enum PushMatch {
+  PUSH_MATCH_UNSPECIFIED = 0;
+  // The request's notebook_id (`--id`).
+  PUSH_MATCH_EXPLICIT_ID = 1;
+  // The `id:` the bundle's index.yml declares.
+  PUSH_MATCH_DECLARED_ID = 2;
+  // The caller's only notebook with the bundle's display name.
+  PUSH_MATCH_DISPLAY_NAME = 3;
+}
+
+// PushChange counts the items of one kind ("files", "definitions",
+// "vocabulary", "origins", "scenes", "corrections") a push added, changed or
+// removed. The *_samples fields carry the first few item keys of each bucket
+// (at most 5), so the counts can be larger than the samples.
+message PushChange {
+  string kind = 1;
+  int32 added = 2;
+  int32 changed = 3;
+  int32 removed = 4;
+  repeated string added_samples = 5;
+  repeated string changed_samples = 6;
+  repeated string removed_samples = 7;
 }
 
 message DeleteNotebookRequest {
