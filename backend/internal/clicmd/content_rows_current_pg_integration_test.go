@@ -169,7 +169,7 @@ func TestImportShippedContent_RebuildsChangedNotebook_LivePostgres_Integration(t
 	assert.Equal(t, 0, f.sync(t), "an unchanged notebook is skipped")
 	assert.Equal(t, before, read(), "an unchanged notebook's rows are not rewritten")
 
-	// --force rebuilds a named notebook even when unchanged.
+	// A notebook named in force is rebuilt even when unchanged.
 	assert.Equal(t, 1, f.sync(t, vocabularyID))
 	assert.NotEqual(t, before.Rows, read().Rows)
 	assert.Equal(t, wantOrigins, f.origins(t))
