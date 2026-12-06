@@ -98,8 +98,8 @@ describe("QuizHubPage", () => {
     });
     expect(screen.getByText("Freeform")).toBeInTheDocument();
     // Standard and Reverse are directions of one option, not separate options.
-    expect(screen.queryByText("Standard")).not.toBeInTheDocument();
-    expect(screen.queryByText("Reverse")).not.toBeInTheDocument();
+    expect(screen.queryByText("Word → Meaning")).not.toBeInTheDocument();
+    expect(screen.queryByText("Meaning → Word")).not.toBeInTheDocument();
   });
 
   it("selecting notebook words shows Standard, Reverse and Roots, all ticked, and Start", async () => {
@@ -108,8 +108,8 @@ describe("QuizHubPage", () => {
       expect(screen.getByText("Notebook words")).toBeInTheDocument();
     });
     fireEvent.click(screen.getByText("Notebook words"));
-    expect(screen.getByRole("checkbox", { name: /Standard/ })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /Reverse/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Word → Meaning/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Meaning → Word/ })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /Roots/ })).toBeChecked();
     expect(screen.getByText("See a word, type its meaning")).toBeInTheDocument();
     expect(screen.getByText("See a meaning, type the word")).toBeInTheDocument();

@@ -312,15 +312,25 @@ When("I reach the root family relearn round", async ({ page }) => {
   throw new Error("no root family round in the Relearn session");
 });
 
+// The features name the quiz types Standard / Reverse; the screen shows them
+// by direction.
+const relearnTypeTitle: Record<string, string> = {
+  Standard: "Word → Meaning",
+  Reverse: "Meaning → Word",
+  Grammar: "Grammar",
+  Roots: "Roots",
+};
 const relearnTypeBox = (page: Page, name: string) =>
-  page.getByRole("group", { name: "Quiz types to relearn" }).getByRole("checkbox", { name: new RegExp(`^${name}`) });
+  page
+    .getByRole("group", { name: "Quiz types to relearn" })
+    .getByRole("checkbox", { name: new RegExp(`^${relearnTypeTitle[name]}`) });
 // relearnTypeLabel is what the learner taps: the visible label, not the
 // visually hidden input.
 const relearnTypeLabel = (page: Page, name: string) =>
   page
     .getByRole("group", { name: "Quiz types to relearn" })
     .locator('label[data-scope="checkbox"][data-part="root"]')
-    .filter({ hasText: new RegExp(`^${name}`) });
+    .filter({ hasText: new RegExp(`^${relearnTypeTitle[name]}`) });
 
 Then("I see nothing to relearn", async ({ page }) => {
   await expect(page.getByText("Nothing to relearn.", { exact: true })).toBeVisible();

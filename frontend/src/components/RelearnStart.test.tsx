@@ -187,7 +187,7 @@ describe("RelearnStart", () => {
       startRelearnQuiz.mockResolvedValue(pool);
       renderStart();
       expect(await screen.findByText("4 words and 1 root family to relearn")).toBeInTheDocument();
-      for (const [name, count] of [[/^Standard/, "(1 word)"], [/^Reverse/, "(2 words)"], [/^Grammar/, "(1 word)"], [/^Roots/, "(1 root family)"]] as const) {
+      for (const [name, count] of [[/^Word → Meaning/, "(1 word)"], [/^Meaning → Word/, "(2 words)"], [/^Grammar/, "(1 word)"], [/^Roots/, "(1 root family)"]] as const) {
         expect(box(name)).toBeChecked();
         expect(box(name).closest("label")).toHaveTextContent(count);
       }
@@ -198,7 +198,7 @@ describe("RelearnStart", () => {
       const user = userEvent.setup();
       const { unmount } = renderStart();
       await screen.findByText("4 words and 1 root family to relearn");
-      await user.click(box(/^Standard/));
+      await user.click(box(/^Word → Meaning/));
       await user.click(box(/^Grammar/));
       await user.click(box(/^Roots/));
       expect(screen.getByText("2 words to relearn")).toBeInTheDocument();
@@ -209,8 +209,8 @@ describe("RelearnStart", () => {
       unmount();
       renderStart();
       await screen.findByText("2 words to relearn");
-      expect(box(/^Reverse/)).toBeChecked();
-      expect(box(/^Standard/)).not.toBeChecked();
+      expect(box(/^Meaning → Word/)).toBeChecked();
+      expect(box(/^Word → Meaning/)).not.toBeChecked();
       expect(box(/^Roots/)).not.toBeChecked();
     });
 
@@ -219,10 +219,10 @@ describe("RelearnStart", () => {
       const user = userEvent.setup();
       renderStart();
       await screen.findByText("1 word to relearn");
-      await user.click(box(/^Standard/));
+      await user.click(box(/^Word → Meaning/));
       expect(screen.getByText("Nothing to relearn in the ticked quiz types.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
-      for (const name of [/^Reverse/, /^Grammar/, /^Roots/]) await user.click(box(name));
+      for (const name of [/^Meaning → Word/, /^Grammar/, /^Roots/]) await user.click(box(name));
       expect(screen.getByText("Pick at least one quiz type.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
     });

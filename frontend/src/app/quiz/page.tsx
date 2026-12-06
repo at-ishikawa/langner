@@ -31,6 +31,7 @@ import RelearnStart from "@/components/RelearnStart";
 import GrammarStart from "@/components/GrammarStart";
 import ExcludedRootFamilies from "@/components/ExcludedRootFamilies";
 import { useSession } from "@/components/SessionProvider";
+import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
 
 type Tab = "vocabulary" | "relearn" | "grammar";
 // "words" is the Notebook words session: Standard cards, Reverse cards and
@@ -83,8 +84,8 @@ const vocabularyModes: { key: VocabMode; title: string; description: string }[] 
 ];
 
 const partOptions: { key: Part; title: string; description: string }[] = [
-  { key: "standard", title: "Standard", description: "See a word, type its meaning" },
-  { key: "reverse", title: "Reverse", description: "See a meaning, type the word" },
+  { key: "standard", title: WORD_TO_MEANING, description: "See a word, type its meaning" },
+  { key: "reverse", title: MEANING_TO_WORD, description: "See a meaning, type the word" },
   { key: "roots", title: "Roots", description: "Sort words by their root and name it" },
 ];
 
@@ -93,7 +94,7 @@ const partOptions: { key: Part; title: string; description: string }[] = [
 // feedback lists every word of a family with its meaning, so asked earlier it
 // would give away word answers).
 const sessionOrder: Part[] = ["reverse", "standard", "roots"];
-const partTitle: Record<Part, string> = { standard: "Standard", reverse: "Reverse", roots: "Roots" };
+const partTitle: Record<Part, string> = { standard: WORD_TO_MEANING, reverse: MEANING_TO_WORD, roots: "Roots" };
 
 // countText is a picker row's count: one total of what the ticked parts ask
 // (words for the directions plus root families for Roots). The line above
@@ -119,9 +120,9 @@ function selectionText(words: number, roots: number, wordsOn: boolean, rootsOn: 
 // partsHint says what the ticked parts ask, in session order.
 function partsHint(parts: Record<Part, boolean>): string {
   const ticked = sessionOrder.filter((p) => parts[p]);
-  if (ticked.length === 0) return "Choose at least one: Standard, Reverse or Roots.";
+  if (ticked.length === 0) return `Choose at least one: ${WORD_TO_MEANING}, ${MEANING_TO_WORD} or Roots.`;
   if (ticked.length === 1) return "Tick more to ask them in one session.";
-  const both = parts.standard && parts.reverse ? " A word due both ways is asked once, in Standard." : "";
+  const both = parts.standard && parts.reverse ? ` A word due both ways is asked once, as ${WORD_TO_MEANING}.` : "";
   return `One session asks ${ticked.map((p) => partTitle[p]).join(", then ")}.${both}`;
 }
 
@@ -551,8 +552,8 @@ export default function QuizHubPage() {
     const multiPart = Number(parts.standard) + Number(parts.reverse) + Number(parts.roots) > 1;
     const failures: string[] = [];
     const results = [
-      ["Standard", standardRes],
-      ["Reverse", reverseRes],
+      [WORD_TO_MEANING, standardRes],
+      [MEANING_TO_WORD, reverseRes],
       ["Roots", rootsRes],
     ] as const;
     for (const [label, res] of results) {

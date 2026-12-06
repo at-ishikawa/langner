@@ -11,6 +11,7 @@ import {
   type RelearnRootFamilyRound,
 } from "@/lib/client";
 import { relearnCountLabel, useRelearnStore } from "@/store/relearnStore";
+import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
 
 // The look-back window, in whole hours: the server accepts 1..MAX_WINDOW_HOURS
 // (rejecting anything else with RLN-104) and uses DEFAULT_WINDOW_HOURS for 0.
@@ -26,8 +27,8 @@ export const WINDOW_STORAGE_KEY = "langner.relearnWindowHours";
 // missed in the Roots quiz.
 export type RelearnPart = "standard" | "reverse" | "grammar" | "roots";
 const relearnParts: { key: RelearnPart; title: string }[] = [
-  { key: "standard", title: "Standard" },
-  { key: "reverse", title: "Reverse" },
+  { key: "standard", title: WORD_TO_MEANING },
+  { key: "reverse", title: MEANING_TO_WORD },
   { key: "grammar", title: "Grammar" },
   { key: "roots", title: "Roots" },
 ];

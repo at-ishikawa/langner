@@ -151,12 +151,12 @@ describe("VocabularyQuizPage combined session", () => {
     renderPage();
 
     // Reverse first: the meaning is the prompt and the word stays masked.
-    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Reverse · type the word");
+    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Meaning → Word · type the word");
     expect(screen.getByRole("heading", { name: "to become angry" })).toBeInTheDocument();
     expect(screen.getByText("He ______ when he heard the news.")).toBeInTheDocument();
     await answer(user, "lose one's temper");
 
-    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Standard · type the meaning");
+    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Word → Meaning · type the meaning");
     expect(screen.getByRole("heading", { name: "break the ice" })).toBeInTheDocument();
     await answer(user, "to start a conversation");
     expect(screen.getByRole("heading", { name: "hit the road" })).toBeInTheDocument();
@@ -175,7 +175,7 @@ describe("VocabularyQuizPage combined session", () => {
 
     // Each result is labeled with its direction.
     const labels = screen.getAllByTestId("result-quiz-type").map((el) => el.textContent);
-    expect(labels.sort()).toEqual(["Reverse", "Standard", "Standard"]);
+    expect(labels.sort()).toEqual(["Meaning → Word", "Word → Meaning", "Word → Meaning"]);
     const state = useQuizStore.getState();
     expect(state.reverseResults.map((r) => r.expression)).toEqual(["lose one's temper"]);
     expect(state.results.map((r) => r.entry)).toEqual(["break the ice", "hit the road"]);
@@ -367,7 +367,7 @@ describe("VocabularyQuizPage combined session", () => {
     await answer(user, "lose one's temper");
     await answer(user, "to leave");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Standard: grader unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Word → Meaning: grader unavailable");
     // Nothing is shown as graded until the whole batch is.
     expect(useQuizStore.getState().reverseResults).toEqual([]);
 
@@ -414,7 +414,7 @@ describe("VocabularyQuizPage combined session", () => {
     expect(within(section).getByText("hit the road")).toBeInTheDocument();
     expect(within(section).getByText("to leave")).toBeInTheDocument();
     expect(within(section).getAllByTestId("result-quiz-type").map((el) => el.textContent).sort())
-      .toEqual(["Reverse", "Standard"]);
+      .toEqual(["Meaning → Word", "Word → Meaning"]);
     expect(within(section).getAllByRole("alert").map((el) => el.textContent).sort())
       .toEqual([standardMessage, notSavedMessage].sort());
     expect(within(section).queryByRole("button", { name: /Mark as|Exclude/ })).toBeNull();
@@ -593,16 +593,16 @@ describe("VocabularyQuizPage with Roots", () => {
 
     // Reverse first, then Standard; the Roots round only after both.
     expect(screen.getByText("1 / 3")).toBeInTheDocument();
-    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Reverse · type the word");
+    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Meaning → Word · type the word");
     expect(screen.queryByRole("button", { name: "glorbify" })).not.toBeInTheDocument();
     await answer(user, "lose one's temper");
-    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Standard · type the meaning");
+    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Word → Meaning · type the meaning");
     expect(screen.queryByRole("button", { name: "glorbify" })).not.toBeInTheDocument();
     await answer(user, "to leave");
 
     // The words' feedback, labeled by kind, then on to Roots (not the summary).
     await screen.findByRole("heading", { name: "Feedback" });
-    expect(screen.getAllByTestId("result-quiz-type").map((el) => el.textContent).sort()).toEqual(["Reverse", "Standard"]);
+    expect(screen.getAllByTestId("result-quiz-type").map((el) => el.textContent).sort()).toEqual(["Meaning → Word", "Word → Meaning"]);
     expect(screen.queryByRole("button", { name: "See summary" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
@@ -662,7 +662,7 @@ describe("VocabularyQuizPage with Roots", () => {
     expect(await screen.findByText("Answered: 2 (1 word, 1 root family)")).toBeInTheDocument();
     expect(screen.getByText("Correct: 2")).toBeInTheDocument();
     expect(screen.getByText("Incorrect: 0")).toBeInTheDocument();
-    expect(screen.getByTestId("result-quiz-type")).toHaveTextContent("Standard");
+    expect(screen.getByTestId("result-quiz-type")).toHaveTextContent("Word → Meaning");
     const roots = screen.getByTestId("root-family-results");
     expect(within(roots).getByRole("heading", { name: "Roots" })).toBeInTheDocument();
     expect(within(roots).getByText("glorpish")).toBeInTheDocument();

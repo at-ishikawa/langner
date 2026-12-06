@@ -312,8 +312,8 @@ Then(
   "the results list {int} Standard and {int} Reverse answers",
   async ({ page }, standard: number, reverse: number) => {
     const labels = page.getByTestId("result-quiz-type");
-    await expect(labels.filter({ hasText: /^Standard$/ })).toHaveCount(standard);
-    await expect(labels.filter({ hasText: /^Reverse$/ })).toHaveCount(reverse);
+    await expect(labels.filter({ hasText: /^Word → Meaning$/ })).toHaveCount(standard);
+    await expect(labels.filter({ hasText: /^Meaning → Word$/ })).toHaveCount(reverse);
   },
 );
 

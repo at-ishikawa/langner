@@ -28,6 +28,7 @@ import { standardResultToItem, reverseResultToItem } from "@/lib/quizResultItems
 import { useQuizResultActions } from "@/lib/useQuizResultActions";
 import { responseTimeSince } from "@/lib/responseTime";
 import { highlightExpression } from "@/lib/highlight";
+import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
 
 // The Notebook words session: Standard cards (see a word, type its meaning),
 // Reverse cards (see a meaning, type the word) and Roots rounds (sort words by
@@ -298,7 +299,7 @@ export default function VocabularyQuizPage() {
     if (reverseRes.status === "fulfilled") batch.reverse = reverseRes.value;
 
     const failures: string[] = [];
-    for (const [label, res] of [["Standard", standardRes], ["Reverse", reverseRes]] as const) {
+    for (const [label, res] of [[WORD_TO_MEANING, standardRes], [MEANING_TO_WORD, reverseRes]] as const) {
       if (res.status === "rejected") {
         const message = messageForRpcError(res.reason, "Couldn't grade your answers. Try again.");
         failures.push(combined ? `${label}: ${message}` : message);
@@ -568,7 +569,7 @@ export default function VocabularyQuizPage() {
               textAlign="center"
               data-testid="quiz-direction"
             >
-              {current.direction === "standard" ? "Standard · type the meaning" : "Reverse · type the word"}
+              {current.direction === "standard" ? `${WORD_TO_MEANING} · type the meaning` : `${MEANING_TO_WORD} · type the word`}
             </Text>
           )}
           {current.direction === "standard" ? (

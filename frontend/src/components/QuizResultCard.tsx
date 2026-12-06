@@ -6,6 +6,7 @@ import { WordDetailView } from "./WordDetailView";
 import { OriginBreakdown, type OriginPartDisplay } from "./OriginBreakdown";
 import { PronounceButton } from "./PronounceButton";
 import { ResultCardActions, type ResultAction } from "./ResultCardActions";
+import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
 
 export type { OriginPartDisplay };
 
@@ -92,8 +93,8 @@ function StatusChip({ kind }: StatusChipProps) {
 }
 
 const QUIZ_TYPE_LABEL: Record<ResultQuizType, string> = {
-  standard: "Standard",
-  reverse: "Reverse",
+  standard: WORD_TO_MEANING,
+  reverse: MEANING_TO_WORD,
   freeform: "Freeform",
 };
 
@@ -131,6 +132,8 @@ export function QuizResultCard({
     notSaved: "orange.emphasized",
   }[statusKind];
 
+  const leadWithAnswer = item.quizType === "standard";
+
   // "Your answer" chip styling
   const answerChipBg = item.saveError ? "bg.muted" : item.correct ? "green.subtle" : "red.subtle";
   const answerChipBorder = item.saveError ? "border" : item.correct ? "green.emphasized" : "red.emphasized";
@@ -158,11 +161,33 @@ export function QuizResultCard({
           {QUIZ_TYPE_LABEL[item.quizType]}
         </Text>
       )}
+      {/* A Word → Meaning answer is the typed MEANING, so the card leads with
+          it and its mark; the word it was for follows. In the other quizzes
+          the learner typed (or recalled) the word itself. */}
+      {leadWithAnswer && (
+        <Box display="flex" alignItems="center" gap={2} mb={1} data-testid="result-typed-meaning">
+          <StatusChip kind={statusKind} />
+          <Text fontWeight="bold" flex="1" minW={0} css={{ overflowWrap: "anywhere" }}>
+            {item.userAnswer ? <>&ldquo;{item.userAnswer}&rdquo;</> : "(no answer)"}
+            {item.isOverridden && (
+              <Text as="span" fontSize="xs" color="fg.muted" fontStyle="italic" fontWeight="normal">
+                {" "}(overridden)
+              </Text>
+            )}
+          </Text>
+        </Box>
+      )}
       <Box display="flex" alignItems="center" gap={2} mb={2}>
-        <StatusChip kind={statusKind} />
-        <Text fontWeight="bold" flex="1" minW={0}>
+        {leadWithAnswer ? (
+          <Text fontSize="sm" color="fg.muted" flexShrink={0}>
+            for:
+          </Text>
+        ) : (
+          <StatusChip kind={statusKind} />
+        )}
+        <Text fontWeight={leadWithAnswer ? "semibold" : "bold"} flex="1" minW={0}>
           {item.entry}
-          {item.isOverridden && (
+          {!leadWithAnswer && item.isOverridden && (
             <Text as="span" fontSize="xs" color="fg.muted" fontStyle="italic" fontWeight="normal">
               {" "}(overridden)
             </Text>
@@ -185,6 +210,11 @@ export function QuizResultCard({
 
       {/* Meaning (primary). Reason is appended with em-dash in italic muted. */}
       <Text fontSize="sm" mb={2}>
+        {leadWithAnswer && (
+          <Text as="span" fontSize="xs" color="fg.muted">
+            expected ·{" "}
+          </Text>
+        )}
         {item.meaning}
         {item.reason && (
           <Text as="span" color="fg.muted" fontStyle="italic">
@@ -194,8 +224,8 @@ export function QuizResultCard({
         )}
       </Text>
 
-      {/* Your-answer chip */}
-      {item.userAnswer && (
+      {/* Your-answer chip (a Word → Meaning answer already leads the card) */}
+      {!leadWithAnswer && item.userAnswer && (
         <Box
           display="inline-flex"
           alignItems="center"

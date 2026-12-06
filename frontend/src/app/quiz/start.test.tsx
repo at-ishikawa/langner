@@ -101,6 +101,10 @@ const toggle = (user: ReturnType<typeof userEvent.setup>, name: RegExp) =>
 const countOf = (name: string) =>
   screen.getByRole("checkbox", { name: new RegExp(name) }).closest("label")!.textContent;
 
+// partLabel is the checkbox label of a part, named internally Standard /
+// Reverse / Roots.
+const partLabel: Record<string, string> = { Standard: "Word → Meaning", Reverse: "Meaning → Word", Roots: "Roots" };
+
 // openWords opens Notebook words with exactly the parts ticked (every part is
 // ticked by default).
 async function openWords(ticked: string[] = ["Standard"]) {
@@ -109,7 +113,7 @@ async function openWords(ticked: string[] = ["Standard"]) {
   await waitFor(() => expect(screen.getByText("Notebook words")).toBeInTheDocument());
   await user.click(screen.getByText("Notebook words"));
   for (const part of ["Standard", "Reverse", "Roots"]) {
-    const box = screen.getByRole("checkbox", { name: new RegExp(`^${part}`) });
+    const box = screen.getByRole("checkbox", { name: new RegExp(`^${partLabel[part]}`) });
     if ((box as HTMLInputElement).checked !== ticked.includes(part)) await user.click(box);
   }
   return user;
@@ -161,8 +165,8 @@ describe("QuizHubPage notebook-words start", () => {
 
   it("starts a Reverse-only session with only the Reverse RPC", async () => {
     const user = await openWords();
-    await user.click(screen.getByRole("checkbox", { name: /^Standard/ }));
-    await user.click(screen.getByRole("checkbox", { name: /^Reverse/ }));
+    await user.click(screen.getByRole("checkbox", { name: /^Word → Meaning/ }));
+    await user.click(screen.getByRole("checkbox", { name: /^Meaning → Word/ }));
 
     await user.click(screen.getByRole("checkbox", { name: /English Phrases/ }));
     await user.click(screen.getByRole("button", { name: "Start" }));
@@ -178,8 +182,8 @@ describe("QuizHubPage notebook-words start", () => {
 
   it("starts a combined session: both RPCs, Reverse without the words Standard asks", async () => {
     const user = await openWords();
-    await user.click(screen.getByRole("checkbox", { name: /^Reverse/ }));
-    expect(screen.getByText(/A word due both ways is asked once, in Standard/)).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: /^Meaning → Word/ }));
+    expect(screen.getByText(/A word due both ways is asked once, as Word → Meaning/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("checkbox", { name: /English Phrases/ }));
     await user.click(screen.getByRole("button", { name: "Start" }));
@@ -203,9 +207,9 @@ describe("QuizHubPage notebook-words start", () => {
 
   it("can't start with neither direction selected", async () => {
     const user = await openWords();
-    await user.click(screen.getByRole("checkbox", { name: /^Standard/ }));
+    await user.click(screen.getByRole("checkbox", { name: /^Word → Meaning/ }));
 
-    expect(screen.getByText("Choose at least one: Standard, Reverse or Roots.")).toBeInTheDocument();
+    expect(screen.getByText("Choose at least one: Word → Meaning, Meaning → Word or Roots.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
     expect(screen.queryByText("English Phrases")).not.toBeInTheDocument();
   });
@@ -218,15 +222,15 @@ describe("QuizHubPage notebook-words start", () => {
     expect(countOf("English Phrases")).toContain("2");
     expect(countOf("Idioms")).toContain("4");
 
-    await user.click(screen.getByRole("checkbox", { name: /^Reverse/ }));
+    await user.click(screen.getByRole("checkbox", { name: /^Meaning → Word/ }));
     expect(countOf("English Phrases")).toMatch(/2$/);
     expect(countOf("Idioms")).toMatch(/5$/);
 
-    await user.click(screen.getByRole("checkbox", { name: /^Standard/ }));
+    await user.click(screen.getByRole("checkbox", { name: /^Word → Meaning/ }));
     expect(countOf("English Phrases")).toMatch(/1$/);
     expect(countOf("Idioms")).toMatch(/3$/);
 
-    await user.click(screen.getByRole("checkbox", { name: /^Standard/ }));
+    await user.click(screen.getByRole("checkbox", { name: /^Word → Meaning/ }));
     await user.click(screen.getByRole("checkbox", { name: /All notebooks/ }));
     expect(screen.getByText("7 words selected")).toBeInTheDocument();
   });
@@ -246,12 +250,12 @@ describe("QuizHubPage notebook-words start", () => {
   it("does not start a half session when one direction fails to load", async () => {
     vi.mocked(client.quizClient.startReverseQuiz).mockRejectedValue(new ConnectError("server unavailable", Code.Unavailable));
     const user = await openWords();
-    await user.click(screen.getByRole("checkbox", { name: /^Reverse/ }));
+    await user.click(screen.getByRole("checkbox", { name: /^Meaning → Word/ }));
     await user.click(screen.getByRole("checkbox", { name: /English Phrases/ }));
     await user.click(screen.getByRole("button", { name: "Start" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn't start the Reverse part: server unavailable",
+      "Couldn't start the Meaning → Word part: server unavailable",
     );
     expect(pushMock).not.toHaveBeenCalled();
     expect(useQuizStore.getState().flashcards).toEqual([]);
@@ -321,10 +325,10 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     renderPage();
     await waitFor(() => expect(screen.getByText("Notebook words")).toBeInTheDocument());
     await userEvent.setup().click(screen.getByText("Notebook words"));
-    for (const part of [/^Standard/, /^Reverse/, /^Roots/]) {
+    for (const part of [/^Word → Meaning/, /^Meaning → Word/, /^Roots/]) {
       expect(screen.getByRole("checkbox", { name: part })).toBeChecked();
     }
-    expect(screen.getByText("One session asks Reverse, then Standard, then Roots. A word due both ways is asked once, in Standard.")).toBeInTheDocument();
+    expect(screen.getByText("One session asks Meaning → Word, then Word → Meaning, then Roots. A word due both ways is asked once, as Word → Meaning.")).toBeInTheDocument();
     expect(client.quizClient.getRootFamilyOptions).toHaveBeenCalledTimes(1);
     // Idioms: 5 words (Standard + Reverse, a word due both ways once) + 2 root families.
     expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
@@ -370,7 +374,7 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     await screen.findByRole("checkbox", { name: /Word Roots/ });
     expect(rowOrder()).toEqual(["Word Roots", "Idioms"]);
 
-    await user.click(screen.getByRole("checkbox", { name: /^Standard/ }));
+    await user.click(screen.getByRole("checkbox", { name: /^Word → Meaning/ }));
     expect(rowOrder()).toEqual(["Word Roots", "English Phrases", "Idioms"]);
 
     await user.click(screen.getByRole("checkbox", { name: /^Roots/ }));
@@ -382,8 +386,8 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     renderPage();
     const roots = await screen.findByRole("checkbox", { name: /^Roots/ });
     expect(roots).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /^Standard/ })).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /^Reverse/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /^Word → Meaning/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /^Meaning → Word/ })).not.toBeChecked();
     expect(client.quizClient.getRootFamilyOptions).toHaveBeenCalledTimes(1);
     // The excluded families stay reachable under the Roots checkbox.
     expect(await screen.findByText("Excluded root families")).toBeInTheDocument();
@@ -394,7 +398,7 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
   it("starts a Roots-only session with only the Roots RPC, including a notebook that has no words", async () => {
     const user = await openWords();
     await toggle(user, /^Roots/);
-    await toggle(user, /^Standard/);
+    await toggle(user, /^Word → Meaning/);
 
     // Only notebooks with root families due are listed, counted in roots.
     expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
@@ -426,7 +430,7 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     expect(countOf("English Phrases")).toMatch(/2$/);
     expect(countOf("Idioms")).toMatch(/6$/);
     expect(countOf("Word Roots")).toMatch(/1$/);
-    expect(screen.getByText("One session asks Standard, then Roots.")).toBeInTheDocument();
+    expect(screen.getByText("One session asks Word → Meaning, then Roots.")).toBeInTheDocument();
 
     await toggle(user, /All notebooks/);
     expect(screen.getByText("9 items selected (6 words, 3 root families)")).toBeInTheDocument();
@@ -452,10 +456,10 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
 
   it("starts all three, with section counts and narrowing that include root families", async () => {
     const user = await openWords();
-    await toggle(user, /^Reverse/);
+    await toggle(user, /^Meaning → Word/);
     await toggle(user, /^Roots/);
     expect(
-      await screen.findByText("One session asks Reverse, then Standard, then Roots. A word due both ways is asked once, in Standard."),
+      await screen.findByText("One session asks Meaning → Word, then Word → Meaning, then Roots. A word due both ways is asked once, as Word → Meaning."),
     ).toBeInTheDocument();
     expect(countOf("Idioms")).toMatch(/7$/);
 

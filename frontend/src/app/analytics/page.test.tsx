@@ -25,7 +25,7 @@ function trendsResponse() {
         period: "2026-06-01",
         series: [
           { groupKey: "notebook", groupLabel: "Notebook", attempts: 12, wordsTested: 8, wordsLearned: 3, levelUps: 2, lapses: 0 },
-          { groupKey: "reverse", groupLabel: "Reverse", attempts: 4, wordsTested: 3, wordsLearned: 1, levelUps: 1, lapses: 0 },
+          { groupKey: "reverse", groupLabel: "Meaning → Word", attempts: 4, wordsTested: 3, wordsLearned: 1, levelUps: 1, lapses: 0 },
         ],
       },
     ],
