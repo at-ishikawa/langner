@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/datasync"
 	"github.com/at-ishikawa/langner/internal/notebook"
@@ -67,7 +69,9 @@ func rewriteTopLevelID(content []byte, newID string) []byte {
 // nb_ id (create) or confirms ownership (update), parses the bundle, stores its
 // content rows + a private ownership row transactionally, then creates the
 // notes its words need so the notebook is immediately quizzable by the caller.
-// Private by default.
+// Private by default. The response says whether the push created, updated or
+// left the notebook unchanged, how an existing notebook was matched, and what
+// changed per kind of item.
 func (h *NotebookHandler) PushNotebook(
 	ctx context.Context,
 	req *connect.Request[apiv1.PushNotebookRequest],
@@ -128,6 +132,9 @@ func (h *NotebookHandler) PushNotebook(
 	notebookID := strings.TrimSpace(msg.NotebookId)
 	storedSource := "user"
 	visibility := notebook.VisibilityPrivate
+	// matchedBy records which of the three cases picked an existing notebook;
+	// it stays UNSPECIFIED when the push mints a new one.
+	var matchedBy apiv1.PushMatch
 
 	// Display name (used both as the stored name and as the name-match key).
 	name := meta.Name
@@ -202,6 +209,7 @@ func (h *NotebookHandler) PushNotebook(
 		if !claimed {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("notebook %s not found", notebookID))
 		}
+		matchedBy = apiv1.PushMatch_PUSH_MATCH_EXPLICIT_ID
 	default:
 		// No explicit --id: try a declared id the caller owns (claimed shipped
 		// notebook), else match by display name, else mint a fresh id.
@@ -212,6 +220,9 @@ func (h *NotebookHandler) PushNotebook(
 				return nil, cerr
 			}
 			claimed = c
+			if claimed {
+				matchedBy = apiv1.PushMatch_PUSH_MATCH_DECLARED_ID
+			}
 		}
 		if !claimed {
 			c, cerr := claimByName(name)
@@ -219,6 +230,9 @@ func (h *NotebookHandler) PushNotebook(
 				return nil, cerr
 			}
 			claimed = c
+			if claimed {
+				matchedBy = apiv1.PushMatch_PUSH_MATCH_DISPLAY_NAME
+			}
 		}
 		if !claimed {
 			if notebookID, err = notebook.MintNotebookID(); err != nil {
@@ -266,12 +280,38 @@ func (h *NotebookHandler) PushNotebook(
 		ContentHash: notebook.HashBundle(files),
 		ByteSize:    notebook.BundleBytes(files),
 	}
-	if err := h.store.PushBundle(ctx, nb, content); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("store notebook: %w", err))
+	// Report what the push does before writing: a claimed notebook already
+	// stored at this bundle hash (rows built from it) is UNCHANGED and is not
+	// rewritten; otherwise diff the stored content (read-only) against the
+	// pushed content and store it.
+	action := apiv1.PushAction_PUSH_ACTION_CREATED
+	var changes []notebook.ContentChange
+	if matchedBy != apiv1.PushMatch_PUSH_MATCH_UNSPECIFIED {
+		current, cerr := h.store.ContentCurrent(ctx, notebookID, nb.ContentHash)
+		if cerr != nil {
+			return nil, pushCompareError(ctx, apperr.PushContentCheckFailed, cerr, notebookID)
+		}
+		action = apiv1.PushAction_PUSH_ACTION_UPDATED
+		if current {
+			action = apiv1.PushAction_PUSH_ACTION_UNCHANGED
+		}
+	}
+	if action != apiv1.PushAction_PUSH_ACTION_UNCHANGED {
+		stored, _, lerr := h.store.LoadContent(ctx, notebookID)
+		if lerr != nil {
+			return nil, pushCompareError(ctx, apperr.PushCompareFailed, lerr, notebookID)
+		}
+		if changes, err = notebook.DiffContent(stored, content); err != nil {
+			return nil, pushCompareError(ctx, apperr.PushCompareFailed, err, notebookID)
+		}
+		if err := h.store.PushBundle(ctx, nb, content); err != nil {
+			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("store notebook: %w", err))
+		}
 	}
 
 	// Create the notes the notebook's words need so it is quizzable and its
-	// learning logs resolve. Additive: existing notes are kept.
+	// learning logs resolve. Additive: existing notes are kept. Runs for an
+	// UNCHANGED push too, so notes missing for any reason are still created.
 	importedNotes, ierr := datasync.EnsureContentNotes(ctx, h.db, content)
 	if ierr != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("import notebook: %w", ierr))
@@ -280,7 +320,45 @@ func (h *NotebookHandler) PushNotebook(
 	return connect.NewResponse(&apiv1.PushNotebookResponse{
 		NotebookId:   notebookID,
 		ImportedRows: map[string]int32{"notes": int32(importedNotes)},
+		Action:       action,
+		MatchedBy:    matchedBy,
+		Changes:      pushChanges(changes),
 	}), nil
+}
+
+// pushChangeSamples caps the item keys a PushChange lists per bucket, so the
+// response stays small however much a push changes; the counts are exact.
+const pushChangeSamples = 5
+
+// pushChanges converts a content diff to the response's per-kind summary.
+func pushChanges(changes []notebook.ContentChange) []*apiv1.PushChange {
+	samples := func(keys []string) []string {
+		if len(keys) > pushChangeSamples {
+			return keys[:pushChangeSamples]
+		}
+		return keys
+	}
+	out := make([]*apiv1.PushChange, 0, len(changes))
+	for _, c := range changes {
+		out = append(out, &apiv1.PushChange{
+			Kind:           c.Kind,
+			Added:          int32(len(c.Added)),
+			Changed:        int32(len(c.Changed)),
+			Removed:        int32(len(c.Removed)),
+			AddedSamples:   samples(c.Added),
+			ChangedSamples: samples(c.Changed),
+			RemovedSamples: samples(c.Removed),
+		})
+	}
+	return out
+}
+
+// pushCompareError is the error for a push that couldn't compare the bundle
+// with the stored notebook: a plain message with the error code for the
+// caller, the detail in the server log. Nothing was written.
+func pushCompareError(ctx context.Context, code apperr.Code, err error, notebookID string) *connect.Error {
+	return connect.NewError(connect.CodeInternal, errors.New(failureMessage(ctx,
+		"Couldn't compare the notebook with the version on the server; nothing was changed.", code, err, "notebook_id", notebookID)))
 }
 
 // compositeKind is the reserved PushNotebookRequest.kind sentinel signaling a
