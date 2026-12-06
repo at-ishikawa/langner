@@ -73,7 +73,7 @@ There are two ways to build vocabulary notebooks:
 
 **From books** - As you read a book in the web UI, select any word to look it up. Save the definition and it's added to a notebook for that book automatically.
 
-**From YAML files** - Create your own notebooks as YAML files for vocabulary from any source (TV shows, articles, podcasts, etc.). Place them in the directories configured in `config.yml`, then load them into the database with `langner-admin migrate import-content` (the server serves notebook content from the database, so new or edited YAML takes effect after an import; only notebooks whose files changed are re-imported, and `--force <notebook-id>` re-imports one anyway). See the `examples/` directory for the supported formats:
+**From YAML files** - Create your own notebooks as YAML files for vocabulary from any source (TV shows, articles, podcasts, etc.). The server serves notebook content from its database, so publish a new or edited notebook with `langner notebooks push <dir> [--id <id>]` (see below): pushing an edited notebook updates it in place, keeping its id, its visibility and your learning history. When you seed a development or e2e database, `langner-admin migrate reset-db` and `migrate seed-e2e` load the directories configured in `config.yml`. See the `examples/` directory for the supported formats:
 
 - `examples/stories/` - Story notebooks with conversations and scenes
 - `examples/flashcards/` - Simple vocabulary card lists
@@ -84,9 +84,21 @@ There are two ways to build vocabulary notebooks:
 langner login                          # sign in to your server (once)
 langner validate ./my-notebook/        # check the bundle before uploading
 langner notebooks push ./my-notebook/  # upload it (prints a notebook id)
+langner notebooks push ./my-notebook/ --id <notebook-id>  # upload your edits to it
 langner notebooks list                 # see your notebooks
 langner notebooks pull <notebook-id>   # download it again to edit
 ```
+
+`push` says what it did: `Created` (a new notebook), `Updated` (with how it found the notebook — by `--id`, by the `id:` in `index.yml`, or by its name — and how many files, words, origins, scenes or grammar corrections were added, changed or removed, naming a few of them), or `Unchanged` (the server already has exactly this notebook, so nothing was written). For example:
+
+```
+Updated notebook my-roots (matched by --id)
+  files:   3 changed
+  origins: 12 changed (glorbare, vexare, …), 0 added, 0 removed
+  new vocabulary notes: 0
+```
+
+`new vocabulary notes` counts words the server had not seen before, not the words you edited.
 
 The CLI targets the deployed backend by default. To run against a local `make dev` server, set `LANGNER_SERVER=http://localhost:8080` (or pass `--server http://localhost:8080`); `langner login` remembers whichever server you sign in to.
 

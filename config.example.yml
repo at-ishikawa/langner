@@ -135,9 +135,11 @@ inference:
 notebooks:
   # These directories are the IMPORT SOURCE for notebook content, not a serving
   # path. The server serves notebook content from Postgres (the content_*
-  # tables) in every environment; `langner-admin migrate import-content` (run by
-  # reset-db / seed-e2e) walks the dirs below and loads them into those tables.
-  # Once the DB is seeded the running server never reads these dirs.
+  # tables) in every environment; `langner-admin migrate reset-db` and
+  # `migrate seed-e2e` walk the dirs below and load them into those tables when
+  # they seed a dev or e2e database. Once the DB is seeded the running server
+  # never reads these dirs: a running deployment's notebooks are updated with
+  # `langner notebooks push <dir> [--id <id>]`.
   #
   # Single base directory: every notebook dir below derives from it
   # (<base>/stories, <base>/journal, <base>/journal-corrections, …). An
