@@ -18,6 +18,14 @@ const (
 	DiffKindCorrections = "corrections"
 )
 
+// Kinds a push reports besides the content diff: families a push dropped on
+// purpose (--replace-families), and word links of the notebook it removed
+// because their word is no longer in the content.
+const (
+	DiffKindFamilies = "families"
+	DiffKindLinks    = "links"
+)
+
 var diffKinds = []string{
 	DiffKindFiles, DiffKindDefinitions, DiffKindVocabulary,
 	DiffKindOrigins, DiffKindScenes, DiffKindCorrections,

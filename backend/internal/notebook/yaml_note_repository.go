@@ -34,6 +34,18 @@ func CanonicalNoteKey(senseID, usage, entry string) (string, string, string) {
 	return "", usage, entry
 }
 
+// NoteIdentity is how content import matches a word to its notes row: the
+// CanonicalNoteKey with usage and entry lowercased. The importer that creates
+// a notebook's word links and the push that removes its stale ones both key
+// words by it, so they agree on which word a link belongs to (L2).
+type NoteIdentity struct{ SenseID, Usage, Entry string }
+
+// NewNoteIdentity returns the identity of a word.
+func NewNoteIdentity(senseID, usage, entry string) NoteIdentity {
+	id, u, e := CanonicalNoteKey(senseID, usage, entry)
+	return NoteIdentity{id, strings.ToLower(u), strings.ToLower(e)}
+}
+
 // notebookKey groups notes by (NotebookType, NotebookID).
 type notebookKey struct {
 	notebookType string
