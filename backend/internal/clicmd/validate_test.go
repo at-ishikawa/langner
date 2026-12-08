@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -362,4 +363,144 @@ books:
 			"the skip is a deliberate user signal, not an orphan to clean up")
 	assert.Contains(t, out, "skipped_at",
 		"the skipped_at map itself must round-trip through validate --fix")
+}
+
+// copyInventedRoots copies the example composite notebook
+// examples/user-notebooks/invented-roots (my-course style: definitions/ +
+// etymology/ sharing one id, invented origins glorbare / vexare) into a temp
+// dir, applying edit to each file's content.
+func copyInventedRoots(t *testing.T, edit func(rel, content string) string) string {
+	t.Helper()
+	src := filepath.Join(findRepoRoot(t), "examples", "user-notebooks", "invented-roots")
+	dst := t.TempDir()
+	for _, rel := range []string{"definitions/index.yml", "definitions/definitions.yml", "etymology/index.yml", "etymology/origins.yml"} {
+		data, err := os.ReadFile(filepath.Join(src, rel))
+		require.NoError(t, err)
+		content := string(data)
+		if edit != nil {
+			content = edit(rel, content)
+		}
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dst, rel)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dst, rel), []byte(content), 0o644))
+	}
+	return dst
+}
+
+func TestValidateBundlePath(t *testing.T) {
+	validComposite := `✓ invented-roots (composite: definitions, etymology)
+  ✓ definitions: 2 file(s) parse cleanly
+  ✓ etymology:   2 file(s) parse cleanly
+  ✓ ids match (invented-roots)
+  ✓ origin_parts: 2 reference(s) resolve
+`
+	tests := []struct {
+		name    string
+		path    func(t *testing.T) string
+		fix     bool
+		want    string
+		wantErr string
+	}{
+		{
+			name: "valid composite folder",
+			path: func(t *testing.T) string { return copyInventedRoots(t, nil) },
+			want: validComposite,
+		},
+		{
+			name: "composite folder whose family folders are symlinks",
+			path: func(t *testing.T) string { return symlinkedComposite(t, copyInventedRoots(t, nil)) },
+			want: validComposite,
+		},
+		{
+			name: "families declaring different ids",
+			path: func(t *testing.T) string {
+				return copyInventedRoots(t, func(rel, content string) string {
+					if rel == "etymology/index.yml" {
+						return strings.Replace(content, "id: invented-roots", "id: other-course", 1)
+					}
+					return content
+				})
+			},
+			wantErr: `composite families must share one id: etymology declares "other-course" but expected "invented-roots"`,
+		},
+		{
+			name: "origin_parts naming an origin missing from etymology",
+			path: func(t *testing.T) string {
+				return copyInventedRoots(t, func(rel, content string) string {
+					if rel == "definitions/definitions.yml" {
+						return strings.Replace(content, "origin: vexare", "origin: plumere", 1)
+					}
+					return content
+				})
+			},
+			want: `✓ invented-roots (composite: definitions, etymology)
+  ✓ definitions: 2 file(s) parse cleanly
+  ✓ etymology:   2 file(s) parse cleanly
+  ✓ ids match (invented-roots)
+  ✗ origin_parts: 1 of 2 reference(s) don't resolve to an origin in etymology/
+    - definitions/definitions.yml: vexatory → origin "plumere" (Latin) is not declared in etymology/
+`,
+			wantErr: "validation failed: 1 origin_parts reference(s) don't resolve to an origin in etymology/",
+		},
+		{
+			name: "origin_parts with a language the origin doesn't have",
+			path: func(t *testing.T) string {
+				return copyInventedRoots(t, func(rel, content string) string {
+					if rel == "definitions/definitions.yml" {
+						return strings.Replace(content, "{ origin: glorbare, language: Latin", "{ origin: glorbare, language: Greek", 1)
+					}
+					return content
+				})
+			},
+			wantErr: "validation failed: 1 origin_parts reference(s)",
+		},
+		{
+			name:    "folder with neither index.yml nor family folders",
+			path:    func(t *testing.T) string { return t.TempDir() },
+			wantErr: "has no top-level index.yml and no family subdirs (definitions/, etymology/, …) with an index.yml",
+		},
+		{
+			name:    "--fix on a composite folder is refused",
+			path:    func(t *testing.T) string { return copyInventedRoots(t, nil) },
+			fix:     true,
+			wantErr: "--fix does not rewrite a composite notebook folder",
+		},
+		{
+			name: "single-family folder",
+			path: func(t *testing.T) string { return filepath.Join(copyInventedRoots(t, nil), "etymology") },
+			want: "✓ Etymology notebook \"invented-roots\" parses cleanly (2 file(s))\n",
+		},
+		{
+			name: "single index.yml file",
+			path: func(t *testing.T) string {
+				return filepath.Join(copyInventedRoots(t, nil), "etymology", "index.yml")
+			},
+			want: "✓ Etymology notebook \"invented-roots\" parses cleanly (2 file(s))\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got bytes.Buffer
+			err := validateBundlePath(&got, tt.path(t), tt.fix)
+			if tt.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+			if tt.want != "" {
+				assert.Equal(t, tt.want, got.String())
+			}
+		})
+	}
+}
+
+// validate and push resolve a folder the same way: a folder push can't take
+// fails validate with the same error.
+func TestValidateBundlePath_SameErrorAsPush(t *testing.T) {
+	dir := t.TempDir()
+	_, _, pushErr := resolveNotebookBundle(dir)
+	require.Error(t, pushErr)
+	err := validateBundlePath(io.Discard, dir, false)
+	require.Error(t, err)
+	assert.Equal(t, pushErr.Error(), err.Error())
 }
