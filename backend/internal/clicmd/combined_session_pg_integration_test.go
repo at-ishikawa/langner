@@ -169,6 +169,14 @@ func TestCombinedSession_LivePostgres_Integration(t *testing.T) {
 	}
 	rr := revRes.Msg.GetResponses()[0]
 	require.NotEmpty(t, rr.GetLearnedAt())
+
+	// The feedback and summary show an idiom's origin in both directions.
+	for i, r := range stdRes.Msg.GetResponses() {
+		if standard[i].GetEntry() == "call the shots" {
+			assert.Equal(t, "from target shooting and billiards, where a player names each shot before taking it", r.GetWordDetail().GetOrigin(), "Word → Meaning answer")
+		}
+	}
+	assert.Equal(t, "from baseball: fans of a game stopped by rain got a ticket stub (a rain check) to come back to a later game", rr.GetWordDetail().GetOrigin(), "Meaning → Word answer")
 	learnedAt, _ := svc.GetLatestLearnedInfo(userID, "two-way", rr.GetSenseId(), rr.GetExpression(), notebook.QuizTypeReverse)
 	assert.NotEmpty(t, learnedAt, "reverse log for the Reverse answer")
 

@@ -9,10 +9,12 @@
   cards:
     - expression: "take a rain check"
       meaning: "to decline an invitation now but offer to accept it another time"
+      origin: "from baseball: fans of a game stopped by rain got a ticket stub (a rain check) to come back to a later game"
       examples:
         - "I'm busy tonight, so can I take a rain check on dinner?"
     - expression: "call the shots"
       meaning: "to be the person who makes the decisions"
+      origin: "from target shooting and billiards, where a player names each shot before taking it"
       examples:
         - text: "In this kitchen, the head chef calls the shots."
           highlight: "calls the shots"

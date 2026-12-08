@@ -135,7 +135,7 @@ describe("RelearnSessionPage", () => {
     renderPage();
     expect(screen.getByText("alpha")).toBeInTheDocument();
     expect(screen.getByText("2 words left")).toBeInTheDocument();
-    expect(screen.getByText(/Recognition/)).toBeInTheDocument();
+    expect(screen.getByText(/Word → Meaning — recall the meaning/)).toBeInTheDocument();
   });
 
   it("renders a reverse-format card as meaning-to-word", () => {
@@ -144,7 +144,7 @@ describe("RelearnSessionPage", () => {
     // The meaning is the prompt; the word is NOT shown.
     expect(screen.getByTestId("relearn-prompt")).toHaveTextContent("a change or difference");
     expect(screen.queryByText("delta")).not.toBeInTheDocument();
-    expect(screen.getByText(/Reverse/)).toBeInTheDocument();
+    expect(screen.getByText(/Meaning → Word/)).toBeInTheDocument();
     expect(screen.getByText("The word")).toBeInTheDocument();
   });
 

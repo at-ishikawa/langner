@@ -27,6 +27,7 @@ import {
 import { LearningStatusBadge } from "@/components/LearningStatusBadge";
 import { PdfPreviewModal } from "@/components/PdfPreviewModal";
 import { formatReviewDate } from "@/lib/formatReviewDate";
+import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
 
 type OriginPartsMap = Map<string, { parts: EtymologyOriginPart[]; etymologyNotebookId: string }>;
 
@@ -53,12 +54,12 @@ const filterOptions: { value: StatusFilter; label: string }[] = [
 // labels for the skip badges shown next to each word. The keys must match
 // the values written by the backend's SkippedAtMap (notebook/quiz_type.go).
 const SKIPPED_TYPE_LABELS: Record<string, string> = {
-  notebook: "Standard",
-  reverse: "Reverse",
+  notebook: WORD_TO_MEANING,
+  reverse: MEANING_TO_WORD,
   freeform: "Freeform",
-  etymology_breakdown: "Etym. Std",
-  etymology_assembly: "Etym. Rev",
-  etymology_freeform: "Etym. FF",
+  etymology_breakdown: "Etym. Breakdown",
+  etymology_assembly: "Etym. Assembly",
+  etymology_freeform: "Etym. Freeform",
 };
 
 function SkippedTypeBadges({ types }: { types: string[] }) {

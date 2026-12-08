@@ -1,6 +1,7 @@
 "use client";
 
 import { Box, HStack, NativeSelect, Text } from "@chakra-ui/react";
+import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
 
 export type AnalyticsFilterState = {
   range: "7" | "30" | "90" | "0";
@@ -17,8 +18,8 @@ export const RANGE_LABELS: Record<AnalyticsFilterState["range"], string> = {
 
 export const QUIZ_TYPE_OPTIONS: readonly { value: string; label: string }[] = [
   { value: "", label: "All quizzes" },
-  { value: "notebook", label: "— Vocabulary · Notebook" },
-  { value: "reverse", label: "— Vocabulary · Reverse" },
+  { value: "notebook", label: `— Vocabulary · ${WORD_TO_MEANING}` },
+  { value: "reverse", label: `— Vocabulary · ${MEANING_TO_WORD}` },
   { value: "freeform", label: "— Vocabulary · Freeform" },
   { value: "etymology_breakdown", label: "— Etymology · Breakdown" },
   { value: "etymology_assembly", label: "— Etymology · Assembly" },

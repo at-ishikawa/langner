@@ -21,15 +21,16 @@ import RootFamilyRoundCard from "@/components/RootFamilyRoundCard";
 import { relearnCountLabel, rootFamilyRetryItems, useRelearnStore } from "@/store/relearnStore";
 import { rootFamilyKeyId } from "@/lib/rootFamily";
 import RelearnContext from "@/components/RelearnContext";
+import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
 
 // sourceLabel names which quiz produced the wrong answer that pooled this card —
 // and, now that relearn mirrors that quiz, which format it is presented in.
 function sourceLabel(source: QuizType): string {
   switch (source) {
     case QuizType.REVERSE:
-      return "Reverse — recall the word";
+      return `${MEANING_TO_WORD} — recall the word`;
     default:
-      return "Recognition — recall the meaning";
+      return `${WORD_TO_MEANING} — recall the meaning`;
   }
 }
 
