@@ -98,11 +98,24 @@ Updated notebook my-roots (matched by --id)
   new vocabulary notes: 0
 ```
 
-`new vocabulary notes` counts words the server had not seen before, not the words you edited.
+`new vocabulary notes` counts words the server had not seen before, not the words you edited. When your edit removes words from a notebook, the summary also lists them under `links` (they no longer belong to the notebook; their learning history is kept). A re-push of an unchanged notebook still tidies these up, and then says `content not rewritten` instead of `nothing written`.
+
+Push protects you from two easy mistakes, and tells you how to proceed on purpose:
+
+- **Leaving out part of a notebook.** A notebook can have several families in one folder, e.g. `definitions/` (the words) and `etymology/` (their roots), both declaring the same `id:`. Pushing only one of them (say `./my-course/etymology`) would delete the other, so push refuses. Push the whole `./my-course` folder instead, or add `--replace-families` if you really want to drop the missing family (the summary then lists it under `families: … removed`).
+- **Pushing the wrong folder into an id.** With `--id <id>`, if the folder's `index.yml` declares a different notebook of yours, push refuses (`Pass --id <that id>, or --force-id to overwrite anyway`). A folder whose `id:` isn't one of your notebooks is fine — that's the usual case when the server gave your notebook a new id at its first push — and the summary notes which check applied, and whether the notebook's name changes.
 
 The CLI targets the deployed backend by default. To run against a local `make dev` server, set `LANGNER_SERVER=http://localhost:8080` (or pass `--server http://localhost:8080`); `langner login` remembers whichever server you sign in to.
 
-A bundle is a directory with an `index.yml` and the files it references (see `examples/user-notebooks/idioms/`).
+A bundle is a directory with an `index.yml` and the files it references (see `examples/user-notebooks/idioms/`), or a notebook folder holding one such directory per family, e.g. `my-course/definitions/` and `my-course/etymology/` (see `examples/user-notebooks/invented-roots/`). The family directories may be symlinks. `langner validate` takes the same folders as `push`; for a multi-family folder it checks each family, that they declare the same id, and that every `origin_parts` entry in `definitions/` names an origin declared in `etymology/`:
+
+```
+✓ my-course (composite: definitions, etymology)
+  ✓ definitions: 2 file(s) parse cleanly
+  ✓ etymology:   2 file(s) parse cleanly
+  ✓ ids match (my-course)
+  ✓ origin_parts: 2 reference(s) resolve
+```
 
 Saved words from all sources appear in the Learn section and are available for quizzes.
 
