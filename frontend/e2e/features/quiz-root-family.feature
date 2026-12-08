@@ -27,6 +27,7 @@ Feature: Root Family Quiz
     Then the root family "scribo" is sorted and named correctly
     And the root family "dico" is sorted and named correctly
     And the feedback lists the words "describe, inscribe, dictate, predict"
+    And the feedback shows the note of "describe" as 'Link: writing down → putting something into words. From L. scribo, "I write."'
     And the look-alike "dicey" is shown as not related
     And the page does not scroll sideways
     When I finish the root family session

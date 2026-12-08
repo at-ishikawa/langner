@@ -11,6 +11,7 @@
       expressions:
         - expression: describe
           meaning: to represent something in words
+          note: 'Link: writing down → putting something into words. From L. scribo, "I write."'
           origin_parts:
             - origin: scribo
         - expression: inscribe

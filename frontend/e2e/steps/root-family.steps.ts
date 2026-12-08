@@ -123,6 +123,11 @@ Then("the feedback lists the words {string}", async ({ page }, words: string) =>
   }
 });
 
+Then("the feedback shows the note of {string} as {string}", async ({ page }, word: string, note: string) => {
+  const member = page.getByTestId("root-family-feedback").getByText(word, { exact: true }).locator("xpath=../..");
+  await expect(member.getByTestId("root-family-member-note")).toHaveText(note);
+});
+
 Then("the look-alike {string} is shown as not related", async ({ page }, word: string) => {
   await expect(page.getByText(word, { exact: true })).toBeVisible();
   await expect(page.getByText("✓ Not related")).toBeVisible();
