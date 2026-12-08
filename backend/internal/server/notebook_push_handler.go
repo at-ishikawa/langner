@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -241,6 +242,20 @@ func (h *NotebookHandler) PushNotebook(
 		}
 	}
 
+	// An update checks, before anything is written, that a bundle pushed
+	// with --id is not another notebook of the caller's pushed into this one
+	// by mistake, and notes a display name that replaces the stored one.
+	var notices []string
+	if matchedBy != apiv1.PushMatch_PUSH_MATCH_UNSPECIFIED {
+		explicitDeclaredID := ""
+		if matchedBy == apiv1.PushMatch_PUSH_MATCH_EXPLICIT_ID {
+			explicitDeclaredID = declaredID
+		}
+		if notices, err = h.checkPushTarget(ctx, userID, explicitDeclaredID, notebookID, name, msg.ForceId); err != nil {
+			return nil, err
+		}
+	}
+
 	// Rewrite the index.yml id to the minted/confirmed nb_ id so display,
 	// storage, and lookup stay symmetric (learning-history invariant L3).
 	for i := range files {
@@ -283,7 +298,8 @@ func (h *NotebookHandler) PushNotebook(
 	// Report what the push does before writing: a claimed notebook already
 	// stored at this bundle hash (rows built from it) is UNCHANGED and is not
 	// rewritten; otherwise diff the stored content (read-only) against the
-	// pushed content and store it.
+	// pushed content and store it. A push that would drop families of the
+	// stored notebook is refused unless it asks to replace them.
 	action := apiv1.PushAction_PUSH_ACTION_CREATED
 	var changes []notebook.ContentChange
 	if matchedBy != apiv1.PushMatch_PUSH_MATCH_UNSPECIFIED {
@@ -305,12 +321,33 @@ func (h *NotebookHandler) PushNotebook(
 				return nil, pushCompareError(ctx, apperr.PushCompareFailed, lerr, notebookID)
 			}
 		}
+		dropped := missingFamilies(stored, content)
+		if len(dropped) > 0 && !msg.ReplaceFamilies {
+			return nil, familiesMissingError(ctx, notebookID, stored, content, dropped)
+		}
 		if changes, err = notebook.DiffContent(stored, content); err != nil {
 			return nil, pushCompareError(ctx, apperr.PushCompareFailed, err, notebookID)
 		}
-		if err := h.store.PushBundle(ctx, nb, content); err != nil {
-			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("store notebook: %w", err))
+		if len(dropped) > 0 {
+			changes = append([]notebook.ContentChange{{Kind: notebook.DiffKindFamilies, Removed: dropped}}, changes...)
 		}
+	}
+
+	// Store the content and remove the word links it no longer has, in one
+	// transaction. An UNCHANGED push writes no content, but still removes
+	// stale links, so links an earlier push left behind are repaired.
+	var removedLinks []string
+	if action == apiv1.PushAction_PUSH_ACTION_UNCHANGED {
+		removedLinks, err = h.store.PruneContentLinks(ctx, content)
+	} else {
+		removedLinks, err = h.store.PushBundle(ctx, nb, content)
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, errors.New(failureMessage(ctx,
+			"Couldn't store the notebook; nothing was changed.", apperr.PushStoreFailed, err, "notebook_id", notebookID)))
+	}
+	if len(removedLinks) > 0 {
+		changes = append(changes, notebook.ContentChange{Kind: notebook.DiffKindLinks, Removed: removedLinks})
 	}
 
 	// Create the notes the notebook's words need so it is quizzable and its
@@ -327,7 +364,91 @@ func (h *NotebookHandler) PushNotebook(
 		Action:       action,
 		MatchedBy:    matchedBy,
 		Changes:      pushChanges(changes),
+		Notices:      notices,
 	}), nil
+}
+
+// checkPushTarget runs the checks of a push that updates an existing
+// notebook, before anything is written. declaredID is the id the bundle
+// declares when it is pushed with --id (empty otherwise). A bundle whose index.yml
+// declares ANOTHER notebook the caller owns is refused (it is that notebook's
+// folder pushed into the wrong id) unless force is set; a declared id that is
+// not one of the caller's notebooks is allowed, since that is how a notebook
+// whose id was minted at first push is re-pushed. The returned notices say
+// which id check applied and whether the bundle's display name replaces the
+// stored one.
+func (h *NotebookHandler) checkPushTarget(ctx context.Context, userID int64, declaredID, targetID, name string, force bool) ([]string, error) {
+	owned, err := h.store.ListUserNotebooks(ctx, userID)
+	if err != nil {
+		return nil, pushCompareError(ctx, apperr.PushCompareFailed, err, targetID)
+	}
+	byID := make(map[string]notebook.UserNotebook, len(owned))
+	for _, n := range owned {
+		byID[n.NotebookID] = n
+	}
+
+	var notices []string
+	if declaredID != "" && declaredID != targetID {
+		declared, isOwned := byID[declaredID]
+		switch {
+		case !isOwned:
+			notices = append(notices, fmt.Sprintf("the bundle declares id %q, which is not one of your notebooks; pushed into %q", declaredID, targetID))
+		case force:
+			notices = append(notices, fmt.Sprintf("--force-id: pushed into %q although the bundle declares your notebook %q (%q)", targetID, declaredID, declared.DisplayName))
+		default:
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(failureMessage(ctx,
+				fmt.Sprintf("The bundle declares id %q, which is your notebook %q; refusing to push it into %q. Pass --id %s, or --force-id to overwrite anyway.",
+					declaredID, declared.DisplayName, targetID, declaredID),
+				apperr.PushDeclaredIDMismatch, errors.New("declared id is another owned notebook"),
+				"notebook_id", targetID, "declared_id", declaredID)))
+		}
+	}
+	if stored := byID[targetID].DisplayName; stored != "" && strings.TrimSpace(name) != "" && name != stored {
+		notices = append(notices, fmt.Sprintf("display name %q replaces the stored name %q", name, stored))
+	}
+	return notices, nil
+}
+
+// missingFamilies returns the families the stored content has and the pushed
+// content lacks, sorted.
+func missingFamilies(stored, pushed notebook.NotebookContent) []string {
+	have := make(map[string]bool, len(pushed.Families))
+	for _, f := range pushed.Families {
+		have[f.Family] = true
+	}
+	var missing []string
+	for _, f := range stored.Families {
+		if !have[f.Family] {
+			missing = append(missing, f.Family)
+		}
+	}
+	sort.Strings(missing)
+	return missing
+}
+
+// familiesMissingError refuses a push whose bundle omits families of the
+// stored notebook: storing it would delete them, and every word in them would
+// disappear from the quizzes.
+func familiesMissingError(ctx context.Context, notebookID string, stored, pushed notebook.NotebookContent, missing []string) *connect.Error {
+	all := make(map[string]bool)
+	for _, f := range append(append([]notebook.FamilyContent{}, stored.Families...), pushed.Families...) {
+		all[f.Family] = true
+	}
+	layout := make([]string, 0, len(all))
+	for f := range all {
+		layout = append(layout, f+"/")
+	}
+	sort.Strings(layout)
+	families := "the " + strings.Join(missing, ", ") + " family"
+	if len(missing) > 1 {
+		families += "ies"
+	}
+	summary := fmt.Sprintf("Notebook %q also has %s, which this bundle doesn't include; pushing it would delete %s and its words. "+
+		"Push the notebook's folder with every family (%s), or pass --replace-families to drop it on purpose.",
+		notebookID, families, families, strings.Join(layout, ", "))
+	return connect.NewError(connect.CodeFailedPrecondition, errors.New(failureMessage(ctx, summary,
+		apperr.PushFamiliesMissing, errors.New("bundle omits stored families"),
+		"notebook_id", notebookID, "missing_families", missing)))
 }
 
 // pushChangeSamples caps the item keys a PushChange lists per bucket, so the

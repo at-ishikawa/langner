@@ -395,10 +395,11 @@ func TestPushNotebook_AmbiguousNameRefuses_LivePostgres_Integration(t *testing.T
 
 	owner := f.ownerID
 	for _, id := range []string{"nb_dup_a", "nb_dup_b"} {
-		require.NoError(t, store.PushBundle(context.Background(), notebook.UserNotebook{
+		_, err := store.PushBundle(context.Background(), notebook.UserNotebook{
 			NotebookID: id, OwnerUserID: &owner, Visibility: notebook.VisibilityPrivate,
 			Source: "user", Kind: "Flashcard", DisplayName: "Dup Name",
-		}, notebook.NotebookContent{ID: id}))
+		}, notebook.NotebookContent{ID: id})
+		require.NoError(t, err)
 	}
 
 	dupFiles := []*apiv1.NotebookFile{
