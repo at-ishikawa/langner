@@ -483,11 +483,19 @@ type PushNotebookRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// notebook_id empty = create (server mints an nb_ id); set = update an
 	// existing nb_ notebook the caller owns.
-	NotebookId    string          `protobuf:"bytes,1,opt,name=notebook_id,json=notebookId,proto3" json:"notebook_id,omitempty"`
-	Kind          string          `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"` // from index.yml `kind:` (Flashcard|Story|Definitions|Etymology|Journal|Grammar|Book)
-	Name          string          `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"` // from index.yml `name:`
-	Files         []*NotebookFile `protobuf:"bytes,4,rep,name=files,proto3" json:"files,omitempty"`
-	ContentHash   string          `protobuf:"bytes,5,opt,name=content_hash,json=contentHash,proto3" json:"content_hash,omitempty"` // client-computed bundle hash; server re-verifies
+	NotebookId  string          `protobuf:"bytes,1,opt,name=notebook_id,json=notebookId,proto3" json:"notebook_id,omitempty"`
+	Kind        string          `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"` // from index.yml `kind:` (Flashcard|Story|Definitions|Etymology|Journal|Grammar|Book)
+	Name        string          `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"` // from index.yml `name:`
+	Files       []*NotebookFile `protobuf:"bytes,4,rep,name=files,proto3" json:"files,omitempty"`
+	ContentHash string          `protobuf:"bytes,5,opt,name=content_hash,json=contentHash,proto3" json:"content_hash,omitempty"` // client-computed bundle hash; server re-verifies
+	// replace_families lets a push drop families the stored notebook has but
+	// the bundle omits (`--replace-families`). Without it such a push is
+	// refused, so a single-family push can't silently delete its siblings.
+	ReplaceFamilies bool `protobuf:"varint,6,opt,name=replace_families,json=replaceFamilies,proto3" json:"replace_families,omitempty"`
+	// force_id stores the bundle under notebook_id even when its index.yml
+	// declares another notebook the caller owns (`--force-id`). Without it
+	// such a push is refused.
+	ForceId       bool `protobuf:"varint,7,opt,name=force_id,json=forceId,proto3" json:"force_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -557,6 +565,20 @@ func (x *PushNotebookRequest) GetContentHash() string {
 	return ""
 }
 
+func (x *PushNotebookRequest) GetReplaceFamilies() bool {
+	if x != nil {
+		return x.ReplaceFamilies
+	}
+	return false
+}
+
+func (x *PushNotebookRequest) GetForceId() bool {
+	if x != nil {
+		return x.ForceId
+	}
+	return false
+}
+
 type PushNotebookResponse struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	NotebookId string                 `protobuf:"bytes,1,opt,name=notebook_id,json=notebookId,proto3" json:"notebook_id,omitempty"` // the minted / confirmed nb_ id
@@ -568,8 +590,16 @@ type PushNotebookResponse struct {
 	// push created a new notebook.
 	MatchedBy PushMatch `protobuf:"varint,4,opt,name=matched_by,json=matchedBy,proto3,enum=api.v1.PushMatch" json:"matched_by,omitempty"`
 	// What the push changed against the stored content, one entry per kind with
-	// at least one added, changed or removed item. Empty for UNCHANGED.
-	Changes       []*PushChange `protobuf:"bytes,5,rep,name=changes,proto3" json:"changes,omitempty"`
+	// at least one added, changed or removed item. Besides the item kinds,
+	// "families" lists families a --replace-families push dropped and "links"
+	// the word links of the notebook removed because their word is no longer
+	// in its content. An UNCHANGED push rewrites no content, so it can only
+	// report "links".
+	Changes []*PushChange `protobuf:"bytes,5,rep,name=changes,proto3" json:"changes,omitempty"`
+	// Notes about the push the author should see: which id check was applied
+	// when the bundle declares an id other than the target, and a display
+	// name that replaces the stored one.
+	Notices       []string `protobuf:"bytes,6,rep,name=notices,proto3" json:"notices,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -639,9 +669,16 @@ func (x *PushNotebookResponse) GetChanges() []*PushChange {
 	return nil
 }
 
-// PushChange counts the items of one kind ("files", "definitions",
-// "vocabulary", "origins", "scenes", "corrections") a push added, changed or
-// removed. The *_samples fields carry the first few item keys of each bucket
+func (x *PushNotebookResponse) GetNotices() []string {
+	if x != nil {
+		return x.Notices
+	}
+	return nil
+}
+
+// PushChange counts the items of one kind ("files", "families",
+// "definitions", "vocabulary", "origins", "scenes", "corrections", "links") a
+// push added, changed or removed. The *_samples fields carry the first few item keys of each bucket
 // (at most 5), so the counts can be larger than the samples.
 type PushChange struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
@@ -3070,14 +3107,16 @@ const file_api_v1_notebook_proto_rawDesc = "" +
 	"notebookId\"<\n" +
 	"\fNotebookFile\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x18\n" +
-	"\acontent\x18\x02 \x01(\fR\acontent\"\xb7\x01\n" +
+	"\acontent\x18\x02 \x01(\fR\acontent\"\xfd\x01\n" +
 	"\x13PushNotebookRequest\x12\x1f\n" +
 	"\vnotebook_id\x18\x01 \x01(\tR\n" +
 	"notebookId\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x124\n" +
 	"\x05files\x18\x04 \x03(\v2\x14.api.v1.NotebookFileB\b\xbaH\x05\x92\x01\x02\b\x01R\x05files\x12!\n" +
-	"\fcontent_hash\x18\x05 \x01(\tR\vcontentHash\"\xd9\x02\n" +
+	"\fcontent_hash\x18\x05 \x01(\tR\vcontentHash\x12)\n" +
+	"\x10replace_families\x18\x06 \x01(\bR\x0freplaceFamilies\x12\x19\n" +
+	"\bforce_id\x18\a \x01(\bR\aforceId\"\xf3\x02\n" +
 	"\x14PushNotebookResponse\x12\x1f\n" +
 	"\vnotebook_id\x18\x01 \x01(\tR\n" +
 	"notebookId\x12S\n" +
@@ -3085,7 +3124,8 @@ const file_api_v1_notebook_proto_rawDesc = "" +
 	"\x06action\x18\x03 \x01(\x0e2\x12.api.v1.PushActionR\x06action\x120\n" +
 	"\n" +
 	"matched_by\x18\x04 \x01(\x0e2\x11.api.v1.PushMatchR\tmatchedBy\x12,\n" +
-	"\achanges\x18\x05 \x03(\v2\x12.api.v1.PushChangeR\achanges\x1a?\n" +
+	"\achanges\x18\x05 \x03(\v2\x12.api.v1.PushChangeR\achanges\x12\x18\n" +
+	"\anotices\x18\x06 \x03(\tR\anotices\x1a?\n" +
 	"\x11ImportedRowsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\xe1\x01\n" +
