@@ -58,8 +58,9 @@ function patchRound(prev: RootFamilyRoundResult, index: number, patch: FamilyPat
 
 // RootFamilyFeedback shows a graded round: one card per root family — the
 // root, ✓/✗ for the sort and for the meaning, and EVERY word of the family with
-// its meaning (study only, not graded), the misplaced ones marked with where
-// they were put — then the look-alikes. Each card has its own Exclude action, a
+// its meaning, origin breakdown and own note — how it got its meaning from the
+// root, shown as written (study only, not graded) — the misplaced ones marked
+// with where they were put — then the look-alikes. Each card has its own Exclude action, a
 // deliberate "stop quizzing this root family" that is separate from answering
 // wrong; its state changes only after the server confirmed it.
 //
@@ -304,6 +305,11 @@ function FamilyCard({
                 {m.meaning}
               </Text>
               {(m.parts ?? []).length > 0 && <OriginBreakdown parts={m.parts} />}
+              {m.note && (
+                <Text data-testid="root-family-member-note" fontSize="sm" color="fg.muted" mt={1} css={{ overflowWrap: "anywhere" }}>
+                  {m.note}
+                </Text>
+              )}
               {misplaced && (
                 <Text fontSize="xs" color="red.fg">
                   You put it in {placedLabel(m.placedGroup)}; it belongs to {family.origin}.
