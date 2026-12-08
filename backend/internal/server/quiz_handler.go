@@ -205,10 +205,10 @@ func (h *QuizHandler) SubmitAnswer(ctx context.Context, req *connect.Request[api
 }
 
 func toProtoWordDetail(wd quiz.WordDetail) *apiv1.WordDetail {
-	if wd.Origin == "" && wd.Pronunciation == "" && wd.PartOfSpeech == "" && len(wd.Synonyms) == 0 && len(wd.Antonyms) == 0 && wd.Memo == "" && len(wd.OriginParts) == 0 {
+	if wd.Origin == "" && wd.Pronunciation == "" && wd.PartOfSpeech == "" && len(wd.Synonyms) == 0 && len(wd.Antonyms) == 0 && wd.Memo == "" && wd.Note == "" && len(wd.OriginParts) == 0 {
 		return nil
 	}
-	return &apiv1.WordDetail{Origin: wd.Origin, Pronunciation: wd.Pronunciation, PartOfSpeech: wd.PartOfSpeech, Synonyms: wd.Synonyms, Antonyms: wd.Antonyms, Memo: wd.Memo, OriginParts: wordOriginPartsToProto(wd.OriginParts)}
+	return &apiv1.WordDetail{Origin: wd.Origin, Pronunciation: wd.Pronunciation, PartOfSpeech: wd.PartOfSpeech, Synonyms: wd.Synonyms, Antonyms: wd.Antonyms, Memo: wd.Memo, Note: wd.Note, OriginParts: wordOriginPartsToProto(wd.OriginParts)}
 }
 
 func wordOriginPartsToProto(parts []quiz.WordOriginPart) []*apiv1.WordOriginPart {

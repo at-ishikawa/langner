@@ -80,6 +80,7 @@ func TestRelearnRootFamily_RealConfig_PG_Integration(t *testing.T) {
 	t.Run("a Relearn round, right or wrong, writes nothing", func(t *testing.T) {
 		logsBefore := f.count(t, `SELECT count(*) FROM root_family_logs`)
 		wordState := f.wordStateFingerprint(t)
+		notes := make(map[string]string)
 		for _, r := range relearnStart(t, f.h, userID).GetRootFamilyRounds() {
 			for _, wrong := range []bool{true, false} {
 				res, err := f.h.SubmitRelearnRootFamilyRound(userCtx(userID), connect.NewRequest(relearnRequest(answer(t, r.GetRound(), wrong))))
@@ -90,8 +91,15 @@ func TestRelearnRootFamily_RealConfig_PG_Integration(t *testing.T) {
 					assert.Empty(t, fr.GetLearnedAt(), "nothing was saved")
 					assert.Empty(t, fr.GetNextReviewDate())
 					assert.NotEmpty(t, fr.GetMembers())
+					for _, m := range fr.GetMembers() {
+						notes[m.GetWord()] = m.GetNote()
+					}
 				}
 			}
+		}
+		require.NotEmpty(t, notes)
+		for word, note := range notes {
+			assert.Equal(t, rootFamilyMemberNotes[word], note, "Relearn feedback carries %s's note, as the Roots quiz does", word)
 		}
 		assert.Equal(t, logsBefore, f.count(t, `SELECT count(*) FROM root_family_logs`), "no root family log")
 		assert.Equal(t, wordState, f.wordStateFingerprint(t), "no word log or exclusion")

@@ -48,6 +48,9 @@ type RootFamily struct {
 type RootFamilyMember struct {
 	Word    string
 	Meaning string
+	// Note is the definition's own note — how the word got its meaning from
+	// its root (e.g. a "Link: …" sentence) — shown as written.
+	Note string
 	// Parts is the word's full origin breakdown (prefixes, roots, suffixes,
 	// in its origin_parts order), each resolved the way family membership is.
 	Parts []WordOriginPart
@@ -71,6 +74,7 @@ type rootFamilyWord struct {
 	bookID  string
 	word    string
 	meaning string
+	note    string
 	refs    []notebook.OriginPartRef
 }
 
@@ -137,10 +141,10 @@ func buildRootFamilies(notebooks []rootFamilyOrigins, words []rootFamilyWord) []
 	}
 
 	type wordInfo struct {
-		word, meaning string
-		families      map[string]bool
-		order         []string
-		parts         []WordOriginPart
+		word, meaning, note string
+		families            map[string]bool
+		order               []string
+		parts               []WordOriginPart
 	}
 	byWord := make(map[string]*wordInfo)
 	var wordOrder []string
@@ -151,12 +155,15 @@ func buildRootFamilies(notebooks []rootFamilyOrigins, words []rootFamilyWord) []
 		}
 		info, ok := byWord[lower]
 		if !ok {
-			info = &wordInfo{word: strings.TrimSpace(w.word), meaning: w.meaning, families: make(map[string]bool)}
+			info = &wordInfo{word: strings.TrimSpace(w.word), meaning: w.meaning, note: w.note, families: make(map[string]bool)}
 			byWord[lower] = info
 			wordOrder = append(wordOrder, lower)
 		}
 		if info.meaning == "" {
 			info.meaning = w.meaning
+		}
+		if info.note == "" {
+			info.note = w.note
 		}
 		var parts []WordOriginPart
 		for _, ref := range w.refs {
@@ -181,7 +188,7 @@ func buildRootFamilies(notebooks []rootFamilyOrigins, words []rootFamilyWord) []
 		info := byWord[lower]
 		for _, canon := range info.order {
 			f := &families[index[canon]]
-			f.Members = append(f.Members, RootFamilyMember{Word: info.word, Meaning: info.meaning, Parts: info.parts, families: info.order})
+			f.Members = append(f.Members, RootFamilyMember{Word: info.word, Meaning: info.meaning, Note: info.note, Parts: info.parts, families: info.order})
 		}
 	}
 	for i := range families {

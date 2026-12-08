@@ -2,6 +2,10 @@
 # examples/etymology/root-families-demo by the same `id`. Each unit title
 # mirrors the etymology notebook's event title. All words, meanings and
 # sentences are invented.
+#
+# Some words carry a `note` that starts with a `Link:` sentence — how the word
+# got its meaning from its root. The Roots feedback shows it under the word;
+# words without a note (e.g. glorpish) show only their meaning.
 - metadata:
     title: "UNIT ONE"
   scenes:
@@ -13,6 +17,7 @@
           id: glorbify-rfd
           meaning: "to make something shine"
           part_of_speech: verb
+          note: 'Link: shining → making something shine. From L. glorbare, "to shine."'
           examples:
             - text: "She glorbified the old lamp until it looked new."
               highlight: glorbified
@@ -22,6 +27,7 @@
           id: reglorbant-rfd
           meaning: "shining again; bright once more"
           part_of_speech: adjective
+          note: 'Link: re- "again" + shining → bright once more.'
           origin_parts:
             - { origin: re, language: Latin }
             - { origin: glorbare, language: Latin, from_form: glorb }
@@ -40,6 +46,7 @@
           id: vexanate-rfd
           meaning: "to carry from place to place"
           part_of_speech: verb
+          note: 'Link: carrying → moving things between places. From L. vexanare, "to carry."'
           origin_parts:
             - { origin: vexanare, language: Latin, from_form: vexan }
         - expression: transvexant

@@ -23,7 +23,10 @@ type WordDetail struct {
 	Synonyms      []string
 	Antonyms      []string
 	Memo          string
-	OriginParts   []WordOriginPart
+	// Note is the definition's own note (e.g. a "Link: …" sentence on how the
+	// word got its meaning from its root), as written.
+	Note        string
+	OriginParts []WordOriginPart
 }
 
 // Card represents a single quiz card shared between CLI and RPC.

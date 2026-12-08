@@ -136,6 +136,45 @@ func TestBuildRootFamilies_SenseAndCrossNotebook(t *testing.T) {
 	assert.Equal(t, []string{"plimtaway"}, memberWords(families[1]))
 }
 
+// A member carries its definition's note as written; a word declared in more
+// than one place keeps ONE note, merged the way its meaning is (the first
+// non-empty declaration wins).
+func TestBuildRootFamilies_MemberNote(t *testing.T) {
+	notebooks := []rootFamilyOrigins{{notebookID: "nb", origins: []notebook.EtymologyOrigin{
+		rfOrigin("glorbare", "root", "Latin", "to shine", "UNIT ONE", "glorb"),
+		rfOrigin("vexanare", "root", "Latin", "to carry", "UNIT ONE", "vexan"),
+	}}}
+	withNote := func(w rootFamilyWord, note string) rootFamilyWord {
+		w.note = note
+		return w
+	}
+	words := []rootFamilyWord{
+		withNote(rfWord("nb", "glorbant", "glorbare|Latin"), `Link: shining out → standing out. From L. glorbare, "to shine."`),
+		rfWord("nb", "glorpish", "glorbare|Latin"),
+		// vexation: declared first without a note, then with one, then with another.
+		rfWord("nb", "vexation", "vexanare|Latin"),
+		withNote(rfWord("other", "Vexation", "vexanare|Latin"), "Link: being carried off → being upset."),
+		withNote(rfWord("other", "vexation", "vexanare|Latin"), "a later, different note"),
+		rfWord("nb", "vexanate", "vexanare|Latin"),
+	}
+	notes := func(f RootFamily) map[string]string {
+		out := make(map[string]string)
+		for _, m := range f.Members {
+			out[m.Word] = m.Note
+		}
+		return out
+	}
+	families := buildRootFamilies(notebooks, words)
+	assert.Equal(t, map[string]string{
+		"glorbant": `Link: shining out → standing out. From L. glorbare, "to shine."`,
+		"glorpish": "",
+	}, notes(familyByOrigin(t, families, "glorbare")), "the note is kept as written, Link: prefix included; a word without one has none")
+	assert.Equal(t, map[string]string{
+		"vexation": "Link: being carried off → being upset.",
+		"vexanate": "",
+	}, notes(familyByOrigin(t, families, "vexanare")), "a word declared three times is one member with the first non-empty note")
+}
+
 func TestRootFamilyKey_Canonical(t *testing.T) {
 	a := learning.RootFamilyKey{NotebookID: "nb", Origin: "Glorbare ", Language: "LATIN"}
 	b := learning.RootFamilyKey{NotebookID: "nb", Origin: "glorbare", Language: "Latin", Sense: ""}

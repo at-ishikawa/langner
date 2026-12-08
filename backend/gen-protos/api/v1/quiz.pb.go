@@ -888,6 +888,9 @@ type WordDetail struct {
 	Antonyms      []string               `protobuf:"bytes,5,rep,name=antonyms,proto3" json:"antonyms,omitempty"`
 	Memo          string                 `protobuf:"bytes,6,opt,name=memo,proto3" json:"memo,omitempty"`
 	OriginParts   []*WordOriginPart      `protobuf:"bytes,7,rep,name=origin_parts,json=originParts,proto3" json:"origin_parts,omitempty"`
+	// note is the word's own definition note — how it got its meaning from its
+	// root (often a "Link: …" sentence) — as written; empty when it has none.
+	Note          string `protobuf:"bytes,8,opt,name=note,proto3" json:"note,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -969,6 +972,13 @@ func (x *WordDetail) GetOriginParts() []*WordOriginPart {
 		return x.OriginParts
 	}
 	return nil
+}
+
+func (x *WordDetail) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
 }
 
 type WordOriginPart struct {
@@ -6192,7 +6202,10 @@ type RootFamilyMemberResult struct {
 	PlacedGroup int32 `protobuf:"varint,5,opt,name=placed_group,json=placedGroup,proto3" json:"placed_group,omitempty"`
 	// parts is the word's full origin breakdown (prefixes, roots, suffixes) with
 	// their meanings, in its origin_parts order.
-	Parts         []*WordOriginPart `protobuf:"bytes,6,rep,name=parts,proto3" json:"parts,omitempty"`
+	Parts []*WordOriginPart `protobuf:"bytes,6,rep,name=parts,proto3" json:"parts,omitempty"`
+	// note is the word's own definition note — how it got its meaning from its
+	// root (often a "Link: …" sentence) — as written; empty when it has none.
+	Note          string `protobuf:"bytes,7,opt,name=note,proto3" json:"note,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6267,6 +6280,13 @@ func (x *RootFamilyMemberResult) GetParts() []*WordOriginPart {
 		return x.Parts
 	}
 	return nil
+}
+
+func (x *RootFamilyMemberResult) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
 }
 
 type RootFamilyLookAlikeResult struct {
@@ -6993,7 +7013,7 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\aExample\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x18\n" +
 	"\aspeaker\x18\x02 \x01(\tR\aspeaker\x12\x1c\n" +
-	"\thighlight\x18\x03 \x01(\tR\thighlight\"\xf7\x01\n" +
+	"\thighlight\x18\x03 \x01(\tR\thighlight\"\x8b\x02\n" +
 	"\n" +
 	"WordDetail\x12\x16\n" +
 	"\x06origin\x18\x01 \x01(\tR\x06origin\x12$\n" +
@@ -7002,7 +7022,8 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\bsynonyms\x18\x04 \x03(\tR\bsynonyms\x12\x1a\n" +
 	"\bantonyms\x18\x05 \x03(\tR\bantonyms\x12\x12\n" +
 	"\x04memo\x18\x06 \x01(\tR\x04memo\x129\n" +
-	"\forigin_parts\x18\a \x03(\v2\x16.api.v1.WordOriginPartR\voriginParts\"r\n" +
+	"\forigin_parts\x18\a \x03(\v2\x16.api.v1.WordOriginPartR\voriginParts\x12\x12\n" +
+	"\x04note\x18\b \x01(\tR\x04note\"r\n" +
 	"\x0eWordOriginPart\x12\x16\n" +
 	"\x06origin\x18\x01 \x01(\tR\x06origin\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x1a\n" +
@@ -7443,14 +7464,15 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x10next_review_date\x18\x10 \x01(\tR\x0enextReviewDate\x12\x1d\n" +
 	"\n" +
 	"attempt_id\x18\x11 \x01(\x03R\tattemptId\x12\x18\n" +
-	"\acounted\x18\x12 \x01(\bR\acounted\"\xdd\x01\n" +
+	"\acounted\x18\x12 \x01(\bR\acounted\"\xf1\x01\n" +
 	"\x16RootFamilyMemberResult\x12\x12\n" +
 	"\x04word\x18\x01 \x01(\tR\x04word\x12\x18\n" +
 	"\ameaning\x18\x02 \x01(\tR\ameaning\x12\x19\n" +
 	"\bin_round\x18\x03 \x01(\bR\ainRound\x12)\n" +
 	"\x10placed_correctly\x18\x04 \x01(\bR\x0fplacedCorrectly\x12!\n" +
 	"\fplaced_group\x18\x05 \x01(\x05R\vplacedGroup\x12,\n" +
-	"\x05parts\x18\x06 \x03(\v2\x16.api.v1.WordOriginPartR\x05parts\"\xb0\x01\n" +
+	"\x05parts\x18\x06 \x03(\v2\x16.api.v1.WordOriginPartR\x05parts\x12\x12\n" +
+	"\x04note\x18\a \x01(\tR\x04note\"\xb0\x01\n" +
 	"\x19RootFamilyLookAlikeResult\x12\x12\n" +
 	"\x04word\x18\x01 \x01(\tR\x04word\x12\x12\n" +
 	"\x04note\x18\x02 \x01(\tR\x04note\x12\x1d\n" +

@@ -187,6 +187,42 @@ func TestStartRootFamilyQuiz_ExampleNotebook(t *testing.T) {
 	assert.Equal(t, apperr.RootFamilyNoDatabase, apperr.CodeOf(err))
 }
 
+// The feedback gives each member word its definition's note as written (the
+// example notebook's "Link: …" sentences), empty for a word without one. A word
+// declared in two notebooks (examples/definitions/roots-demo's confection has
+// no note; examples/etymology/latin-verbs declares it again with one) keeps one
+// merged note.
+func TestRootFamily_MemberNote_ExampleNotebooks(t *testing.T) {
+	svc := newRootFamilyService(t, mock.NewClient(), &fakeRootFamilyRepo{})
+	notes := make(map[string]string)
+	for _, round := range startDemo(t, svc, 1) {
+		res, err := svc.SubmitRootFamilyRound(context.Background(), 0, sortRound(t, svc, round, func(f RootFamily) string { return f.Meaning }))
+		require.NoError(t, err)
+		for _, f := range res.Families {
+			for _, m := range f.Members {
+				notes[m.Word] = m.Note
+			}
+		}
+	}
+	assert.Equal(t, `Link: shining → making something shine. From L. glorbare, "to shine."`, notes["glorbify"])
+	assert.Equal(t, `Link: carrying → moving things between places. From L. vexanare, "to carry."`, notes["vexanate"])
+	require.Contains(t, notes, "glorpish")
+	assert.Empty(t, notes["glorpish"], "a word without a note has none")
+
+	catalog, err := svc.loadRootFamilyCatalog(0)
+	require.NoError(t, err)
+	facere, ok := catalog.find(learning.RootFamilyKey{NotebookID: "latin-verbs", Origin: "facere", Language: "Latin"})
+	require.True(t, ok)
+	var confection []RootFamilyMember
+	for _, m := range facere.Members {
+		if m.Word == "confection" {
+			confection = append(confection, m)
+		}
+	}
+	require.Len(t, confection, 1, "a word declared twice is one member")
+	assert.Equal(t, `con- ("together") + fect (from facere, "to make") = something put together`, confection[0].Note)
+}
+
 // TestRootFamilySections pins the per-unit counts the vocabulary start screen
 // shows under a notebook's sections, and that narrowing a start to a unit asks
 // exactly that unit's families — the count is what the session asks.

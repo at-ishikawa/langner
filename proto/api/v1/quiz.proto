@@ -249,6 +249,9 @@ message WordDetail {
   repeated string antonyms = 5;
   string memo = 6;
   repeated WordOriginPart origin_parts = 7;
+  // note is the word's own definition note — how it got its meaning from its
+  // root (often a "Link: …" sentence) — as written; empty when it has none.
+  string note = 8;
 }
 
 message WordOriginPart {
@@ -1156,6 +1159,9 @@ message RootFamilyMemberResult {
   // parts is the word's full origin breakdown (prefixes, roots, suffixes) with
   // their meanings, in its origin_parts order.
   repeated WordOriginPart parts = 6;
+  // note is the word's own definition note — how it got its meaning from its
+  // root (often a "Link: …" sentence) — as written; empty when it has none.
+  string note = 7;
 }
 
 message RootFamilyLookAlikeResult {
