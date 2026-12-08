@@ -84,6 +84,14 @@ message PushNotebookRequest {
   string name = 3;   // from index.yml `name:`
   repeated NotebookFile files = 4 [(buf.validate.field).repeated.min_items = 1];
   string content_hash = 5; // client-computed bundle hash; server re-verifies
+  // replace_families lets a push drop families the stored notebook has but
+  // the bundle omits (`--replace-families`). Without it such a push is
+  // refused, so a single-family push can't silently delete its siblings.
+  bool replace_families = 6;
+  // force_id stores the bundle under notebook_id even when its index.yml
+  // declares another notebook the caller owns (`--force-id`). Without it
+  // such a push is refused.
+  bool force_id = 7;
 }
 
 message PushNotebookResponse {
@@ -96,8 +104,16 @@ message PushNotebookResponse {
   // push created a new notebook.
   PushMatch matched_by = 4;
   // What the push changed against the stored content, one entry per kind with
-  // at least one added, changed or removed item. Empty for UNCHANGED.
+  // at least one added, changed or removed item. Besides the item kinds,
+  // "families" lists families a --replace-families push dropped and "links"
+  // the word links of the notebook removed because their word is no longer
+  // in its content. An UNCHANGED push rewrites no content, so it can only
+  // report "links".
   repeated PushChange changes = 5;
+  // Notes about the push the author should see: which id check was applied
+  // when the bundle declares an id other than the target, and a display
+  // name that replaces the stored one.
+  repeated string notices = 6;
 }
 
 // PushAction is what a push did to the target notebook.
@@ -122,9 +138,9 @@ enum PushMatch {
   PUSH_MATCH_DISPLAY_NAME = 3;
 }
 
-// PushChange counts the items of one kind ("files", "definitions",
-// "vocabulary", "origins", "scenes", "corrections") a push added, changed or
-// removed. The *_samples fields carry the first few item keys of each bucket
+// PushChange counts the items of one kind ("files", "families",
+// "definitions", "vocabulary", "origins", "scenes", "corrections", "links") a
+// push added, changed or removed. The *_samples fields carry the first few item keys of each bucket
 // (at most 5), so the counts can be larger than the samples.
 message PushChange {
   string kind = 1;
