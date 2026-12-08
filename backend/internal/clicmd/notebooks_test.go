@@ -87,6 +87,37 @@ func TestPrintPushResult(t *testing.T) {
 			want: "Unchanged: my-roots already matches this bundle (nothing written)\n  new vocabulary notes: 2\n",
 		},
 		{
+			name: "updated with families dropped, links removed and notices",
+			resp: &apiv1.PushNotebookResponse{
+				NotebookId:   "course-a",
+				ImportedRows: map[string]int32{"notes": 0},
+				Action:       apiv1.PushAction_PUSH_ACTION_UPDATED,
+				MatchedBy:    apiv1.PushMatch_PUSH_MATCH_EXPLICIT_ID,
+				Notices: []string{
+					`--force-id: pushed into "course-a" although the bundle declares your notebook "course-b" ("Course B")`,
+					`display name "Course B" replaces the stored name "Course A"`,
+				},
+				Changes: []*apiv1.PushChange{
+					{Kind: "families", Removed: 1, RemovedSamples: []string{"definitions"}},
+					{Kind: "files", Removed: 2, RemovedSamples: []string{"definitions/index.yml", "definitions/unit1.yml"}},
+					{Kind: "definitions", Removed: 3, RemovedSamples: []string{"glorbid", "glorbent", "vexatory"}},
+					{Kind: "links", Removed: 7, RemovedSamples: []string{"glorbid", "glorbent", "vexatory", "plumic", "trundle"}},
+				},
+			},
+			golden: "push_replaced.golden",
+		},
+		{
+			name: "unchanged with stale links removed",
+			resp: &apiv1.PushNotebookResponse{
+				NotebookId:   "course-a",
+				ImportedRows: map[string]int32{"notes": 0},
+				Action:       apiv1.PushAction_PUSH_ACTION_UNCHANGED,
+				MatchedBy:    apiv1.PushMatch_PUSH_MATCH_EXPLICIT_ID,
+				Changes:      []*apiv1.PushChange{{Kind: "links", Removed: 2, RemovedSamples: []string{"plumic", "trundle"}}},
+			},
+			golden: "push_unchanged_links.golden",
+		},
+		{
 			name: "server without a push report",
 			resp: &apiv1.PushNotebookResponse{
 				NotebookId:   "nb_xxxxx",
