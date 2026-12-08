@@ -114,6 +114,19 @@ describe("BatchFeedback", () => {
 });
 
 describe("BatchFeedback feedback screen", () => {
+  it("shows a word's own note, as written, under its origin breakdown", () => {
+    const note = 'Link: carrying → moving things between places. From L. vexanare, "to carry."';
+    const parts = [{ origin: "vexanare", type: "root", language: "Latin", meaning: "to carry" }];
+    renderComponent({
+      items: [
+        { ...mockItems[0], entry: "vexanate", originBreakdown: parts, wordDetail: { originParts: parts, note } },
+        { ...mockItems[1], entry: "vexantry", originBreakdown: parts, wordDetail: { originParts: parts } },
+      ],
+    });
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(screen.getAllByTestId("word-note")).toHaveLength(1);
+  });
+
   it("renders the root-level Mark as correct and Exclude buttons", () => {
     renderComponent({ items: mockItems });
     expect(screen.getAllByRole("button", { name: /^Mark as (correct|incorrect)$/ }).length).toBeGreaterThan(0);
