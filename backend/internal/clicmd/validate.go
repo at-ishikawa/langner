@@ -13,6 +13,7 @@ import (
 	"github.com/at-ishikawa/langner/internal/config"
 	"github.com/at-ishikawa/langner/internal/datasync"
 	"github.com/at-ishikawa/langner/internal/notebook"
+	"github.com/at-ishikawa/langner/internal/quiz"
 )
 
 func NewValidateCommand() *cobra.Command {
@@ -23,23 +24,19 @@ func NewValidateCommand() *cobra.Command {
 		Short: "Validate notebooks for consistency and correctness",
 		Long: "Validate notebooks. With no argument, validates every notebook the " +
 			"config file names (and checks DB consistency when a database is " +
-			"configured). With a file/dir argument, validates just that single " +
-			"notebook bundle (an index.yml + the files it references) through the " +
-			"same parser the server uses — no config or database required, so an " +
-			"author can check a notebook before `langner notebooks push`.",
+			"configured). With a file/dir argument, validates just that " +
+			"notebook bundle — any folder `langner notebooks push` takes: an " +
+			"index.yml + the files it references, or a composite folder of " +
+			"family subfolders (definitions/, etymology/, …) sharing one id — " +
+			"through the same parser the server uses, no config or database " +
+			"required. For a composite folder it also checks that the families " +
+			"declare the same id and that every origin_parts reference in " +
+			"definitions/ resolves to an origin in etymology/.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// File-mode: validate a single bundle without a full config.
 			if len(args) == 1 {
-				files, meta, err := resolveBundle(args[0])
-				if err != nil {
-					return err
-				}
-				if err := validateBundleLocally(files, meta); err != nil {
-					return fmt.Errorf("validation failed: %w", err)
-				}
-				fmt.Printf("✓ %s notebook %q parses cleanly (%d file(s))\n", meta.Kind, meta.ID, len(files))
-				return nil
+				return validateBundlePath(cmd.OutOrStdout(), args[0], fix)
 			}
 
 			cfg, err := loadConfig()
@@ -117,6 +114,128 @@ func NewValidateCommand() *cobra.Command {
 	command.Flags().BoolVar(&fix, "fix", false, "Automatically fix validation errors")
 
 	return command
+}
+
+// validateBundlePath validates one notebook bundle the way `langner notebooks
+// push` resolves it (resolveNotebookBundle), so any folder push takes is
+// checked through the same code. A composite folder is reported per family,
+// plus the checks that span families.
+func validateBundlePath(w io.Writer, path string, fix bool) error {
+	files, meta, err := resolveNotebookBundle(path)
+	if err != nil {
+		return err
+	}
+	if meta.Kind != compositeBundleKind {
+		if err := validateBundleLocally(files, meta); err != nil {
+			return fmt.Errorf("validation failed: %w", err)
+		}
+		_, _ = fmt.Fprintf(w, "✓ %s notebook %q parses cleanly (%d file(s))\n", meta.Kind, meta.ID, len(files))
+		return nil
+	}
+	if fix {
+		return fmt.Errorf("--fix does not rewrite a composite notebook folder; fix its files by hand, then run validate again")
+	}
+
+	// resolveNotebookBundle has already parsed every family through its
+	// reader and checked that the families share one id.
+	var families []string
+	fileCount := make(map[string]int)
+	for _, f := range files {
+		if fileCount[f.Family] == 0 {
+			families = append(families, f.Family)
+		}
+		fileCount[f.Family]++
+	}
+	width := 0
+	for _, family := range families {
+		width = max(width, len(family)+1)
+	}
+	_, _ = fmt.Fprintf(w, "✓ %s (composite: %s)\n", meta.ID, strings.Join(families, ", "))
+	for _, family := range families {
+		_, _ = fmt.Fprintf(w, "  ✓ %-*s %d file(s) parse cleanly\n", width, family+":", fileCount[family])
+	}
+	_, _ = fmt.Fprintf(w, "  ✓ ids match (%s)\n", meta.ID)
+
+	if fileCount[notebook.FamilyDefinitions] == 0 || fileCount[notebook.FamilyEtymology] == 0 {
+		return nil
+	}
+	refs, unresolved, err := checkCompositeOrigins(files, meta.ID)
+	if err != nil {
+		return fmt.Errorf("validation failed: %w", err)
+	}
+	if len(unresolved) > 0 {
+		_, _ = fmt.Fprintf(w, "  ✗ origin_parts: %d of %d reference(s) don't resolve to an origin in etymology/\n", len(unresolved), refs)
+		for _, u := range unresolved {
+			_, _ = fmt.Fprintf(w, "    - %s\n", u)
+		}
+		return fmt.Errorf("validation failed: %d origin_parts reference(s) don't resolve to an origin in etymology/", len(unresolved))
+	}
+	_, _ = fmt.Fprintf(w, "  ✓ origin_parts: %d reference(s) resolve\n", refs)
+	return nil
+}
+
+// checkCompositeOrigins checks every origin_parts reference of a composite
+// bundle's definitions family against the origins its etymology family
+// declares, resolving each as the Roots quiz does (quiz.ResolveOriginRef). It
+// returns how many references there are and a description of each one that
+// doesn't resolve, naming its file, expression and origin.
+func checkCompositeOrigins(files []bundleFile, id string) (int, []string, error) {
+	nbFiles := make([]notebook.NotebookFile, 0, len(files))
+	for _, f := range files {
+		nbFiles = append(nbFiles, notebook.NotebookFile{Family: f.Family, Path: strings.TrimPrefix(f.RelPath, f.Family+"/"), Content: f.Content})
+	}
+	content, err := notebook.ParseBundle(id, nbFiles)
+	if err != nil {
+		return 0, nil, fmt.Errorf("parse notebook: %w", err)
+	}
+	reader, err := notebook.NewContentReader(context.Background(), notebook.NewMemoryContent([]notebook.NotebookContent{content}), nil)
+	if err != nil {
+		return 0, nil, fmt.Errorf("parse notebook: %w", err)
+	}
+	origins, err := reader.ReadEtymologyNotebook(id)
+	if err != nil {
+		return 0, nil, fmt.Errorf("read etymology %q: %w", id, err)
+	}
+
+	refs := 0
+	var unresolved []string
+	for _, family := range content.Families {
+		if family.Family != notebook.FamilyDefinitions {
+			continue
+		}
+		for _, file := range family.Files {
+			for _, d := range file.Definitions {
+				for _, scene := range d.Scenes {
+					for _, expr := range scene.Expressions {
+						for _, ref := range expr.OriginParts {
+							refs++
+							if _, ok := quiz.ResolveOriginRef(origins, ref); ok {
+								continue
+							}
+							unresolved = append(unresolved, fmt.Sprintf("%s/%s: %s → origin %s is not declared in %s/",
+								family.Family, filepath.ToSlash(filepath.Clean(file.Path)), expr.Expression, describeOriginRef(ref), notebook.FamilyEtymology))
+						}
+					}
+				}
+			}
+		}
+	}
+	return refs, unresolved, nil
+}
+
+// describeOriginRef names an origin reference with its language and sense,
+// e.g. `"plumere" (Latin)`.
+func describeOriginRef(ref notebook.OriginPartRef) string {
+	var qualifiers []string
+	for _, q := range []string{ref.Language, ref.Sense} {
+		if strings.TrimSpace(q) != "" {
+			qualifiers = append(qualifiers, q)
+		}
+	}
+	if len(qualifiers) == 0 {
+		return fmt.Sprintf("%q", ref.Origin)
+	}
+	return fmt.Sprintf("%q (%s)", ref.Origin, strings.Join(qualifiers, ", "))
 }
 
 // isDBConfigured returns true if the database password is set.
@@ -333,4 +452,3 @@ func displayValidationResults(result *notebook.ValidationResult) {
 	}
 	fmt.Println()
 }
-
