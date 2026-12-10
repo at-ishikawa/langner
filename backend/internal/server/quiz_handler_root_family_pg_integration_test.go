@@ -50,6 +50,15 @@ var rootFamilyAnswerKey = map[string]string{
 	"ductile": "ducere", "abduct": "ducere", "subduct": "ducere",
 }
 
+// rootFamilyMemberNotes is the note of each word of
+// examples/definitions/root-families-demo that has one; every other word has
+// none.
+var rootFamilyMemberNotes = map[string]string{
+	"glorbify":   `Link: shining → making something shine. From L. glorbare, "to shine."`,
+	"reglorbant": `Link: re- "again" + shining → bright once more.`,
+	"vexanate":   `Link: carrying → moving things between places. From L. vexanare, "to carry."`,
+}
+
 var rootFamilyMeanings = map[string]string{
 	"glorbare": "to shine", "vexanare": "to carry", "plimtor": "to fear", "skarvus": "to be afraid",
 	"ducere": "to lead",
@@ -422,4 +431,65 @@ func TestRootFamily_SessionMixesDueRootsAcrossNotebooks_RealConfig_PG_Integratio
 		assert.Equal(t, due, targets, "the session asks exactly the start screen's count")
 		assert.True(t, crossNotebook, "due roots of different notebooks share a round")
 	}
+}
+
+// The feedback gives each member word its definition's note as written — the
+// example notebooks' "Link: …" sentences survive the import into the content
+// tables and come back on the member — empty for a word without one. A word
+// declared in two notebooks (roots-demo's confection has no note; the
+// latin-verbs etymology notebook declares it again with one) keeps one note.
+func TestRootFamily_MemberNote_RealConfig_PG_Integration(t *testing.T) {
+	f := setupRootFamilyFixture(t)
+	userID, err := dbseed.SeedUser(context.Background(), f.db, "root-family-note", "")
+	require.NoError(t, err)
+
+	notes := make(map[string]string)
+	collect := func(res *connect.Response[apiv1.SubmitRootFamilyRoundResponse]) {
+		for _, fam := range res.Msg.GetFamilies() {
+			for _, m := range fam.GetMembers() {
+				notes[m.GetWord()] = m.GetNote()
+			}
+		}
+	}
+	for _, round := range f.start(t, f.h, userID) {
+		res, err := f.h.SubmitRootFamilyRound(userCtx(userID), connect.NewRequest(answer(t, round, false)))
+		require.NoError(t, err)
+		collect(res)
+	}
+	require.Contains(t, notes, "glorpish")
+	for word, note := range notes {
+		assert.Equal(t, rootFamilyMemberNotes[word], note, "%s's note, as written; empty for a word without one", word)
+	}
+	for word := range rootFamilyMemberNotes {
+		assert.Contains(t, notes, word)
+	}
+
+	// The Standard card built from the same imported content carries the note
+	// too, for its result card.
+	cards, err := f.svc.LoadCards(userID, []string{rootFamilyNotebook}, true, nil)
+	require.NoError(t, err)
+	cardNotes := make(map[string]string)
+	for _, c := range cards {
+		cardNotes[c.Entry] = c.WordDetail.Note
+	}
+	assert.Equal(t, rootFamilyMemberNotes["glorbify"], cardNotes["glorbify"])
+	require.Contains(t, cardNotes, "glorpish")
+	assert.Empty(t, cardNotes["glorpish"])
+
+	// latin-verbs: every word in Not related, no meaning — a wrong round still
+	// shows every member with its note.
+	res, err := f.h.StartRootFamilyQuiz(userCtx(userID), connect.NewRequest(&apiv1.StartRootFamilyQuizRequest{NotebookIds: []string{"latin-verbs"}}))
+	require.NoError(t, err)
+	require.NotEmpty(t, res.Msg.GetRounds())
+	for _, round := range res.Msg.GetRounds() {
+		req := &apiv1.SubmitRootFamilyRoundRequest{Families: round.GetFamilies(), Targets: round.GetTargets(), NotRelated: round.GetWords()}
+		for range round.GetFamilies() {
+			req.Groups = append(req.Groups, &apiv1.RootFamilyGroup{})
+		}
+		sub, err := f.h.SubmitRootFamilyRound(userCtx(userID), connect.NewRequest(req))
+		require.NoError(t, err)
+		collect(sub)
+	}
+	require.Contains(t, notes, "confection")
+	assert.Equal(t, `con- ("together") + fect (from facere, "to make") = something put together`, notes["confection"])
 }

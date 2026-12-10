@@ -225,4 +225,15 @@ describe("WordDetailView", () => {
       expect(screen.queryByText("Etymology")).not.toBeInTheDocument();
     });
   });
+
+  it("offers a pronunciation for each root of the etymology, not for an affix", () => {
+    renderView({
+      originParts: [
+        { origin: "con", type: "prefix", language: "Latin", meaning: "together" },
+        { origin: "scribere", type: "root", language: "Latin", meaning: "to write" },
+      ],
+    } as WordDetail);
+    expect(screen.getByRole("button", { name: "Play Latin pronunciation of scribere" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /pronunciation of con$/ })).not.toBeInTheDocument();
+  });
 });

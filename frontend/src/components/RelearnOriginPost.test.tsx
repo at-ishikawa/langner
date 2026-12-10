@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import { RelearnOriginPost } from "./RelearnOriginPost";
 import type { RelearnCard, SubmitRelearnAnswerResponse } from "@/lib/client";
@@ -146,6 +146,44 @@ describe("RelearnOriginPost", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  // The origin heads the card in every state (it is never the hidden answer),
+  // so its 🔊 shows while asking; a revealed word's breakdown gets one per root.
+  it("offers the origin's pronunciation while asking, and each root of the revealed word's breakdown", async () => {
+    submitMock.mockResolvedValueOnce(
+      gradeResponse({
+        wordDetail: {
+          originParts: [
+            { origin: "liber", type: "root", language: "Latin", meaning: "free" },
+            { origin: "-ty", type: "suffix", language: "Latin", meaning: "state of" },
+          ],
+        },
+      } as Partial<SubmitRelearnAnswerResponse>),
+    );
+    render(
+      <ChakraProvider value={defaultSystem}>
+        <RelearnOriginPost
+          originText="liber"
+          originMeaning="free"
+          type="root"
+          language="Latin"
+          englishForms={["lib"]}
+          words={[word("liberty", 1, 2)]}
+          onComplete={vi.fn()}
+        />
+      </ChakraProvider>,
+    );
+    const header = screen.getByTestId("relearn-origin-post");
+    expect(within(header).getAllByRole("button", { name: "Play Latin pronunciation of liber" })).toHaveLength(1);
+
+    const input = screen.getByLabelText('Word for "liberty-meaning"');
+    fireEvent.change(input, { target: { value: "wrong guess" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    const sheet = await screen.findByTestId("relearn-origin-feedback");
+    expect(await within(sheet).findByRole("button", { name: "Play Latin pronunciation of liber" })).toBeInTheDocument();
+    expect(within(sheet).queryByRole("button", { name: /pronunciation of -ty/ })).not.toBeInTheDocument();
   });
 
   it("renders a reverse-direction word as meaning + a word input, and a recognition word as word + a meaning input, under one origin header", () => {

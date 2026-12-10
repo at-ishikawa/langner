@@ -275,11 +275,17 @@ export function QuizResultCard({
       )}
 
       {/* Origin breakdown — shown for any vocabulary word that carries etymology
-          data, so the origin of the word is surfaced in feedback. */}
+          data, so the origin of the word is surfaced in feedback — with the
+          word's own note (how it got its meaning from its root) as written. */}
       {item.originBreakdown && item.originBreakdown.length > 0 && (
         <Box mb={2}>
           <Text fontSize="xs" color="fg.muted" mb={1}>Etymology</Text>
           <OriginBreakdown parts={item.originBreakdown} />
+          {item.wordDetail?.note && (
+            <Text data-testid="word-note" fontSize="sm" color="fg.muted" mt={1} whiteSpace="pre-wrap">
+              {item.wordDetail.note}
+            </Text>
+          )}
         </Box>
       )}
 

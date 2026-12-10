@@ -11,6 +11,8 @@ import (
 
 	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/inference"
+	"github.com/at-ishikawa/langner/internal/inference/fallback"
+	"github.com/at-ishikawa/langner/internal/inference/gemini"
 	"github.com/at-ishikawa/langner/internal/inference/openai"
 )
 
@@ -154,5 +156,46 @@ func TestBuild(t *testing.T) {
 		_, err := Build("anthropic", "key", "")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "unsupported provider")
+	})
+}
+
+func TestResolver_ResolveSpeaker(t *testing.T) {
+	openaiKey := auth.LLMCredential{Provider: "openai", APIKey: "sk-a", IsPrimary: true}
+	geminiKey := auth.LLMCredential{Provider: "gemini", APIKey: "g-a"}
+	tests := []struct {
+		name    string
+		reader  *fakeCreds
+		check   func(t *testing.T, s inference.Speaker)
+		wantErr error
+	}{
+		{name: "one openai key", reader: &fakeCreds{creds: []auth.LLMCredential{openaiKey}}, check: func(t *testing.T, s inference.Speaker) {
+			assert.IsType(t, &openai.Speaker{}, s)
+		}},
+		{name: "one gemini key", reader: &fakeCreds{creds: []auth.LLMCredential{geminiKey}}, check: func(t *testing.T, s inference.Speaker) {
+			assert.IsType(t, &gemini.Speaker{}, s)
+		}},
+		{name: "two keys fall back", reader: &fakeCreds{creds: []auth.LLMCredential{openaiKey, geminiKey}}, check: func(t *testing.T, s inference.Speaker) {
+			assert.IsType(t, &fallback.Speaker{}, s)
+		}},
+		{name: "no key", reader: &fakeCreds{}, wantErr: inference.ErrNoCredential},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			now := time.Unix(1_700_000_000, 0)
+			s, err := newTestResolver(tt.reader, time.Minute, &now).ResolveSpeaker(context.Background(), 7)
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			tt.check(t, s)
+		})
+	}
+
+	t.Run("credential read failure", func(t *testing.T) {
+		now := time.Unix(1_700_000_000, 0)
+		_, err := newTestResolver(&fakeCreds{err: errors.New("db down")}, time.Minute, &now).ResolveSpeaker(context.Background(), 7)
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, inference.ErrNoCredential)
 	})
 }

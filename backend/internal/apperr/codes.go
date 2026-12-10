@@ -182,6 +182,31 @@ const (
 	RootFamilyServerOutdated Code = "RFQ-119"
 )
 
+// PRN — a root's pronunciation couldn't be played.
+const (
+	// PronunciationFailed is an unexpected failure with no more specific code.
+	PronunciationFailed Code = "PRN-100"
+	// PronunciationNoKey: the root has no stored pronunciation yet and the
+	// learner has no LLM API key to generate it with.
+	PronunciationNoKey Code = "PRN-101"
+	// PronunciationGenerationFailed: the learner's LLM provider failed to
+	// generate the audio (an outage, a rate limit, a malformed response).
+	PronunciationGenerationFailed Code = "PRN-102"
+	// PronunciationInvalidRequest: the language or text is empty or too long.
+	PronunciationInvalidRequest Code = "PRN-103"
+	// PronunciationStorageFailed: reading or storing the shared audio in the
+	// database failed.
+	PronunciationStorageFailed Code = "PRN-104"
+	// PronunciationKeyNoCredits: the provider says the learner's API key has no
+	// remaining credits.
+	PronunciationKeyNoCredits Code = "PRN-105"
+	// PronunciationKeyInvalid: the provider rejected the learner's API key.
+	PronunciationKeyInvalid Code = "PRN-106"
+	// PronunciationPlaybackFailed: raised by the web app, never the server —
+	// the browser got the audio but couldn't play it.
+	PronunciationPlaybackFailed Code = "PRN-107"
+)
+
 const (
 	hintRestartQuiz       = "This quiz session has expired — start the quiz again."
 	hintRestartRelearn    = "This Relearn session has expired — start Relearn again."
@@ -191,15 +216,19 @@ const (
 // hints is what the learner can do about a failure, shown before its code (see
 // Message). Only codes the learner can act on have one.
 var hints = map[Code]string{
-	OverrideNotLatest:            "Only the latest answer to a word can be changed.",
-	ActionUnknownID:              hintRestartQuiz,
-	SaveSessionGone:              hintRestartQuiz,
-	SaveGrammarMistakeGone:       hintRestartQuiz,
-	RelearnCardGone:              hintRestartRelearn,
-	RelearnRootFamilyGone:        hintRestartRelearn,
-	RelearnRootFamilyUndrillable: hintRestartRelearn,
-	RootFamilyNotFound:           hintRestartRootFamily,
-	RootFamilyWordNotInRound:     hintRestartRootFamily,
-	RootFamilyTargetMismatch:     "This round is out of date — start the quiz again.",
-	RootFamilyInvalidLookAlike:   "A look-alike word in your etymology notebook is also a member of its root family; remove it from look_alikes.",
+	OverrideNotLatest:             "Only the latest answer to a word can be changed.",
+	ActionUnknownID:               hintRestartQuiz,
+	SaveSessionGone:               hintRestartQuiz,
+	SaveGrammarMistakeGone:        hintRestartQuiz,
+	RelearnCardGone:               hintRestartRelearn,
+	RelearnRootFamilyGone:         hintRestartRelearn,
+	RelearnRootFamilyUndrillable:  hintRestartRelearn,
+	RootFamilyNotFound:            hintRestartRootFamily,
+	RootFamilyWordNotInRound:      hintRestartRootFamily,
+	RootFamilyTargetMismatch:      "This round is out of date — start the quiz again.",
+	RootFamilyInvalidLookAlike:    "A look-alike word in your etymology notebook is also a member of its root family; remove it from look_alikes.",
+	PronunciationNoKey:            "It hasn't been generated yet — add an API key in Settings to generate it.",
+	PronunciationGenerationFailed: "Generating it failed — try again in a moment.",
+	PronunciationKeyNoCredits:     "Your API key has no remaining credits — update it in Settings.",
+	PronunciationKeyInvalid:       "Your API key was rejected — update it in Settings.",
 }

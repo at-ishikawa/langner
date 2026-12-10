@@ -97,7 +97,7 @@ func (s *Service) loadRootFamilyCatalog(userID int64) (rootFamilyCatalog, error)
 					if len(note.OriginParts) == 0 {
 						continue
 					}
-					words = append(words, rootFamilyWord{bookID: id, word: displayWord(note.Expression, note.Definition), meaning: note.Meaning, refs: note.OriginParts})
+					words = append(words, rootFamilyWord{bookID: id, word: displayWord(note.Expression, note.Definition), meaning: note.Meaning, note: note.Note, refs: note.OriginParts})
 				}
 			}
 		}
@@ -106,7 +106,7 @@ func (s *Service) loadRootFamilyCatalog(userID int64) (rootFamilyCatalog, error)
 		if !visible(def.NotebookName) {
 			continue
 		}
-		words = append(words, rootFamilyWord{bookID: def.NotebookName, word: displayWord(def.Expression, def.Definition), meaning: def.Meaning, refs: def.OriginParts})
+		words = append(words, rootFamilyWord{bookID: def.NotebookName, word: displayWord(def.Expression, def.Definition), meaning: def.Meaning, note: def.Note, refs: def.OriginParts})
 	}
 	return rootFamilyCatalog{families: buildRootFamilies(notebooks, words), names: names}, nil
 }
@@ -409,6 +409,7 @@ type RootFamilySubmission struct {
 type RootFamilyMemberResult struct {
 	Word            string
 	Meaning         string
+	Note            string
 	Parts           []WordOriginPart
 	InRound         bool
 	PlacedCorrectly bool
@@ -752,7 +753,7 @@ func rootFamilyMemberResults(family RootFamily, familyIndex, matchedGroup int, p
 	}
 	out := make([]RootFamilyMemberResult, len(family.Members))
 	for i, m := range family.Members {
-		out[i] = RootFamilyMemberResult{Word: m.Word, Meaning: m.Meaning, Parts: m.Parts, PlacedGroup: -1}
+		out[i] = RootFamilyMemberResult{Word: m.Word, Meaning: m.Meaning, Note: m.Note, Parts: m.Parts, PlacedGroup: -1}
 		g, inRound := where[normalizeRootField(m.Word)]
 		if !inRound {
 			continue

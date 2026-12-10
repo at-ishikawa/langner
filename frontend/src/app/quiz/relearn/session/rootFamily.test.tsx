@@ -49,6 +49,11 @@ const missedRound = {
   notebookNames: { nb: "Invented Roots" },
 } as unknown as RelearnRootFamilyRound;
 
+// Each word's own definition note, as the Roots feedback shows it; the other
+// words have none.
+const linkNote = 'Link: shining → making something shine. From L. glorbare, "to shine."';
+const memberNotes: Record<string, string> = { glorbify: linkNote };
+
 function response(glorbCorrect: boolean) {
   const family = (key: typeof glorb, meaning: string, correct: boolean, members: [string, string][]) => ({
     key,
@@ -66,7 +71,14 @@ function response(glorbCorrect: boolean) {
     matchedGroup: 1,
     learnedAt: "",
     nextReviewDate: "",
-    members: members.map(([word, m]) => ({ word, meaning: m, inRound: true, placedCorrectly: correct, placedGroup: 1 })),
+    members: members.map(([word, m]) => ({
+      word,
+      meaning: m,
+      note: memberNotes[word] ?? "",
+      inRound: true,
+      placedCorrectly: correct,
+      placedGroup: 1,
+    })),
   });
   return {
     families: [
@@ -173,6 +185,18 @@ describe("Relearn session — root families", () => {
     expect(useRelearnStore.getState().totalAnswers).toBe(2);
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/quiz/relearn/complete"));
     expect(excludeRootFamily).not.toHaveBeenCalled();
+  });
+
+  it("shows each word's own note in the feedback only, not while sorting", async () => {
+    renderPage();
+    expect(screen.queryByText(linkNote)).not.toBeInTheDocument();
+    submitRelearnRootFamilyRound.mockResolvedValueOnce(response(false));
+    await playRound();
+    const word = screen.getByText("to make something shine").parentElement!;
+    expect(within(word).getByText(linkNote)).toBeInTheDocument();
+    expect(screen.getAllByTestId("root-family-member-note")).toHaveLength(1);
+    const other = screen.getByText("slightly shiny").parentElement!;
+    expect(within(other).queryByTestId("root-family-member-note")).not.toBeInTheDocument();
   });
 
   it("names the notebook of a companion borrowed from another notebook", async () => {

@@ -2144,3 +2144,20 @@ func TestResolveBatch(t *testing.T) {
 		assert.Equal(t, apperr.SaveNoDatabase, apperr.CodeOf(errs[0]))
 	})
 }
+
+func TestToProtoWordDetail_Note(t *testing.T) {
+	const note = "Link: carrying → moving things between places."
+	tests := []struct {
+		name string
+		in   quiz.WordDetail
+		want *apiv1.WordDetail
+	}{
+		{name: "a note alone is a word detail", in: quiz.WordDetail{Note: note}, want: &apiv1.WordDetail{Note: note}},
+		{name: "nothing at all is no word detail", in: quiz.WordDetail{}, want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.True(t, proto.Equal(tt.want, toProtoWordDetail(tt.in)), "got %v", toProtoWordDetail(tt.in))
+		})
+	}
+}

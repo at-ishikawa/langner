@@ -126,6 +126,9 @@ const (
 	// QuizServiceUndoRootFamilyOverrideProcedure is the fully-qualified name of the QuizService's
 	// UndoRootFamilyOverride RPC.
 	QuizServiceUndoRootFamilyOverrideProcedure = "/api.v1.QuizService/UndoRootFamilyOverride"
+	// QuizServiceGetPronunciationProcedure is the fully-qualified name of the QuizService's
+	// GetPronunciation RPC.
+	QuizServiceGetPronunciationProcedure = "/api.v1.QuizService/GetPronunciation"
 )
 
 // QuizServiceClient is a client for the api.v1.QuizService service.
@@ -209,6 +212,13 @@ type QuizServiceClient interface {
 	// UndoRootFamilyOverride restores the values a marked result had before
 	// (OverrideRootFamilyMeaningResponse's original_* fields).
 	UndoRootFamilyOverride(context.Context, *connect.Request[v1.UndoRootFamilyOverrideRequest]) (*connect.Response[v1.UndoRootFamilyOverrideResponse], error)
+	// GetPronunciation returns the spoken pronunciation of an etymology root
+	// (e.g. Latin "facere", Greek "logos"). The first request for a
+	// (language, text) anywhere generates it with the requesting learner's own
+	// LLM key and stores it; every later request, by any learner, returns the
+	// stored audio with no key and no model call. Every failure is a coded
+	// error ("... (Error PRN-1xx)").
+	GetPronunciation(context.Context, *connect.Request[v1.GetPronunciationRequest]) (*connect.Response[v1.GetPronunciationResponse], error)
 }
 
 // NewQuizServiceClient constructs a client for the api.v1.QuizService service. By default, it uses
@@ -414,6 +424,12 @@ func NewQuizServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(quizServiceMethods.ByName("UndoRootFamilyOverride")),
 			connect.WithClientOptions(opts...),
 		),
+		getPronunciation: connect.NewClient[v1.GetPronunciationRequest, v1.GetPronunciationResponse](
+			httpClient,
+			baseURL+QuizServiceGetPronunciationProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("GetPronunciation")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -451,6 +467,7 @@ type quizServiceClient struct {
 	resumeRootFamily             *connect.Client[v1.ResumeRootFamilyRequest, v1.ResumeRootFamilyResponse]
 	overrideRootFamilyMeaning    *connect.Client[v1.OverrideRootFamilyMeaningRequest, v1.OverrideRootFamilyMeaningResponse]
 	undoRootFamilyOverride       *connect.Client[v1.UndoRootFamilyOverrideRequest, v1.UndoRootFamilyOverrideResponse]
+	getPronunciation             *connect.Client[v1.GetPronunciationRequest, v1.GetPronunciationResponse]
 }
 
 // GetQuizOptions calls api.v1.QuizService.GetQuizOptions.
@@ -613,6 +630,11 @@ func (c *quizServiceClient) UndoRootFamilyOverride(ctx context.Context, req *con
 	return c.undoRootFamilyOverride.CallUnary(ctx, req)
 }
 
+// GetPronunciation calls api.v1.QuizService.GetPronunciation.
+func (c *quizServiceClient) GetPronunciation(ctx context.Context, req *connect.Request[v1.GetPronunciationRequest]) (*connect.Response[v1.GetPronunciationResponse], error) {
+	return c.getPronunciation.CallUnary(ctx, req)
+}
+
 // QuizServiceHandler is an implementation of the api.v1.QuizService service.
 type QuizServiceHandler interface {
 	GetQuizOptions(context.Context, *connect.Request[v1.GetQuizOptionsRequest]) (*connect.Response[v1.GetQuizOptionsResponse], error)
@@ -694,6 +716,13 @@ type QuizServiceHandler interface {
 	// UndoRootFamilyOverride restores the values a marked result had before
 	// (OverrideRootFamilyMeaningResponse's original_* fields).
 	UndoRootFamilyOverride(context.Context, *connect.Request[v1.UndoRootFamilyOverrideRequest]) (*connect.Response[v1.UndoRootFamilyOverrideResponse], error)
+	// GetPronunciation returns the spoken pronunciation of an etymology root
+	// (e.g. Latin "facere", Greek "logos"). The first request for a
+	// (language, text) anywhere generates it with the requesting learner's own
+	// LLM key and stores it; every later request, by any learner, returns the
+	// stored audio with no key and no model call. Every failure is a coded
+	// error ("... (Error PRN-1xx)").
+	GetPronunciation(context.Context, *connect.Request[v1.GetPronunciationRequest]) (*connect.Response[v1.GetPronunciationResponse], error)
 }
 
 // NewQuizServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -895,6 +924,12 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(quizServiceMethods.ByName("UndoRootFamilyOverride")),
 		connect.WithHandlerOptions(opts...),
 	)
+	quizServiceGetPronunciationHandler := connect.NewUnaryHandler(
+		QuizServiceGetPronunciationProcedure,
+		svc.GetPronunciation,
+		connect.WithSchema(quizServiceMethods.ByName("GetPronunciation")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/api.v1.QuizService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case QuizServiceGetQuizOptionsProcedure:
@@ -961,6 +996,8 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 			quizServiceOverrideRootFamilyMeaningHandler.ServeHTTP(w, r)
 		case QuizServiceUndoRootFamilyOverrideProcedure:
 			quizServiceUndoRootFamilyOverrideHandler.ServeHTTP(w, r)
+		case QuizServiceGetPronunciationProcedure:
+			quizServiceGetPronunciationHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1096,4 +1133,8 @@ func (UnimplementedQuizServiceHandler) OverrideRootFamilyMeaning(context.Context
 
 func (UnimplementedQuizServiceHandler) UndoRootFamilyOverride(context.Context, *connect.Request[v1.UndoRootFamilyOverrideRequest]) (*connect.Response[v1.UndoRootFamilyOverrideResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.UndoRootFamilyOverride is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) GetPronunciation(context.Context, *connect.Request[v1.GetPronunciationRequest]) (*connect.Response[v1.GetPronunciationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.GetPronunciation is not implemented"))
 }

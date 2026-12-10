@@ -6,6 +6,7 @@ import (
 	"github.com/at-ishikawa/langner/internal/config"
 	"github.com/at-ishikawa/langner/internal/learning"
 	"github.com/at-ishikawa/langner/internal/notebook"
+	"github.com/at-ishikawa/langner/internal/pronunciation"
 )
 
 // StateRepositories bundles the user-STATE persistence seams the server
@@ -43,6 +44,10 @@ type StateRepositories struct {
 	// exclusions, non-nil only in DB mode. Nil makes the quiz fail with a
 	// coded "needs a database" error.
 	RootFamily learning.RootFamilyRepository
+	// Pronunciation stores the root pronunciations shared by every user,
+	// non-nil only in DB mode. Nil makes playing a root fail with a coded
+	// error.
+	Pronunciation pronunciation.Repository
 }
 
 // BuildStateRepositories wires the user-state repositories the way
@@ -93,12 +98,13 @@ func BuildStateRepositories(notebooksCfg config.NotebooksConfig, quizCfg config.
 		notebook.NewDBGrammarCorrectionRepository(db),
 	)
 	return StateRepositories{
-		Learning:     dbLearningRepo,
-		Note:         dbNoteRepo,
-		HistoryStore: historyStore,
-		SkipFlags:    dbSkipFlagRepo,
-		Origin:       dbOriginRepo,
-		ACL:          notebook.NewNotebookACLRepository(db),
-		RootFamily:   learning.NewDBRootFamilyRepository(db),
+		Learning:      dbLearningRepo,
+		Note:          dbNoteRepo,
+		HistoryStore:  historyStore,
+		SkipFlags:     dbSkipFlagRepo,
+		Origin:        dbOriginRepo,
+		ACL:           notebook.NewNotebookACLRepository(db),
+		RootFamily:    learning.NewDBRootFamilyRepository(db),
+		Pronunciation: pronunciation.NewDBRepository(db),
 	}
 }

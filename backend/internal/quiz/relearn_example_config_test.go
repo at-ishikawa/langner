@@ -289,3 +289,31 @@ func TestExampleData_OriginGroupingIndependentOfEtymologyOriginSkip(t *testing.T
 		})
 	}
 }
+
+// Standard and Reverse cards carry the word's own definition note on their
+// WordDetail, as written (examples/definitions/root-families-demo's "Link: …"
+// sentences), so the result card can show it; a word without one has none.
+func TestExampleData_WordDetailCarriesNote(t *testing.T) {
+	const link = `Link: shining → making something shine. From L. glorbare, "to shine."`
+	svc := newExampleService(t, t.TempDir())
+
+	standard, err := svc.LoadCards(0, []string{"root-families-demo"}, true, nil)
+	require.NoError(t, err)
+	got := make(map[string]string)
+	for _, c := range standard {
+		got[c.Entry] = c.WordDetail.Note
+	}
+	assert.Equal(t, link, got["glorbify"])
+	require.Contains(t, got, "glorpish")
+	assert.Empty(t, got["glorpish"])
+
+	reverse, err := svc.LoadReverseCards(0, []string{"root-families-demo"}, false, true, nil)
+	require.NoError(t, err)
+	got = make(map[string]string)
+	for _, c := range reverse {
+		got[c.Expression] = c.WordDetail.Note
+	}
+	assert.Equal(t, link, got["glorbify"])
+	require.Contains(t, got, "glorpish")
+	assert.Empty(t, got["glorpish"])
+}

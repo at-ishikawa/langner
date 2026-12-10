@@ -47,6 +47,7 @@ actual navigation).
 | `/quiz/complete`                    | quiz-etymology    | Finish the Etymology Origin quiz by skipping each origin |
 | `/quiz`                             | quiz-root-family  | Sort a round of root families on a phone and see every family's words |
 | `/quiz/vocabulary`                  | quiz-root-family  | Sort a round of root families on a phone and see every family's words |
+| `/quiz/vocabulary`                  | quiz-root-family  | Play a root's pronunciation from the Roots feedback |
 | `/quiz/complete`                    | quiz-root-family  | Sort a round of root families on a phone and see every family's words |
 | `/quiz/root-family`                 | quiz-combined     | The old Standard, Reverse and Roots quiz URLs redirect  |
 | `/quiz/relearn/session`             | relearn           | Relearn a word missed moments ago in a Standard quiz    |
@@ -169,6 +170,7 @@ of Google, with the API on a different host than the frontend (as in production)
 - [x] Tap a word, then tap a group (at 375px width, no sideways scroll)
 - [x] Type each group's root meaning and click "Check answers"
 - [x] See ✓ Sorted / ✓ Meaning per root, every word of the root, the look-alike's note
+- [x] Tap 🔊 beside a root in the feedback → its pronunciation plays (mock speaker)
 - [x] Click "Finish" → the summary on `/quiz/complete` lists the roots under "Roots"
 - [x] `/quiz/root-family` (old URL) opens `/quiz` with only Roots ticked
 

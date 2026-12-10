@@ -730,6 +730,7 @@ func buildWordDetail(note *notebook.Note, originMap map[string]notebook.Etymolog
 		Synonyms:      note.Synonyms,
 		Antonyms:      note.Antonyms,
 		Memo:          note.Memo,
+		Note:          note.Note,
 		OriginParts:   resolveOriginParts(note.OriginParts, originMap),
 	}
 }
@@ -2786,6 +2787,9 @@ func appendEtymologyNotebookWords(reader *notebook.Reader, cards []FreeformCard,
 				cards[i].WordDetail.OriginParts = mergeOriginParts(cards[i].WordDetail.OriginParts, resolved)
 				if cards[i].Literal == "" {
 					cards[i].Literal = def.Note
+				}
+				if cards[i].WordDetail.Note == "" {
+					cards[i].WordDetail.Note = def.Note
 				}
 				if len(cards[i].Examples) == 0 && len(examples) > 0 {
 					cards[i].Examples = examples

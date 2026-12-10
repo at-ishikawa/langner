@@ -123,6 +123,11 @@ Then("the feedback lists the words {string}", async ({ page }, words: string) =>
   }
 });
 
+Then("the feedback shows the note of {string} as {string}", async ({ page }, word: string, note: string) => {
+  const member = page.getByTestId("root-family-feedback").getByText(word, { exact: true }).locator("xpath=../..");
+  await expect(member.getByTestId("root-family-member-note")).toHaveText(note);
+});
+
 Then("the look-alike {string} is shown as not related", async ({ page }, word: string) => {
   await expect(page.getByText(word, { exact: true })).toBeVisible();
   await expect(page.getByText("✓ Not related")).toBeVisible();
@@ -137,4 +142,21 @@ Then("I see the root family session summary", async ({ page }) => {
   await expect(page).toHaveURL(/\/quiz\/complete/);
   await expect(page.getByRole("heading", { name: "Roots" })).toBeVisible();
   await expect(page.getByTestId("root-family-results").getByTestId("root-family-feedback").first()).toBeVisible();
+});
+
+// The family card's header 🔊 (the first one on the card — the words' root
+// parts follow it).
+function rootPronounceButton(page: Page, origin: string) {
+  return familyCard(page, origin).getByRole("button", { name: `Play Latin pronunciation of ${origin}` }).first();
+}
+
+When("I play the pronunciation of the root {string}", async ({ page }, origin: string) => {
+  await rootPronounceButton(page, origin).click();
+});
+
+// data-state turns "playing" when the browser fires `playing` (then "played"
+// at the end of the clip); "error" would show a coded alert instead.
+Then("the root {string} is pronounced without an error", async ({ page }, origin: string) => {
+  await expect(rootPronounceButton(page, origin)).toHaveAttribute("data-state", /^(playing|played)$/);
+  await expect(familyCard(page, origin).getByRole("alert")).toHaveCount(0);
 });

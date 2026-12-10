@@ -7,6 +7,9 @@
 // is a thin adapter: it constructs the shared openai.Client pointed at Gemini's
 // base URL via openai.WithBaseURL. The returned *openai.Client implements
 // inference.Client unchanged.
+//
+// Speech (Speaker, speech.go) is the exception: the OpenAI-compatible endpoint
+// has no text-to-speech, so it calls Gemini's native generateContent API.
 package gemini
 
 import (

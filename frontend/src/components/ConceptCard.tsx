@@ -3,6 +3,7 @@
 import { Box, Heading, Text, VStack } from "@chakra-ui/react";
 import { Card } from "@/components/Card";
 import { RelationChip } from "@/components/RelationChip";
+import { RootPronounceButton } from "@/components/RootPronounceButton";
 import type { SemanticConcept } from "@/lib/client";
 
 interface ConceptCardProps {
@@ -61,12 +62,13 @@ export function ConceptCard({
               bg={isThisSession ? "brand.subtle" : "transparent"}
               borderColor="border"
               display="inline-flex"
-              alignItems="baseline"
+              alignItems="center"
               gap={1}
             >
               <Text fontSize="sm" fontWeight={isThisSession ? "semibold" : "normal"}>
                 {m.origin?.origin}
               </Text>
+              {m.origin?.origin && <RootPronounceButton text={m.origin.origin} language={m.origin.language} size="2xs" />}
               <Text fontSize="xs" color="fg.muted">
                 · {m.origin?.language}
               </Text>

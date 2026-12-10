@@ -8,6 +8,10 @@ vi.mock("@/lib/client", () => ({
   notebookClient: {
     getEtymologyNotebook: vi.fn(),
   },
+  quizClient: {
+    getPronunciation: vi.fn(),
+  },
+  messageForActionError: (_err: unknown, fallback: string) => fallback,
 }));
 
 const mockPush = vi.fn();
@@ -263,6 +267,68 @@ describe("EtymologyNotebookPage - By Meaning tab", () => {
       expect(screen.getByText(/to write/)).toBeInTheDocument();
       expect(screen.getByText(/far/)).toBeInTheDocument();
     });
+  });
+});
+
+// quiz-ui-invariants U4: every place the browse page shows a root offers its
+// pronunciation (roots only — prefixes and suffixes get none).
+describe("EtymologyNotebookPage - root pronunciation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockPush.mockClear();
+  });
+
+  const buttons = () => screen.queryAllByTestId("root-pronounce").map((b) => b.getAttribute("aria-label"));
+
+  it("offers each root's pronunciation on the origin list and the By Meaning list", async () => {
+    vi.mocked(client.notebookClient.getEtymologyNotebook).mockResolvedValue(mockEtymologyResponse as never);
+    renderPage();
+    await waitFor(() => expect(screen.getByText("graph")).toBeInTheDocument());
+    expect(buttons()).toEqual(["Play Greek pronunciation of graph", "Play Latin pronunciation of scrib"]);
+
+    fireEvent.click(screen.getByText("By Meaning"));
+    await waitFor(() => expect(screen.getByText(/far/)).toBeInTheDocument());
+    expect(buttons()).toEqual(["Play Greek pronunciation of graph", "Play Latin pronunciation of scrib"]);
+  });
+
+  it("plays a root without opening its origin card", async () => {
+    vi.mocked(client.notebookClient.getEtymologyNotebook).mockResolvedValue(mockEtymologyResponse as never);
+    vi.mocked(client.quizClient.getPronunciation).mockRejectedValue(new Error("offline"));
+    renderPage();
+    await waitFor(() => expect(screen.getByText("graph")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Play Greek pronunciation of graph" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't play this pronunciation.");
+    expect(client.quizClient.getPronunciation).toHaveBeenCalledWith({ language: "Greek", text: "graph" });
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("offers the root's pronunciation on its detail page and on the other roots of its words", async () => {
+    mockSearchParams = new URLSearchParams("origin=scrib");
+    vi.mocked(client.notebookClient.getEtymologyNotebook).mockResolvedValue({
+      ...mockEtymologyResponse,
+      definitions: [
+        ...mockEtymologyResponse.definitions,
+        {
+          expression: "scribograph",
+          meaning: "an invented word",
+          partOfSpeech: "noun",
+          note: "",
+          originParts: [
+            { origin: "scrib", type: "root", language: "Latin", meaning: "to write", wordCount: 2 },
+            { origin: "graph", type: "root", language: "Greek", meaning: "to write", wordCount: 4 },
+          ],
+          notebookName: "vocabulary",
+        },
+      ],
+    } as never);
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Origin Detail")).toBeInTheDocument());
+    // The header's scrib, and graph in scribograph's breakdown; the current
+    // root in a breakdown and the prefix "de" get none.
+    expect(buttons()).toEqual(["Play Latin pronunciation of scrib", "Play Greek pronunciation of graph"]);
+    mockSearchParams = new URLSearchParams();
   });
 });
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Box, Button, Spinner, Text, VStack } from "@chakra-ui/react";
 import { quizClient, messageForActionError, type RootFamilySummary } from "@/lib/client";
+import { RootPronounceButton } from "@/components/RootPronounceButton";
 
 const familyKeyString = (f: RootFamilySummary) =>
   [f.key?.notebookId, f.key?.origin, f.key?.language, f.key?.sense].join("|");
@@ -54,9 +55,12 @@ export default function ExcludedRootFamilies({ families }: { families: RootFamil
               borderRadius="md"
             >
               <Box minW={0}>
-                <Text fontWeight="semibold" truncate>
-                  {f.key?.origin}
-                </Text>
+                <Box display="flex" alignItems="center" gap={1} minW={0}>
+                  <Text fontWeight="semibold" truncate>
+                    {f.key?.origin}
+                  </Text>
+                  {f.key?.origin && <RootPronounceButton text={f.key.origin} language={f.key.language} />}
+                </Box>
                 <Text fontSize="xs" color="fg.muted" truncate>
                   {f.meaning} · {f.notebookName}
                 </Text>

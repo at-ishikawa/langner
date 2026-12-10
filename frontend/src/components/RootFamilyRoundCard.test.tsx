@@ -31,6 +31,8 @@ const round = {
   hasNotRelatedGroup: true,
 } as unknown as RootFamilyRound;
 
+const linkNote = 'Link: shining → making something shine. From L. glorbare, "to shine."';
+
 const response = {
   families: [
     {
@@ -54,6 +56,7 @@ const response = {
         { word: "glorbescent", meaning: "beginning to shine", inRound: false, placedCorrectly: false, placedGroup: 0 },
         {
           word: "glorbify", meaning: "to make something shine", inRound: true, placedCorrectly: true, placedGroup: 1,
+          note: linkNote,
           parts: [
             { origin: "glorbare", type: "root", language: "Latin", meaning: "to shine" },
             { origin: "-ify", type: "suffix", language: "Latin", meaning: "to make" },
@@ -230,6 +233,46 @@ describe("RootFamilyRoundCard", () => {
     // A word without parts shows no breakdown.
     const other = screen.getByText("slightly shiny").parentElement!;
     expect(within(other).queryByText("+")).not.toBeInTheDocument();
+  });
+
+  it("shows each word's own note, as written, under its breakdown only in the feedback", async () => {
+    vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(response);
+    renderCard();
+    sortAll();
+    nameGroups();
+    expect(screen.queryByText(linkNote)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("root-family-member-note")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+
+    const word = (await screen.findByText("to make something shine")).parentElement!;
+    // The full text, Link: prefix included, after the meaning and breakdown.
+    const note = within(word).getByText(linkNote);
+    expect(note).toHaveAttribute("data-testid", "root-family-member-note");
+    expect(within(word).getByText("-ify").compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByTestId("root-family-member-note")).toHaveLength(1);
+    // A word without a note shows only its meaning, as before.
+    const other = screen.getByText("slightly shiny").parentElement!;
+    expect(within(other).queryByTestId("root-family-member-note")).not.toBeInTheDocument();
+    // The breakdown's root 🔊 is still there beside the note.
+    expect(within(word).getByRole("button", { name: "Play Latin pronunciation of glorbare" })).toBeInTheDocument();
+  });
+
+  // quiz-ui-invariants U4: a root's 🔊 appears once the roots are revealed
+  // (the feedback), never while sorting or naming, where no root is shown.
+  it("offers each root's pronunciation only in the feedback, on the root and its words' root parts", async () => {
+    vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(response);
+    renderCard();
+    expect(screen.queryByTestId("root-pronounce")).not.toBeInTheDocument();
+    sortAll();
+    nameGroups();
+    expect(screen.queryByTestId("root-pronounce")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+
+    const glorbCard = (await screen.findAllByTestId("root-family-feedback"))[0];
+    // The family header and glorbify's breakdown both name the root.
+    expect(within(glorbCard).getAllByRole("button", { name: "Play Latin pronunciation of glorbare" })).toHaveLength(2);
+    expect(within(glorbCard).queryByRole("button", { name: /pronunciation of -ify/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play Latin pronunciation of vexanare" })).toBeInTheDocument();
   });
 
   it("shows the error code of a failed submit and stays on the round", async () => {

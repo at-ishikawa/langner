@@ -122,3 +122,25 @@ func logFallback(method string, err error) {
 	slog.Warn("inference: primary provider rate-limited; retrying on the fallback provider",
 		"method", method, "error", err)
 }
+
+// Speaker wraps a primary and secondary inference.Speaker with the same
+// rate-limit/quota fallback Client applies to grading.
+type Speaker struct {
+	primary   inference.Speaker
+	secondary inference.Speaker
+}
+
+// NewSpeaker wraps primary with a rate-limit fallback to secondary. Both must be
+// non-nil.
+func NewSpeaker(primary, secondary inference.Speaker) *Speaker {
+	return &Speaker{primary: primary, secondary: secondary}
+}
+
+func (s *Speaker) Speak(ctx context.Context, req inference.SpeechRequest) (inference.Speech, error) {
+	r, err := s.primary.Speak(ctx, req)
+	if shouldFallback(err) {
+		logFallback("Speak", err)
+		return s.secondary.Speak(ctx, req)
+	}
+	return r, err
+}

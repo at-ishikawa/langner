@@ -13,6 +13,8 @@ export interface WordDetail {
   synonyms?: string[];
   antonyms?: string[];
   memo?: string;
+  // note is the word's own definition note (e.g. a "Link: …" sentence), as written.
+  note?: string;
   originParts?: {
     origin: string;
     type: string;
