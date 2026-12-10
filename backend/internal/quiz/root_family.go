@@ -114,6 +114,15 @@ func resolveRootRef(nb rootFamilyOrigins, ref notebook.OriginPartRef) (learning.
 	return learning.RootFamilyKey{}, notebook.EtymologyOrigin{}, false
 }
 
+// ResolveOriginRef reports which of a notebook's origins an origin_parts
+// reference points at, matching it exactly as the Roots quiz does
+// (resolveRootRef), so `langner validate` and the quiz agree on what
+// "resolves" means.
+func ResolveOriginRef(origins []notebook.EtymologyOrigin, ref notebook.OriginPartRef) (notebook.EtymologyOrigin, bool) {
+	_, o, ok := resolveRootRef(rootFamilyOrigins{origins: origins}, ref)
+	return o, ok
+}
+
 // buildRootFamilies groups words into root families. Only root-type origins
 // form families (prefixes and suffixes are ignored); the same origin declared
 // in several sessions of a notebook is one family. A word's reference resolves

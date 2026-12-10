@@ -1,6 +1,7 @@
 package clicmd
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -37,4 +38,35 @@ func TestResolveNotebookBundle_Composite(t *testing.T) {
 	}
 	assert.Equal(t, "definitions", byPath["definitions/index.yml"].Family)
 	assert.Equal(t, "etymology", byPath["etymology/origins.yml"].Family)
+}
+
+// A composite folder assembled from symlinked family folders resolves like a
+// real one: DirEntry.IsDir is false for a symlink, so resolution must stat
+// the target.
+func TestResolveNotebookBundle_SymlinkedFamilies(t *testing.T) {
+	dir := symlinkedComposite(t, filepath.Join(findRepoRoot(t), "examples", "user-notebooks", "invented-roots"))
+
+	files, meta, err := resolveNotebookBundle(dir)
+	require.NoError(t, err)
+	assert.Equal(t, compositeBundleKind, meta.Kind)
+	assert.Equal(t, "invented-roots", meta.ID)
+	var paths []string
+	for _, f := range files {
+		paths = append(paths, f.RelPath)
+	}
+	assert.Equal(t, []string{
+		"definitions/index.yml", "definitions/definitions.yml",
+		"etymology/index.yml", "etymology/origins.yml",
+	}, paths)
+}
+
+// symlinkedComposite builds a composite folder whose family subfolders are
+// symlinks to the families of a real composite folder.
+func symlinkedComposite(t *testing.T, target string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, family := range []string{"definitions", "etymology"} {
+		require.NoError(t, os.Symlink(filepath.Join(target, family), filepath.Join(dir, family)))
+	}
+	return dir
 }

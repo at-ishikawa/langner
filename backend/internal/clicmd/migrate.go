@@ -31,13 +31,18 @@ func NewMigrateCommand() *cobra.Command {
 	migrateCmd := &cobra.Command{
 		Use:   "migrate",
 		Short: "Migration commands",
+		// A name that is not a subcommand (e.g. the removed import-content)
+		// fails as an unknown command instead of printing help and succeeding.
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return cmd.Help()
+		},
 	}
 
 	migrateCmd.AddCommand(newMigrateSchemaCommand())
 	migrateCmd.AddCommand(newMigrateRollbackCommand())
 	migrateCmd.AddCommand(newMigrateRepairIntervalsCommand())
 	migrateCmd.AddCommand(newMigrateResetDBCommand())
-	migrateCmd.AddCommand(newMigrateImportContentCommand())
 	migrateCmd.AddCommand(NewMigrateSeedE2ECommand())
 	migrateCmd.AddCommand(NewMigrateResetE2ECommand())
 	migrateCmd.AddCommand(newExportDBCommand())

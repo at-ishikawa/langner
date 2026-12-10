@@ -207,6 +207,29 @@ const (
 	PronunciationPlaybackFailed Code = "PRN-107"
 )
 
+// PSH — `langner notebooks push` couldn't compare, refused, or couldn't store
+// the bundle.
+const (
+	// PushContentCheckFailed: checking whether the stored notebook already
+	// holds the pushed bundle failed.
+	PushContentCheckFailed Code = "PSH-101"
+	// PushCompareFailed: loading the stored content, or comparing it with the
+	// pushed bundle, failed; nothing was written.
+	PushCompareFailed Code = "PSH-102"
+	// PushFamiliesMissing: the bundle omits families the stored notebook has
+	// (e.g. only etymology/ pushed to a definitions + etymology notebook), and
+	// the push did not ask to drop them (--replace-families); nothing was
+	// written.
+	PushFamiliesMissing Code = "PSH-103"
+	// PushDeclaredIDMismatch: with --id X, the bundle's index.yml declares
+	// another notebook the caller owns, and the push did not pass --force-id;
+	// nothing was written.
+	PushDeclaredIDMismatch Code = "PSH-104"
+	// PushStoreFailed: storing the notebook's content, or removing the word
+	// links its content no longer has, failed; nothing was written.
+	PushStoreFailed Code = "PSH-105"
+)
+
 const (
 	hintRestartQuiz       = "This quiz session has expired — start the quiz again."
 	hintRestartRelearn    = "This Relearn session has expired — start Relearn again."
