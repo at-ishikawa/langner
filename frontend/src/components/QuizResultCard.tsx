@@ -7,6 +7,7 @@ import { OriginBreakdown, type OriginPartDisplay } from "./OriginBreakdown";
 import { PronounceButton } from "./PronounceButton";
 import { ResultCardActions, type ResultAction } from "./ResultCardActions";
 import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
+import { YourAnswer, type AnswerStatus } from "./YourAnswer";
 
 export type { OriginPartDisplay };
 
@@ -56,42 +57,6 @@ export interface ResultItem {
   saveError?: string;
 }
 
-type StatusKind = "correct" | "incorrect" | "skipped" | "notSaved";
-
-interface StatusChipProps {
-  kind: StatusKind;
-}
-
-function StatusChip({ kind }: StatusChipProps) {
-  const styles = {
-    correct: { bg: "green.subtle", color: "green.fg", glyph: "✓", label: "Correct" },
-    incorrect: { bg: "red.subtle", color: "red.fg", glyph: "✗", label: "Incorrect" },
-    skipped: { bg: "gray.subtle", color: "gray.fg", glyph: "—", label: "Excluded" },
-    notSaved: { bg: "orange.subtle", color: "orange.fg", glyph: "!", label: "Not saved" },
-  }[kind];
-
-  return (
-    <Box
-      bg={styles.bg}
-      color={styles.color}
-      px={2}
-      py={0.5}
-      borderRadius="full"
-      display="inline-flex"
-      alignItems="center"
-      gap={1}
-      flexShrink={0}
-    >
-      <Text as="span" fontSize="xs" fontWeight="bold">
-        {styles.glyph}
-      </Text>
-      <Text as="span" fontSize="xs" fontWeight="medium">
-        {styles.label}
-      </Text>
-    </Box>
-  );
-}
-
 const QUIZ_TYPE_LABEL: Record<ResultQuizType, string> = {
   standard: WORD_TO_MEANING,
   reverse: MEANING_TO_WORD,
@@ -117,10 +82,10 @@ export function QuizResultCard({
   onSkip,
   onResume,
 }: QuizResultCardProps) {
-  const statusKind: StatusKind = item.saveError
+  const status: AnswerStatus = item.saveError
     ? "notSaved"
     : item.isSkipped
-      ? "skipped"
+      ? "excluded"
       : item.correct
         ? "correct"
         : "incorrect";
@@ -128,17 +93,9 @@ export function QuizResultCard({
   const borderColor = {
     correct: "green.emphasized",
     incorrect: "red.emphasized",
-    skipped: "border",
+    excluded: "border",
     notSaved: "orange.emphasized",
-  }[statusKind];
-
-  const leadWithAnswer = item.quizType === "standard";
-
-  // "Your answer" chip styling
-  const answerChipBg = item.saveError ? "bg.muted" : item.correct ? "green.subtle" : "red.subtle";
-  const answerChipBorder = item.saveError ? "border" : item.correct ? "green.emphasized" : "red.emphasized";
-  const answerIcon = item.saveError ? "?" : item.correct ? "✓" : "✗";
-  const answerIconColor = item.saveError ? "fg.muted" : item.correct ? "green.fg" : "red.fg";
+  }[status];
 
   return (
     <Box
@@ -148,7 +105,6 @@ export function QuizResultCard({
       p={3}
       opacity={item.isSkipped ? 0.7 : 1}
     >
-      {/* Header: status chip (left), entry, pron/POS (right) */}
       {showQuizType && item.quizType && (
         <Text
           fontSize="xs"
@@ -161,37 +117,13 @@ export function QuizResultCard({
           {QUIZ_TYPE_LABEL[item.quizType]}
         </Text>
       )}
-      {/* A Word → Meaning answer is the typed MEANING, so the card leads with
-          it and its mark; the word it was for follows. In the other quizzes
-          the learner typed (or recalled) the word itself. */}
-      {leadWithAnswer && (
-        <Box display="flex" alignItems="center" gap={2} mb={1} data-testid="result-typed-meaning">
-          <StatusChip kind={statusKind} />
-          <Text fontWeight="bold" flex="1" minW={0} css={{ overflowWrap: "anywhere" }}>
-            {item.userAnswer ? <>&ldquo;{item.userAnswer}&rdquo;</> : "(no answer)"}
-            {item.isOverridden && (
-              <Text as="span" fontSize="xs" color="fg.muted" fontStyle="italic" fontWeight="normal">
-                {" "}(overridden)
-              </Text>
-            )}
-          </Text>
-        </Box>
-      )}
-      <Box display="flex" alignItems="center" gap={2} mb={2}>
-        {leadWithAnswer ? (
-          <Text fontSize="sm" color="fg.muted" flexShrink={0}>
-            for:
-          </Text>
-        ) : (
-          <StatusChip kind={statusKind} />
-        )}
-        <Text fontWeight={leadWithAnswer ? "semibold" : "bold"} flex="1" minW={0}>
+      {/* One order for every direction (Word → Meaning, Meaning → Word,
+          freeform): (1) the word, (2) its meaning — the expected answer of a
+          Word → Meaning card — (3) the learner's answer with its status. The
+          status marks what the learner typed, never the word. */}
+      <Box display="flex" alignItems="center" gap={2} mb={1} data-testid="result-word">
+        <Text fontWeight="bold" flex="1" minW={0}>
           {item.entry}
-          {!leadWithAnswer && item.isOverridden && (
-            <Text as="span" fontSize="xs" color="fg.muted" fontStyle="italic" fontWeight="normal">
-              {" "}(overridden)
-            </Text>
-          )}
         </Text>
         {/* The entry (headword) is always revealed on this result card, so
             playing its pronunciation leaks nothing. An unsaved reverse answer
@@ -208,13 +140,8 @@ export function QuizResultCard({
         )}
       </Box>
 
-      {/* Meaning (primary). Reason is appended with em-dash in italic muted. */}
-      <Text fontSize="sm" mb={2}>
-        {leadWithAnswer && (
-          <Text as="span" fontSize="xs" color="fg.muted">
-            expected ·{" "}
-          </Text>
-        )}
+      {/* Meaning. Reason is appended with em-dash in italic muted. */}
+      <Text fontSize="sm" mb={2} data-testid="result-meaning">
         {item.meaning}
         {item.reason && (
           <Text as="span" color="fg.muted" fontStyle="italic">
@@ -224,30 +151,9 @@ export function QuizResultCard({
         )}
       </Text>
 
-      {/* Your-answer chip (a Word → Meaning answer already leads the card) */}
-      {!leadWithAnswer && item.userAnswer && (
-        <Box
-          display="inline-flex"
-          alignItems="center"
-          gap={2}
-          px={2}
-          py={1}
-          mb={2}
-          borderWidth="1px"
-          borderColor={answerChipBorder}
-          borderRadius="md"
-          bg={answerChipBg}
-          maxW="full"
-        >
-          <Text as="span" fontSize="xs" fontWeight="bold" color={answerIconColor}>
-            {answerIcon}
-          </Text>
-          <Text fontSize="sm" color="fg.muted">
-            <Text as="span" fontSize="xs">your answer · </Text>
-            <Text as="span" color="fg">&ldquo;{item.userAnswer}&rdquo;</Text>
-          </Text>
-        </Box>
-      )}
+      <Box mb={2}>
+        <YourAnswer answer={item.userAnswer ?? ""} status={status} overridden={item.isOverridden} />
+      </Box>
 
       {/* Context: italic with a left-accent border */}
       {item.contexts && item.contexts.length > 0 && (

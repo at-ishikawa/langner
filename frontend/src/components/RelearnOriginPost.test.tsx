@@ -105,6 +105,24 @@ describe("RelearnOriginPost", () => {
     });
   });
 
+  it("shows the word, its meaning, then the typed answer with its mark in the review sheet", async () => {
+    submitMock.mockResolvedValueOnce(gradeResponse({ correct: false }));
+    renderPost(["lib", "liv"]);
+
+    const input = screen.getByLabelText('Meaning for "liberty"');
+    fireEvent.change(input, { target: { value: "wrong guess" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    const sheet = await screen.findByTestId("relearn-origin-feedback");
+    const meaning = await within(sheet).findByTestId("relearn-answer");
+    const answer = within(sheet).getByTestId("result-your-answer");
+    const word = within(sheet).getAllByText("liberty")[0];
+    expect(answer).toHaveTextContent("your answer · “wrong guess”");
+    expect(within(answer).getByText("Incorrect")).toBeInTheDocument();
+    expect(word.compareDocumentPosition(meaning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(meaning.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   // A reverse word hides the answer (prompt is the meaning), so the pronounce
   // button must not appear while asking — it would leak the answer — but must
   // appear beside the revealed word once the review sheet opens.
