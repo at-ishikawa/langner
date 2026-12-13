@@ -20,6 +20,7 @@ function wordCardSkipCheckbox(page: Page, entry: string, type: string): Locator 
 const NOTEBOOK_IDS: Record<string, string> = {
   Idioms: "idioms",
   "Word Roots": "word-roots",
+  "Word Stems": "word-stems",
   "Short Tales": "short-tales",
 };
 

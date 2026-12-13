@@ -21,7 +21,6 @@ import {
   type NotebookSummary,
   type RootFamilyNotebook,
   type RootFamilyRound,
-  type RootFamilySummary,
   type Flashcard as ProtoFlashcard,
   type ReverseFlashcard as ProtoReverseFlashcard,
 } from "@/lib/client";
@@ -29,7 +28,6 @@ import { useQuizStore } from "@/store/quizStore";
 import { useRootFamilyStore } from "@/store/rootFamilyStore";
 import RelearnStart from "@/components/RelearnStart";
 import GrammarStart from "@/components/GrammarStart";
-import ExcludedRootFamilies from "@/components/ExcludedRootFamilies";
 import { useSession } from "@/components/SessionProvider";
 import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
 
@@ -72,7 +70,6 @@ interface PickerRow {
 
 interface RootOptions {
   notebooks: RootFamilyNotebook[];
-  excluded: RootFamilySummary[];
 }
 
 // PartSelection is the notebook_sections a part's start RPC is sent.
@@ -195,7 +192,7 @@ export default function QuizHubPage() {
     rootOptionsRequested.current = true;
     quizClient
       .getRootFamilyOptions({})
-      .then((res) => setRootOptions({ notebooks: res.notebooks ?? [], excluded: res.excludedFamilies ?? [] }))
+      .then((res) => setRootOptions({ notebooks: res.notebooks ?? [] }))
       .catch((e) => setRootError(messageForActionError(e, "Couldn't load the root families.")));
   }, [parts.roots]);
 
@@ -784,7 +781,6 @@ export default function QuizHubPage() {
                       no other root family or look-alike to sort {unsortable === 1 ? "it" : "them"} against.
                     </Text>
                   )}
-                  {rootsOn && rootOptions && <ExcludedRootFamilies families={rootOptions.excluded} />}
                 </VStack>
               )}
             </Box>

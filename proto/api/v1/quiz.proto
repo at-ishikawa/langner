@@ -105,6 +105,11 @@ service QuizService {
   // a deliberate action, separate from answering a round wrong.
   rpc ExcludeRootFamily(ExcludeRootFamilyRequest) returns (ExcludeRootFamilyResponse);
   rpc ResumeRootFamily(ResumeRootFamilyRequest) returns (ResumeRootFamilyResponse);
+  // ListExcludedRootFamilies pages through the root families of one
+  // etymology notebook the learner excluded, newest exclusion first, so the
+  // notebook page can offer Resume. A notebook the learner can't see is
+  // RFQ-113; a page_size or offset out of range is RFQ-120.
+  rpc ListExcludedRootFamilies(ListExcludedRootFamiliesRequest) returns (ListExcludedRootFamiliesResponse);
   // OverrideRootFamilyMeaning marks the MEANING of one saved Roots quiz result
   // (attempt_id) correct or incorrect — never its sort. The result's overall
   // verdict, status, quality and interval are recomputed like the original
@@ -1027,8 +1032,10 @@ message GetRootFamilyOptionsRequest {}
 
 message GetRootFamilyOptionsResponse {
   repeated RootFamilyNotebook notebooks = 1;
-  // excluded_families are the families the learner excluded, to resume.
-  repeated RootFamilySummary excluded_families = 2;
+  // The excluded families moved to ListExcludedRootFamilies (paged, on the
+  // etymology notebook page): the start screen doesn't list them.
+  reserved 2;
+  reserved "excluded_families";
 }
 
 message RootFamilyNotebook {
@@ -1190,6 +1197,25 @@ message ResumeRootFamilyRequest {
 }
 
 message ResumeRootFamilyResponse {}
+
+message ListExcludedRootFamiliesRequest {
+  // notebook_id is the etymology notebook whose excluded families to list.
+  string notebook_id = 1 [
+    (buf.validate.field).string.min_len = 1
+  ];
+  // page_size is how many families to return: 0 means the server default
+  // (20), at most 100.
+  int32 page_size = 2;
+  // offset is how many families of the list to skip (0 for the first page).
+  int32 offset = 3;
+}
+
+message ListExcludedRootFamiliesResponse {
+  // families is the requested page, newest exclusion first.
+  repeated RootFamilySummary families = 1;
+  // total_count is how many excluded families the notebook has.
+  int32 total_count = 2;
+}
 
 message OverrideRootFamilyMeaningRequest {
   int64 attempt_id = 1 [

@@ -180,6 +180,9 @@ const (
 	// Roots round came back without targets, so the server predates them and
 	// would neither save nor report the session's roots correctly.
 	RootFamilyServerOutdated Code = "RFQ-119"
+	// RootFamilyInvalidPage: a list of excluded root families was asked with
+	// a page size or offset out of range.
+	RootFamilyInvalidPage Code = "RFQ-120"
 )
 
 // PRN — a root's pronunciation couldn't be played.

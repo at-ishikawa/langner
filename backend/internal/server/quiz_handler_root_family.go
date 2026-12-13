@@ -19,13 +19,14 @@ import (
 // What the learner sees for a failed Root Family quiz action, before the
 // error code.
 const (
-	msgRootFamilyOptionsFailed = "Couldn't load the root families."
-	msgRootFamilyStartFailed   = "Couldn't start the root family quiz."
-	msgRootFamilyRoundFailed   = "Couldn't save this round."
-	msgRootFamilyExcludeFailed = "Couldn't exclude this root family."
-	msgRootFamilyResumeFailed  = "Couldn't resume this root family."
-	msgRootFamilyMarkFailed    = "Couldn't change this answer."
-	msgRootFamilyUndoFailed    = "Couldn't undo this change."
+	msgRootFamilyOptionsFailed  = "Couldn't load the root families."
+	msgRootFamilyStartFailed    = "Couldn't start the root family quiz."
+	msgRootFamilyRoundFailed    = "Couldn't save this round."
+	msgRootFamilyExcludeFailed  = "Couldn't exclude this root family."
+	msgRootFamilyResumeFailed   = "Couldn't resume this root family."
+	msgRootFamilyExcludedFailed = "Couldn't load the excluded root families."
+	msgRootFamilyMarkFailed     = "Couldn't change this answer."
+	msgRootFamilyUndoFailed     = "Couldn't undo this change."
 )
 
 // rootFamilyError is the RPC error for a failed Root Family quiz call: the
@@ -44,7 +45,7 @@ func rootFamilyError(ctx context.Context, summary string, err error, attrs ...an
 		apperr.RootFamilyAttemptNotFound:
 		status = connect.CodeNotFound
 	case apperr.RootFamilyWordNotInRound, apperr.RootFamilyInvalidSubmission, apperr.RootFamilyUndoInvalid,
-		apperr.RootFamilyTargetMismatch:
+		apperr.RootFamilyTargetMismatch, apperr.RootFamilyInvalidPage:
 		status = connect.CodeInvalidArgument
 	case apperr.RootFamilyAttemptNotLatest, apperr.RelearnRootFamilyUndrillable:
 		status = connect.CodeFailedPrecondition
@@ -61,7 +62,7 @@ func rootFamilyKeyToProto(k learning.RootFamilyKey) *apiv1.RootFamilyKey {
 }
 
 // GetRootFamilyOptions lists the etymology notebooks with root families to
-// sort, and the excluded families.
+// sort.
 func (h *QuizHandler) GetRootFamilyOptions(ctx context.Context, _ *connect.Request[apiv1.GetRootFamilyOptionsRequest]) (*connect.Response[apiv1.GetRootFamilyOptionsResponse], error) {
 	userID, _ := auth.UserIDFromContext(ctx)
 	opts, err := h.svc.RootFamilyOptions(ctx, userID)
@@ -80,11 +81,6 @@ func (h *QuizHandler) GetRootFamilyOptions(ctx context.Context, _ *connect.Reque
 			})
 		}
 		res.Notebooks = append(res.Notebooks, nb)
-	}
-	for _, f := range opts.Excluded {
-		res.ExcludedFamilies = append(res.ExcludedFamilies, &apiv1.RootFamilySummary{
-			Key: rootFamilyKeyToProto(f.Key), NotebookName: opts.NotebookNames[f.Key.NotebookID], Meaning: f.Meaning, EnglishForms: f.EnglishForms,
-		})
 	}
 	return connect.NewResponse(res), nil
 }
@@ -230,6 +226,27 @@ func (h *QuizHandler) ResumeRootFamily(ctx context.Context, req *connect.Request
 		return nil, rootFamilyError(ctx, msgRootFamilyResumeFailed, err, "family", key.Canonical())
 	}
 	return connect.NewResponse(&apiv1.ResumeRootFamilyResponse{}), nil
+}
+
+// ListExcludedRootFamilies returns one page of an etymology notebook's
+// excluded root families, newest exclusion first, with their total.
+func (h *QuizHandler) ListExcludedRootFamilies(ctx context.Context, req *connect.Request[apiv1.ListExcludedRootFamiliesRequest]) (*connect.Response[apiv1.ListExcludedRootFamiliesResponse], error) {
+	if err := validateRequest(req.Msg); err != nil {
+		return nil, err
+	}
+	userID, _ := auth.UserIDFromContext(ctx)
+	page, err := h.svc.ExcludedRootFamilies(ctx, userID, req.Msg.GetNotebookId(), int(req.Msg.GetPageSize()), int(req.Msg.GetOffset()))
+	if err != nil {
+		return nil, rootFamilyError(ctx, msgRootFamilyExcludedFailed, err,
+			"notebook_id", req.Msg.GetNotebookId(), "page_size", req.Msg.GetPageSize(), "offset", req.Msg.GetOffset())
+	}
+	res := &apiv1.ListExcludedRootFamiliesResponse{TotalCount: int32(page.Total)}
+	for _, f := range page.Families {
+		res.Families = append(res.Families, &apiv1.RootFamilySummary{
+			Key: rootFamilyKeyToProto(f.Key), NotebookName: page.NotebookName, Meaning: f.Meaning, EnglishForms: f.EnglishForms,
+		})
+	}
+	return connect.NewResponse(res), nil
 }
 
 // OverrideRootFamilyMeaning marks the meaning of one saved Roots quiz result

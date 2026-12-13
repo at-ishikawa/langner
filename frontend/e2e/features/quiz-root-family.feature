@@ -8,7 +8,8 @@ Feature: Root Family Quiz
   known. The mock grader marks any meaning starting with "wrong" incorrect.
   #
   # Routes exercised: /quiz (Notebook words with only Roots ticked),
-  # /quiz/vocabulary (the rounds) and /quiz/complete (the summary).
+  # /quiz/vocabulary (the rounds), /quiz/complete (the summary) and
+  # /notebooks/etymology/[id] (where an excluded root is resumed).
 
   Scenario: Sort a round of root families on a phone and see every family's words
     Given I use a phone-width screen
@@ -67,3 +68,24 @@ Feature: Root Family Quiz
     And I check the root family answers
     And I play the pronunciation of the root "scribo"
     Then the root "scribo" is pronounced without an error
+
+  Scenario: Resume an excluded root from its etymology notebook page
+    The quiz start screen lists no excluded roots; they are resumed on the
+    page of the etymology notebook they belong to.
+    Given I am on the Quiz page
+    When I choose the "Roots" quiz mode
+    And I select the "Word Stems" notebook
+    And I start the quiz
+    And I sort the root family words
+    And I go on to name the groups
+    And I name the root of the group with "describe" as "write"
+    And I name the root of the group with "dictate" as "say"
+    And I check the root family answers
+    And I exclude the root family "scribo" from the quiz
+    Given I am on the Quiz page
+    When I choose the "Roots" quiz mode
+    Then the quiz start screen lists no excluded roots
+    Given I am on the "Word Stems" etymology notebook page
+    Then the notebook lists 1 root excluded from the Roots quiz
+    When I resume the excluded root "scribo"
+    Then the notebook lists no root excluded from the Roots quiz

@@ -85,10 +85,6 @@ const rootNotebooks = [
     sections: [{ title: "Unit A", familyCount: 1, dueFamilyCount: 1 }],
   },
 ];
-const excludedFamily = {
-  key: { notebookId: "idioms", origin: "plimtor", language: "Latin", sense: "" },
-  notebookName: "Idioms", meaning: "to fear", englishForms: ["plimt"],
-};
 const rootRound = {
   families: [{ notebookId: "idioms", origin: "glorbare", language: "Latin", sense: "" }],
   targets: [{ notebookId: "idioms", origin: "glorbare", language: "Latin", sense: "" }],
@@ -134,7 +130,7 @@ describe("QuizHubPage notebook-words start", () => {
       flashcards: reverseCards,
     } as unknown as Resolved<typeof client.quizClient.startReverseQuiz>);
     vi.mocked(client.quizClient.getRootFamilyOptions).mockResolvedValue({
-      notebooks: rootNotebooks, excludedFamilies: [excludedFamily],
+      notebooks: rootNotebooks,
     } as unknown as Resolved<typeof client.quizClient.getRootFamilyOptions>);
     vi.mocked(client.quizClient.startRootFamilyQuiz).mockResolvedValue({
       rounds: [rootRound],
@@ -297,7 +293,7 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
       ],
     } as unknown as Resolved<typeof client.quizClient.getQuizOptions>);
     vi.mocked(client.quizClient.getRootFamilyOptions).mockResolvedValue({
-      notebooks: rootNotebooks, excludedFamilies: [excludedFamily],
+      notebooks: rootNotebooks,
     } as unknown as Resolved<typeof client.quizClient.getRootFamilyOptions>);
     vi.mocked(client.quizClient.startQuiz).mockResolvedValue({
       flashcards: standardCards,
@@ -338,7 +334,6 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
   it("says how many due root families can't be asked, and only while Roots is ticked", async () => {
     vi.mocked(client.quizClient.getRootFamilyOptions).mockResolvedValue({
       notebooks: [{ ...rootNotebooks[0], unsortableFamilyCount: 1 }, { ...rootNotebooks[1], unsortableFamilyCount: 2 }],
-      excludedFamilies: [],
     } as unknown as Resolved<typeof client.quizClient.getRootFamilyOptions>);
     const user = await openWords(["Roots"]);
     const note = await screen.findByText(/3 due root families can.t be asked yet/);
@@ -389,10 +384,11 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     expect(screen.getByRole("checkbox", { name: /^Word → Meaning/ })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /^Meaning → Word/ })).not.toBeChecked();
     expect(client.quizClient.getRootFamilyOptions).toHaveBeenCalledTimes(1);
-    // The excluded families stay reachable under the Roots checkbox.
-    expect(await screen.findByText("Excluded root families")).toBeInTheDocument();
-    expect(screen.getByText("plimtor")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
+    // The start screen lists no excluded root families: they are resumed on
+    // their etymology notebook's page.
+    expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Excluded/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();
   });
 
   it("starts a Roots-only session with only the Roots RPC, including a notebook that has no words", async () => {
@@ -550,7 +546,7 @@ describe("QuizHubPage Roots count is what the session saves", () => {
       notebooks: mockNotebooks,
     } as unknown as Resolved<typeof client.quizClient.getQuizOptions>);
     vi.mocked(client.quizClient.getRootFamilyOptions).mockResolvedValue({
-      notebooks: rootNotebooks, excludedFamilies: [],
+      notebooks: rootNotebooks,
     } as unknown as Resolved<typeof client.quizClient.getRootFamilyOptions>);
     vi.mocked(client.quizClient.startRootFamilyQuiz).mockImplementation((async (req: { notebookIds: string[] }) => ({
       rounds: req.notebookIds.flatMap((id) => roundsOf[id]),

@@ -22,6 +22,7 @@ actual navigation).
 | `/notebooks/[id]`                   | learn-vocabulary  | Toggle a per-quiz-type skip on a word card              |
 | `/notebooks/etymology/[id]`         | learn-etymology   | Open the Word Roots etymology notebook                  |
 | `/notebooks/etymology/[id]`         | learn-etymology   | Open the mindmap for an origin                          |
+| `/notebooks/etymology/[id]`         | quiz-root-family  | Resume an excluded root from its etymology notebook page |
 | `/notebooks/etymology/[id]/mindmap` | learn-etymology   | Open the mindmap for an origin                          |
 | `/quiz`                             | home-navigation   | Open the Quiz hub from home                             |
 | `/quiz`                             | quiz-standard     | Finish a Standard quiz across two cards                 |
@@ -106,6 +107,7 @@ of Google, with the API on a different host than the frontend (as in production)
 - [x] See origin entries ("graph", "tele")
 - [x] Click an origin card → URL gains `?origin=<name>` and the origin detail panel opens
 - [x] Click "View Mindmap" → navigate to `/notebooks/etymology/[id]/mindmap`
+- [x] "Excluded from the Roots quiz (N)" section: Show → Resume an excluded root (paged list)
 
 ### `/notebooks/etymology/[id]/mindmap`
 
