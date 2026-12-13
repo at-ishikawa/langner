@@ -120,6 +120,9 @@ const (
 	// QuizServiceResumeRootFamilyProcedure is the fully-qualified name of the QuizService's
 	// ResumeRootFamily RPC.
 	QuizServiceResumeRootFamilyProcedure = "/api.v1.QuizService/ResumeRootFamily"
+	// QuizServiceListExcludedRootFamiliesProcedure is the fully-qualified name of the QuizService's
+	// ListExcludedRootFamilies RPC.
+	QuizServiceListExcludedRootFamiliesProcedure = "/api.v1.QuizService/ListExcludedRootFamilies"
 	// QuizServiceOverrideRootFamilyMeaningProcedure is the fully-qualified name of the QuizService's
 	// OverrideRootFamilyMeaning RPC.
 	QuizServiceOverrideRootFamilyMeaningProcedure = "/api.v1.QuizService/OverrideRootFamilyMeaning"
@@ -203,6 +206,11 @@ type QuizServiceClient interface {
 	// a deliberate action, separate from answering a round wrong.
 	ExcludeRootFamily(context.Context, *connect.Request[v1.ExcludeRootFamilyRequest]) (*connect.Response[v1.ExcludeRootFamilyResponse], error)
 	ResumeRootFamily(context.Context, *connect.Request[v1.ResumeRootFamilyRequest]) (*connect.Response[v1.ResumeRootFamilyResponse], error)
+	// ListExcludedRootFamilies pages through the root families of one
+	// etymology notebook the learner excluded, newest exclusion first, so the
+	// notebook page can offer Resume. A notebook the learner can't see is
+	// RFQ-113; a page_size or offset out of range is RFQ-120.
+	ListExcludedRootFamilies(context.Context, *connect.Request[v1.ListExcludedRootFamiliesRequest]) (*connect.Response[v1.ListExcludedRootFamiliesResponse], error)
 	// OverrideRootFamilyMeaning marks the MEANING of one saved Roots quiz result
 	// (attempt_id) correct or incorrect — never its sort. The result's overall
 	// verdict, status, quality and interval are recomputed like the original
@@ -412,6 +420,12 @@ func NewQuizServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(quizServiceMethods.ByName("ResumeRootFamily")),
 			connect.WithClientOptions(opts...),
 		),
+		listExcludedRootFamilies: connect.NewClient[v1.ListExcludedRootFamiliesRequest, v1.ListExcludedRootFamiliesResponse](
+			httpClient,
+			baseURL+QuizServiceListExcludedRootFamiliesProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("ListExcludedRootFamilies")),
+			connect.WithClientOptions(opts...),
+		),
 		overrideRootFamilyMeaning: connect.NewClient[v1.OverrideRootFamilyMeaningRequest, v1.OverrideRootFamilyMeaningResponse](
 			httpClient,
 			baseURL+QuizServiceOverrideRootFamilyMeaningProcedure,
@@ -465,6 +479,7 @@ type quizServiceClient struct {
 	submitRootFamilyRound        *connect.Client[v1.SubmitRootFamilyRoundRequest, v1.SubmitRootFamilyRoundResponse]
 	excludeRootFamily            *connect.Client[v1.ExcludeRootFamilyRequest, v1.ExcludeRootFamilyResponse]
 	resumeRootFamily             *connect.Client[v1.ResumeRootFamilyRequest, v1.ResumeRootFamilyResponse]
+	listExcludedRootFamilies     *connect.Client[v1.ListExcludedRootFamiliesRequest, v1.ListExcludedRootFamiliesResponse]
 	overrideRootFamilyMeaning    *connect.Client[v1.OverrideRootFamilyMeaningRequest, v1.OverrideRootFamilyMeaningResponse]
 	undoRootFamilyOverride       *connect.Client[v1.UndoRootFamilyOverrideRequest, v1.UndoRootFamilyOverrideResponse]
 	getPronunciation             *connect.Client[v1.GetPronunciationRequest, v1.GetPronunciationResponse]
@@ -620,6 +635,11 @@ func (c *quizServiceClient) ResumeRootFamily(ctx context.Context, req *connect.R
 	return c.resumeRootFamily.CallUnary(ctx, req)
 }
 
+// ListExcludedRootFamilies calls api.v1.QuizService.ListExcludedRootFamilies.
+func (c *quizServiceClient) ListExcludedRootFamilies(ctx context.Context, req *connect.Request[v1.ListExcludedRootFamiliesRequest]) (*connect.Response[v1.ListExcludedRootFamiliesResponse], error) {
+	return c.listExcludedRootFamilies.CallUnary(ctx, req)
+}
+
 // OverrideRootFamilyMeaning calls api.v1.QuizService.OverrideRootFamilyMeaning.
 func (c *quizServiceClient) OverrideRootFamilyMeaning(ctx context.Context, req *connect.Request[v1.OverrideRootFamilyMeaningRequest]) (*connect.Response[v1.OverrideRootFamilyMeaningResponse], error) {
 	return c.overrideRootFamilyMeaning.CallUnary(ctx, req)
@@ -707,6 +727,11 @@ type QuizServiceHandler interface {
 	// a deliberate action, separate from answering a round wrong.
 	ExcludeRootFamily(context.Context, *connect.Request[v1.ExcludeRootFamilyRequest]) (*connect.Response[v1.ExcludeRootFamilyResponse], error)
 	ResumeRootFamily(context.Context, *connect.Request[v1.ResumeRootFamilyRequest]) (*connect.Response[v1.ResumeRootFamilyResponse], error)
+	// ListExcludedRootFamilies pages through the root families of one
+	// etymology notebook the learner excluded, newest exclusion first, so the
+	// notebook page can offer Resume. A notebook the learner can't see is
+	// RFQ-113; a page_size or offset out of range is RFQ-120.
+	ListExcludedRootFamilies(context.Context, *connect.Request[v1.ListExcludedRootFamiliesRequest]) (*connect.Response[v1.ListExcludedRootFamiliesResponse], error)
 	// OverrideRootFamilyMeaning marks the MEANING of one saved Roots quiz result
 	// (attempt_id) correct or incorrect — never its sort. The result's overall
 	// verdict, status, quality and interval are recomputed like the original
@@ -912,6 +937,12 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(quizServiceMethods.ByName("ResumeRootFamily")),
 		connect.WithHandlerOptions(opts...),
 	)
+	quizServiceListExcludedRootFamiliesHandler := connect.NewUnaryHandler(
+		QuizServiceListExcludedRootFamiliesProcedure,
+		svc.ListExcludedRootFamilies,
+		connect.WithSchema(quizServiceMethods.ByName("ListExcludedRootFamilies")),
+		connect.WithHandlerOptions(opts...),
+	)
 	quizServiceOverrideRootFamilyMeaningHandler := connect.NewUnaryHandler(
 		QuizServiceOverrideRootFamilyMeaningProcedure,
 		svc.OverrideRootFamilyMeaning,
@@ -992,6 +1023,8 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 			quizServiceExcludeRootFamilyHandler.ServeHTTP(w, r)
 		case QuizServiceResumeRootFamilyProcedure:
 			quizServiceResumeRootFamilyHandler.ServeHTTP(w, r)
+		case QuizServiceListExcludedRootFamiliesProcedure:
+			quizServiceListExcludedRootFamiliesHandler.ServeHTTP(w, r)
 		case QuizServiceOverrideRootFamilyMeaningProcedure:
 			quizServiceOverrideRootFamilyMeaningHandler.ServeHTTP(w, r)
 		case QuizServiceUndoRootFamilyOverrideProcedure:
@@ -1125,6 +1158,10 @@ func (UnimplementedQuizServiceHandler) ExcludeRootFamily(context.Context, *conne
 
 func (UnimplementedQuizServiceHandler) ResumeRootFamily(context.Context, *connect.Request[v1.ResumeRootFamilyRequest]) (*connect.Response[v1.ResumeRootFamilyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.ResumeRootFamily is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) ListExcludedRootFamilies(context.Context, *connect.Request[v1.ListExcludedRootFamiliesRequest]) (*connect.Response[v1.ListExcludedRootFamiliesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.ListExcludedRootFamilies is not implemented"))
 }
 
 func (UnimplementedQuizServiceHandler) OverrideRootFamilyMeaning(context.Context, *connect.Request[v1.OverrideRootFamilyMeaningRequest]) (*connect.Response[v1.OverrideRootFamilyMeaningResponse], error) {

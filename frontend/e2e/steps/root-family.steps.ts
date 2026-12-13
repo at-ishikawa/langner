@@ -160,3 +160,35 @@ Then("the root {string} is pronounced without an error", async ({ page }, origin
   await expect(rootPronounceButton(page, origin)).toHaveAttribute("data-state", /^(playing|played)$/);
   await expect(familyCard(page, origin).getByRole("alert")).toHaveCount(0);
 });
+
+When("I exclude the root family {string} from the quiz", async ({ page }, origin: string) => {
+  await familyCard(page, origin).getByRole("button", { name: "Exclude from quiz" }).click();
+  await expect(familyCard(page, origin).getByText("Excluded — this root family won't be quizzed.")).toBeVisible();
+});
+
+// The etymology notebook page's "Excluded from the Roots quiz" section.
+function excludedRoots(page: Page) {
+  return page.getByTestId("excluded-root-families");
+}
+
+Then("the notebook lists {int} root excluded from the Roots quiz", async ({ page }, n: number) => {
+  await expect(excludedRoots(page).getByText(`Excluded from the Roots quiz (${n})`)).toBeVisible();
+});
+
+When("I resume the excluded root {string}", async ({ page }, origin: string) => {
+  await excludedRoots(page).getByRole("button", { name: "Show" }).click();
+  const row = excludedRoots(page).getByTestId("excluded-root-family").filter({ hasText: origin });
+  await row.getByRole("button", { name: "Resume" }).click();
+});
+
+Then("the notebook lists no root excluded from the Roots quiz", async ({ page }) => {
+  await expect(excludedRoots(page)).toHaveCount(0);
+});
+
+Then("the quiz start screen lists no excluded roots", async ({ page }) => {
+  await expect(page.getByRole("checkbox", { name: /^Roots/ })).toBeChecked();
+  // The root families have loaded (Roots is ticked) before checking.
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByText(/Excluded/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Resume" })).toHaveCount(0);
+});

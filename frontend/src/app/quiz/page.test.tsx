@@ -19,7 +19,7 @@ vi.mock("next/link", () => ({
 vi.mock("@/lib/client", () => ({
   quizClient: {
     getQuizOptions: vi.fn().mockResolvedValue({ notebooks: [] }),
-    getRootFamilyOptions: vi.fn().mockResolvedValue({ notebooks: [], excludedFamilies: [] }),
+    getRootFamilyOptions: vi.fn().mockResolvedValue({ notebooks: [] }),
   },
 }));
 

@@ -85,10 +85,6 @@ const rootNotebooks = [
     sections: [{ title: "Unit A", familyCount: 1, dueFamilyCount: 1 }],
   },
 ];
-const excludedFamily = {
-  key: { notebookId: "idioms", origin: "plimtor", language: "Latin", sense: "" },
-  notebookName: "Idioms", meaning: "to fear", englishForms: ["plimt"],
-};
 const rootRound = {
   families: [{ notebookId: "idioms", origin: "glorbare", language: "Latin", sense: "" }],
   targets: [{ notebookId: "idioms", origin: "glorbare", language: "Latin", sense: "" }],
@@ -134,7 +130,7 @@ describe("QuizHubPage notebook-words start", () => {
       flashcards: reverseCards,
     } as unknown as Resolved<typeof client.quizClient.startReverseQuiz>);
     vi.mocked(client.quizClient.getRootFamilyOptions).mockResolvedValue({
-      notebooks: rootNotebooks, excludedFamilies: [excludedFamily],
+      notebooks: rootNotebooks,
     } as unknown as Resolved<typeof client.quizClient.getRootFamilyOptions>);
     vi.mocked(client.quizClient.startRootFamilyQuiz).mockResolvedValue({
       rounds: [rootRound],
@@ -203,6 +199,8 @@ describe("QuizHubPage notebook-words start", () => {
     expect(state.quizType).toBe("combined");
     expect(state.flashcards).toHaveLength(1);
     expect(state.reverseFlashcards).toHaveLength(1);
+    // The session plan asks every card once, mixed (lib/sessionMix).
+    expect(state.sessionPlan.map((s) => `${s.kind}:${s.index}`).sort()).toEqual(["reverse:0", "standard:0"]);
   });
 
   it("can't start with neither direction selected", async () => {
@@ -297,7 +295,7 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
       ],
     } as unknown as Resolved<typeof client.quizClient.getQuizOptions>);
     vi.mocked(client.quizClient.getRootFamilyOptions).mockResolvedValue({
-      notebooks: rootNotebooks, excludedFamilies: [excludedFamily],
+      notebooks: rootNotebooks,
     } as unknown as Resolved<typeof client.quizClient.getRootFamilyOptions>);
     vi.mocked(client.quizClient.startQuiz).mockResolvedValue({
       flashcards: standardCards,
@@ -328,7 +326,7 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     for (const part of [/^Word → Meaning/, /^Meaning → Word/, /^Roots/]) {
       expect(screen.getByRole("checkbox", { name: part })).toBeChecked();
     }
-    expect(screen.getByText("One session asks Meaning → Word, then Word → Meaning, then Roots. A word due both ways is asked once, as Word → Meaning.")).toBeInTheDocument();
+    expect(screen.getByText("One session mixes Word → Meaning, Meaning → Word and Roots in a random order. A word due both ways is asked once, as Word → Meaning.")).toBeInTheDocument();
     expect(client.quizClient.getRootFamilyOptions).toHaveBeenCalledTimes(1);
     // Idioms: 5 words (Standard + Reverse, a word due both ways once) + 2 root families.
     expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
@@ -338,7 +336,6 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
   it("says how many due root families can't be asked, and only while Roots is ticked", async () => {
     vi.mocked(client.quizClient.getRootFamilyOptions).mockResolvedValue({
       notebooks: [{ ...rootNotebooks[0], unsortableFamilyCount: 1 }, { ...rootNotebooks[1], unsortableFamilyCount: 2 }],
-      excludedFamilies: [],
     } as unknown as Resolved<typeof client.quizClient.getRootFamilyOptions>);
     const user = await openWords(["Roots"]);
     const note = await screen.findByText(/3 due root families can.t be asked yet/);
@@ -389,10 +386,11 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     expect(screen.getByRole("checkbox", { name: /^Word → Meaning/ })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /^Meaning → Word/ })).not.toBeChecked();
     expect(client.quizClient.getRootFamilyOptions).toHaveBeenCalledTimes(1);
-    // The excluded families stay reachable under the Roots checkbox.
-    expect(await screen.findByText("Excluded root families")).toBeInTheDocument();
-    expect(screen.getByText("plimtor")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
+    // The start screen lists no excluded root families: they are resumed on
+    // their etymology notebook's page.
+    expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Excluded/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();
   });
 
   it("starts a Roots-only session with only the Roots RPC, including a notebook that has no words", async () => {
@@ -430,7 +428,7 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     expect(countOf("English Phrases")).toMatch(/2$/);
     expect(countOf("Idioms")).toMatch(/6$/);
     expect(countOf("Word Roots")).toMatch(/1$/);
-    expect(screen.getByText("One session asks Word → Meaning, then Roots.")).toBeInTheDocument();
+    expect(screen.getByText("One session mixes Word → Meaning and Roots in a random order.")).toBeInTheDocument();
 
     await toggle(user, /All notebooks/);
     expect(screen.getByText("9 items selected (6 words, 3 root families)")).toBeInTheDocument();
@@ -459,7 +457,7 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     await toggle(user, /^Meaning → Word/);
     await toggle(user, /^Roots/);
     expect(
-      await screen.findByText("One session asks Meaning → Word, then Word → Meaning, then Roots. A word due both ways is asked once, as Word → Meaning."),
+      await screen.findByText("One session mixes Word → Meaning, Meaning → Word and Roots in a random order. A word due both ways is asked once, as Word → Meaning."),
     ).toBeInTheDocument();
     expect(countOf("Idioms")).toMatch(/7$/);
 
@@ -550,7 +548,7 @@ describe("QuizHubPage Roots count is what the session saves", () => {
       notebooks: mockNotebooks,
     } as unknown as Resolved<typeof client.quizClient.getQuizOptions>);
     vi.mocked(client.quizClient.getRootFamilyOptions).mockResolvedValue({
-      notebooks: rootNotebooks, excludedFamilies: [],
+      notebooks: rootNotebooks,
     } as unknown as Resolved<typeof client.quizClient.getRootFamilyOptions>);
     vi.mocked(client.quizClient.startRootFamilyQuiz).mockImplementation((async (req: { notebookIds: string[] }) => ({
       rounds: req.notebookIds.flatMap((id) => roundsOf[id]),

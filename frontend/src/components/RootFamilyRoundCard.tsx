@@ -241,12 +241,14 @@ export default function RootFamilyRoundCard({ round, nextLabel, onNext, relearnT
             {error}
           </Text>
         )}
+        {/* The primary action is on the left, going back on the right (the
+            ui-consistency skill). */}
         <Box display="flex" gap={2}>
-          <Button variant="outline" flex={1} disabled={submitting} onClick={() => setStep("sort")}>
-            Back to sorting
-          </Button>
           <Button colorPalette="brand" flex={1} disabled={submitting} onClick={submit}>
             {submitting ? <Spinner size="sm" /> : "Check answers"}
+          </Button>
+          <Button variant="outline" flex={1} disabled={submitting} onClick={() => setStep("sort")}>
+            Back to sorting
           </Button>
         </Box>
       </VStack>

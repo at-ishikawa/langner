@@ -6,6 +6,7 @@ import {
   type RootFamilyKey,
   type RootFamilyRound,
 } from "@/lib/client";
+import { shuffle } from "@/lib/sessionMix";
 
 // The Relearn Quiz is a client-driven loop over a working queue. The existing
 // quiz store advances a fixed list with a monotonically increasing index and
@@ -147,7 +148,15 @@ interface RelearnState {
   // just sorted (a retry avoids them as companions).
   rootsWrong: RootFamilyKey[];
   lastRootFamilies: RootFamilyKey[];
-  seedQueue: (cards: RelearnCard[], rootFamilyRounds?: RelearnRootFamilyRound[], windowHours?: number) => void;
+  // seedQueue starts a session. With rng and more than one quiz type, the
+  // screens are shuffled together (a Roots round is one screen), not run in
+  // blocks; one quiz type keeps its order.
+  seedQueue: (
+    cards: RelearnCard[],
+    rootFamilyRounds?: RelearnRootFamilyRound[],
+    windowHours?: number,
+    rng?: () => number,
+  ) => void;
   resolveFront: (correct: boolean) => void;
   completeGrammarPost: (wrongBlanks: RelearnCard[], correctCount: number) => void;
   completeOrigin: (wrongWords: RelearnCard[], correctCount: number) => void;
@@ -214,8 +223,12 @@ const initialState = {
   lastRootFamilies: [] as RootFamilyKey[],
 };
 
-// rootFamilyItems turns the server's root-family rounds into queue items; they
-// follow the word screens.
+// itemQuizType is the quiz type a screen drills, for mixing the types.
+function itemQuizType(item: RelearnItem): string {
+  return item.kind === "card" ? `card:${item.card.sourceQuizType}` : item.kind;
+}
+
+// rootFamilyItems turns the server's root-family rounds into queue items.
 function rootFamilyItems(rounds: RelearnRootFamilyRound[]): RelearnItem[] {
   return rounds.flatMap((r) =>
     r.round
@@ -226,9 +239,11 @@ function rootFamilyItems(rounds: RelearnRootFamilyRound[]): RelearnItem[] {
 
 export const useRelearnStore = create<RelearnState>((set) => ({
   ...initialState,
-  seedQueue: (cards, rootFamilyRounds = [], windowHours = 0) =>
+  seedQueue: (cards, rootFamilyRounds = [], windowHours = 0, rng) => {
+    const items = [...groupIntoItems(cards), ...rootFamilyItems(rootFamilyRounds)];
+    const mixed = rng !== undefined && new Set(items.map(itemQuizType)).size > 1;
     set({
-      queue: [...groupIntoItems(cards), ...rootFamilyItems(rootFamilyRounds)],
+      queue: mixed ? shuffle(items, rng) : items,
       clearedCount: 0,
       clearedFamilies: 0,
       totalAnswers: 0,
@@ -236,7 +251,8 @@ export const useRelearnStore = create<RelearnState>((set) => ({
       relearnedFamilies: [],
       rootsWrong: [],
       lastRootFamilies: [],
-    }),
+    });
+  },
   resolveFront: (correct) =>
     set((state) => {
       if (state.queue.length === 0) {

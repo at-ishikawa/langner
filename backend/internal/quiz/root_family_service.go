@@ -201,17 +201,14 @@ type RootFamilySectionSummary struct {
 }
 
 // RootFamilyOptions is the Root Family start screen: the notebooks with
-// quizzable families and the families the learner excluded.
+// quizzable families. The excluded families are listed, paged, on the
+// etymology notebook page (ExcludedRootFamilies).
 type RootFamilyOptions struct {
 	Notebooks []RootFamilyNotebookSummary
-	Excluded  []RootFamily
-	// NotebookNames maps each etymology notebook id to its display name.
-	NotebookNames map[string]string
 }
 
 // RootFamilyOptions lists the etymology notebooks that have root families to
-// sort, with how many a session would grade and save, plus the excluded
-// families (to resume). The due counts are the targets of the very plan
+// sort, with how many a session would grade and save. The due counts are the targets of the very plan
 // StartRootFamilyQuiz composes (rootFamilyPlan), so they equal what a session
 // over the same notebook or units saves — a due family no round can be built
 // for is not counted but reported as UnsortableFamilyCount.
@@ -240,14 +237,13 @@ func (s *Service) RootFamilyOptions(ctx context.Context, userID int64) (RootFami
 		unsortable[id] = len(plan.Undrillable)
 	}
 	summaries := make(map[string]*RootFamilyNotebookSummary)
-	out := RootFamilyOptions{NotebookNames: catalog.names}
+	var out RootFamilyOptions
 	for _, f := range catalog.families {
 		if !f.quizzable() {
 			continue
 		}
 		canon := f.Key.Canonical()
 		if state.excluded[canon] {
-			out.Excluded = append(out.Excluded, f)
 			continue
 		}
 		sum, ok := summaries[f.Key.NotebookID]
@@ -817,4 +813,72 @@ func (s *Service) ResumeRootFamily(ctx context.Context, userID int64, key learni
 		return apperr.Errorf(apperr.RootFamilyNotExcluded, "resume %q for user %d: the family is not excluded", f.Key.Canonical(), userID)
 	}
 	return nil
+}
+
+const (
+	// ExcludedRootFamiliesDefaultPageSize is the page size of a list of
+	// excluded root families asked without one.
+	ExcludedRootFamiliesDefaultPageSize = 20
+	// ExcludedRootFamiliesMaxPageSize caps the page size a request may ask.
+	ExcludedRootFamiliesMaxPageSize = 100
+)
+
+// ExcludedRootFamilyPage is one page of a notebook's excluded root families.
+type ExcludedRootFamilyPage struct {
+	Families     []RootFamily
+	NotebookName string
+	Total        int
+}
+
+// ExcludedRootFamilies pages through the families of the etymology notebook
+// notebookID the user excluded, newest exclusion first (ties by key), so they
+// can be resumed. Only families the notebook still has are listed, so every
+// listed family can be resumed and Total counts exactly those. pageSize 0 is
+// ExcludedRootFamiliesDefaultPageSize; a negative or over-the-cap page size or
+// a negative offset is RFQ-120, a notebook the user can't see RFQ-113.
+//
+// The exclusions of one notebook are at most its roots, so they are read
+// whole and filtered against the notebook content before slicing the page.
+func (s *Service) ExcludedRootFamilies(ctx context.Context, userID int64, notebookID string, pageSize, offset int) (ExcludedRootFamilyPage, error) {
+	if pageSize < 0 || pageSize > ExcludedRootFamiliesMaxPageSize || offset < 0 {
+		return ExcludedRootFamilyPage{}, apperr.Errorf(apperr.RootFamilyInvalidPage, "page size %d, offset %d: out of range", pageSize, offset)
+	}
+	if pageSize == 0 {
+		pageSize = ExcludedRootFamiliesDefaultPageSize
+	}
+	catalog, err := s.loadRootFamilyCatalog(userID)
+	if err != nil {
+		return ExcludedRootFamilyPage{}, err
+	}
+	name, ok := catalog.names[notebookID]
+	if !ok {
+		return ExcludedRootFamilyPage{}, apperr.Errorf(apperr.RootFamilyNotebookNotFound, "notebook %q is not an etymology notebook user %d can see", notebookID, userID)
+	}
+	skips, err := s.rootFamilyRepo.FindSkips(ctx, userID, []string{notebookID})
+	if err != nil {
+		return ExcludedRootFamilyPage{}, apperr.Errorf(apperr.RootFamilyScheduleLoadFailed, "load root family exclusions: %w", err)
+	}
+	sort.Slice(skips, func(i, j int) bool {
+		if !skips[i].SkippedAt.Equal(skips[j].SkippedAt) {
+			return skips[i].SkippedAt.After(skips[j].SkippedAt)
+		}
+		return skips[i].Key.Canonical() < skips[j].Key.Canonical()
+	})
+	byKey := make(map[string]RootFamily, len(catalog.families))
+	for _, f := range catalog.families {
+		if f.Key.NotebookID == notebookID && f.quizzable() {
+			byKey[f.Key.Canonical()] = f
+		}
+	}
+	var families []RootFamily
+	for _, sk := range skips {
+		if f, ok := byKey[sk.Key.Canonical()]; ok {
+			families = append(families, f)
+		}
+	}
+	page := ExcludedRootFamilyPage{NotebookName: name, Total: len(families)}
+	if offset < len(families) {
+		page.Families = families[offset:min(offset+pageSize, len(families))]
+	}
+	return page, nil
 }

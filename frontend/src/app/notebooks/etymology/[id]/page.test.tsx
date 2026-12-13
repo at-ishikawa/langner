@@ -10,6 +10,8 @@ vi.mock("@/lib/client", () => ({
   },
   quizClient: {
     getPronunciation: vi.fn(),
+    listExcludedRootFamilies: vi.fn(() => Promise.resolve({ families: [], totalCount: 0 })),
+    resumeRootFamily: vi.fn(),
   },
   messageForActionError: (_err: unknown, fallback: string) => fallback,
 }));
@@ -385,5 +387,31 @@ describe("EtymologyNotebookPage - Origin Detail", () => {
 
     expect(mockPush).toHaveBeenCalledWith("/notebooks/etymology/etym-1?origin=tele");
     mockSearchParams = new URLSearchParams();
+  });
+});
+
+describe("EtymologyNotebookPage - excluded roots", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("lists the notebook's roots excluded from the Roots quiz, to resume", async () => {
+    vi.mocked(client.notebookClient.getEtymologyNotebook).mockResolvedValue(mockEtymologyResponse as never);
+    vi.mocked(client.quizClient.listExcludedRootFamilies).mockResolvedValueOnce({
+      families: [{ key: { notebookId: "etym-1", origin: "scrib", language: "Latin", sense: "" }, notebookName: "", meaning: "to write", englishForms: [] }],
+      totalCount: 1,
+    } as never);
+    renderPage();
+
+    expect(await screen.findByText("Excluded from the Roots quiz (1)")).toBeInTheDocument();
+    expect(client.quizClient.listExcludedRootFamilies).toHaveBeenCalledWith(expect.objectContaining({ notebookId: "etym-1", offset: 0 }));
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
+  });
+
+  it("shows no excluded-roots section when none is excluded", async () => {
+    vi.mocked(client.notebookClient.getEtymologyNotebook).mockResolvedValue(mockEtymologyResponse as never);
+    renderPage();
+    await screen.findByText("graph");
+    await waitFor(() => expect(client.quizClient.listExcludedRootFamilies).toHaveBeenCalled());
+    expect(screen.queryByText(/Excluded from the Roots quiz/)).not.toBeInTheDocument();
   });
 });

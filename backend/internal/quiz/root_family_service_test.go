@@ -503,16 +503,89 @@ func TestExcludeResumeRootFamily(t *testing.T) {
 			assert.NotEqual(t, key.Canonical(), k.Canonical(), "an excluded family is not quizzed")
 		}
 	}
-	opts, err := svc.RootFamilyOptions(ctx, 0)
+	page, err := svc.ExcludedRootFamilies(ctx, 0, rootFamilyDemoID, 0, 0)
 	require.NoError(t, err)
-	require.Len(t, opts.Excluded, 1)
-	assert.Equal(t, key, opts.Excluded[0].Key)
+	require.Len(t, page.Families, 1)
+	assert.Equal(t, key, page.Families[0].Key)
+	assert.Equal(t, 1, page.Total)
 
 	require.NoError(t, svc.ResumeRootFamily(ctx, 0, key))
 	assert.Equal(t, apperr.RootFamilyNotExcluded, apperr.CodeOf(svc.ResumeRootFamily(ctx, 0, key)), "resuming twice changes nothing, so it fails")
 
 	unknown := learning.RootFamilyKey{NotebookID: rootFamilyDemoID, Origin: "re", Language: "Latin"}
 	assert.Equal(t, apperr.RootFamilyNotFound, apperr.CodeOf(svc.ExcludeRootFamily(ctx, 0, unknown)), "a prefix is not a family")
+}
+
+func TestExcludedRootFamilies(t *testing.T) {
+	ctx := context.Background()
+	base := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	key := func(origin, language string) learning.RootFamilyKey {
+		return learning.RootFamilyKey{NotebookID: rootFamilyDemoID, Origin: origin, Language: language}
+	}
+	skip := func(k learning.RootFamilyKey, minutes int) learning.RootFamilySkip {
+		return learning.RootFamilySkip{Key: k, SkippedAt: base.Add(time.Duration(minutes) * time.Minute)}
+	}
+	repo := &fakeRootFamilyRepo{skips: make(map[string]learning.RootFamilySkip)}
+	for _, sk := range []learning.RootFamilySkip{
+		skip(key("glorbare", "Latin"), 1),
+		skip(key("vexanare", "Latin"), 4),
+		skip(key("plimtor", "Greek"), 3),
+		skip(key("skarvus", "Latin"), 3),
+		// No longer a family of the notebook: never listed or counted.
+		skip(key("glorbaroo", "Latin"), 9),
+	} {
+		repo.skips[sk.Key.Canonical()] = sk
+	}
+	svc := newRootFamilyService(t, mock.NewClient(), repo)
+	origins := func(fs []RootFamily) []string {
+		var out []string
+		for _, f := range fs {
+			out = append(out, f.Origin)
+		}
+		return out
+	}
+
+	tests := []struct {
+		name     string
+		pageSize int
+		offset   int
+		want     []string
+	}{
+		{name: "default page size lists all, newest first, ties by key", want: []string{"vexanare", "plimtor", "skarvus", "glorbare"}},
+		{name: "first page", pageSize: 2, want: []string{"vexanare", "plimtor"}},
+		{name: "last page", pageSize: 2, offset: 2, want: []string{"skarvus", "glorbare"}},
+		{name: "a short last page", pageSize: 3, offset: 3, want: []string{"glorbare"}},
+		{name: "past the end", pageSize: 2, offset: 10},
+		{name: "the largest page size", pageSize: ExcludedRootFamiliesMaxPageSize, want: []string{"vexanare", "plimtor", "skarvus", "glorbare"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := svc.ExcludedRootFamilies(ctx, 0, rootFamilyDemoID, tt.pageSize, tt.offset)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, origins(got.Families))
+			assert.Equal(t, 4, got.Total)
+			assert.NotEmpty(t, got.NotebookName)
+		})
+	}
+
+	errTests := []struct {
+		name       string
+		notebookID string
+		pageSize   int
+		offset     int
+		want       apperr.Code
+	}{
+		{name: "page size over the cap", notebookID: rootFamilyDemoID, pageSize: ExcludedRootFamiliesMaxPageSize + 1, want: apperr.RootFamilyInvalidPage},
+		{name: "negative page size", notebookID: rootFamilyDemoID, pageSize: -1, want: apperr.RootFamilyInvalidPage},
+		{name: "negative offset", notebookID: rootFamilyDemoID, offset: -1, want: apperr.RootFamilyInvalidPage},
+		{name: "not an etymology notebook", notebookID: "no-such-notebook", want: apperr.RootFamilyNotebookNotFound},
+	}
+	for _, tt := range errTests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := svc.ExcludedRootFamilies(ctx, 0, tt.notebookID, tt.pageSize, tt.offset)
+			assert.Equal(t, tt.want, apperr.CodeOf(err))
+		})
+	}
 }
 
 // wordHistorySnapshot is every file of the word-level learning history

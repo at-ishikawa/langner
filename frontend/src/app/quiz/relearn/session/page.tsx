@@ -18,6 +18,7 @@ import { PronounceButton } from "@/components/PronounceButton";
 import { RelearnGrammarPost } from "@/components/RelearnGrammarPost";
 import { RelearnOriginPost } from "@/components/RelearnOriginPost";
 import RootFamilyRoundCard from "@/components/RootFamilyRoundCard";
+import { YourAnswer } from "@/components/YourAnswer";
 import { relearnCountLabel, rootFamilyRetryItems, useRelearnStore } from "@/store/relearnStore";
 import { rootFamilyKeyId } from "@/lib/rootFamily";
 import RelearnContext from "@/components/RelearnContext";
@@ -353,8 +354,9 @@ export default function RelearnSessionPage() {
               onOverride={() => setOverride(!feedback.correct)}
               onUndo={() => setOverride(null)}
             >
-              {/* Show the word, its correct meaning, and what the learner typed
-                  so they can see exactly what was off. */}
+              {/* The vocabulary feedback order of every quiz, in both
+                  directions: the word, its meaning, then what the learner
+                  typed with its status (see QuizResultCard). */}
               <Box display="flex" flexDirection="column" gap={1}>
                 {/* The word is revealed in feedback (for both reverse and
                     recognition), so pronouncing it here leaks nothing. */}
@@ -373,15 +375,7 @@ export default function RelearnSessionPage() {
                     {feedback.meaning || current.meaning}
                   </Text>
                 </Text>
-                {answer.trim() && (
-                  <Text
-                    fontSize="sm"
-                    color={(override ?? feedback.correct) ? "fg.muted" : "red.fg"}
-                  >
-                    <Text as="span" fontWeight="semibold">Your answer: </Text>
-                    {answer}
-                  </Text>
-                )}
+                <YourAnswer answer={answer} />
               </Box>
               {feedback.reason && (
                 <Text fontSize="sm" fontStyle="italic" color="fg.muted">

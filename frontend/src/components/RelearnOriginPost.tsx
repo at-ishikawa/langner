@@ -11,6 +11,7 @@ import {
 import { OriginBreakdown } from "@/components/OriginBreakdown";
 import { PronounceButton } from "@/components/PronounceButton";
 import { RootPronounceButton } from "@/components/RootPronounceButton";
+import { YourAnswer } from "@/components/YourAnswer";
 import RelearnContext from "@/components/RelearnContext";
 import { responseTimeSince } from "@/lib/responseTime";
 
@@ -451,12 +452,9 @@ export function RelearnOriginPost({
               {selected.res.meaning || selectedWord.meaning}
             </Text>
           </Text>
-          {selected.answer.trim() && (
-            <Text fontSize="sm" color={selectedCorrect ? "fg.muted" : "red.fg"}>
-              <Text as="span" fontWeight="semibold">Your answer: </Text>
-              {selected.answer}
-            </Text>
-          )}
+          <Box mb={1}>
+            <YourAnswer answer={selected.answer} />
+          </Box>
           {selected.res.reason && (
             <Text fontSize="sm" fontStyle="italic" color="fg.muted" mt={1}>
               {selected.res.reason}

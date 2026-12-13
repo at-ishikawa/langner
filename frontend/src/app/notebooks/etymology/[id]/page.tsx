@@ -91,6 +91,7 @@ function EtymologyWordExclude({ def }: { def: EtymologyDefinition }) {
 }
 import { FormsTable } from "@/components/FormsTable";
 import { ConceptCard } from "@/components/ConceptCard";
+import ExcludedRootFamilies from "@/components/ExcludedRootFamilies";
 import { RootPronounceButton, isSpokenPart } from "@/components/RootPronounceButton";
 
 type Tab = "origins" | "meanings";
@@ -621,6 +622,9 @@ function EtymologyNotebookPage() {
           borderColor="border"
         />
       </Box>
+
+      {/* The roots excluded from the Roots quiz, to resume (paged). */}
+      <ExcludedRootFamilies notebookId={id} px={4} pt={3} />
 
       {/* Concepts section */}
       {concepts.length > 0 && (

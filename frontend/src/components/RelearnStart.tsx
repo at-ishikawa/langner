@@ -181,7 +181,8 @@ export default function RelearnStart() {
 
   const handleStart = () => {
     if (empty) return;
-    seedQueue(pickedCards, pickedRounds, windowHours ?? 0);
+    // The ticked quiz types are mixed, not run one block after another.
+    seedQueue(pickedCards, pickedRounds, windowHours ?? 0, Math.random);
     router.push("/quiz/relearn/session");
   };
 

@@ -1,8 +1,9 @@
 Feature: Standard and Reverse in one vocabulary session
   "Notebook words" asks the Standard direction, the Reverse direction, or both
-  in one session (/quiz/vocabulary). With both ticked, the Reverse questions
-  come first and a word due in both directions is asked once, in Standard —
-  a Standard card shows the word, which is the Reverse answer.
+  in one session (/quiz/vocabulary). With both ticked, the questions of both
+  directions come in a random order, and a word due in both directions is
+  asked once, in Standard — a Standard card shows the word, which is the
+  Reverse answer.
 
   Scenario: A word due both ways is asked once, in Standard
     Given I am on the Quiz page
@@ -30,8 +31,8 @@ Feature: Standard and Reverse in one vocabulary session
     And the results list 2 Standard and 0 Reverse answers
 
   # Learning "break the ice" in Standard leaves it due only in Reverse, so the
-  # next combined session asks it in Reverse (first) and "lose one's temper" in
-  # Standard. Each answer goes to its own direction's grader.
+  # next combined session asks it in Reverse and "lose one's temper" in
+  # Standard, in either order. Each answer goes to its own direction's grader.
   Scenario: One session asks both directions and labels each result
     Given I am on the Quiz page
     When I choose the "Standard" quiz mode
@@ -50,16 +51,9 @@ Feature: Standard and Reverse in one vocabulary session
     And I select the "Idioms" notebook
     And I start the quiz
 
-    Then the question is a "Reverse" question
-    And I see the heading "a way to start a conversation in a social setting"
-    When I type the answer "break the ice"
-    And I submit my answer
+    When I answer whichever question comes: Reverse "a way to start a conversation in a social setting" with "break the ice", Standard "lose one's temper" with "to become angry"
     And I continue to the next card
-
-    Then the question is a "Standard" question
-    And I see the card "lose one's temper"
-    When I type the answer "to become angry"
-    And I submit my answer
+    And I answer whichever question comes: Reverse "a way to start a conversation in a social setting" with "break the ice", Standard "lose one's temper" with "to become angry"
     Then the results list 1 Standard and 1 Reverse answers
     When I mark "break the ice" as incorrect
     And I continue to the next card

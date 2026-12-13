@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useRelearnStore, type RelearnItem } from "./relearnStore";
-import { QuizType, type RelearnCard } from "@/lib/client";
+import { QuizType, type RelearnCard, type RelearnRootFamilyRound } from "@/lib/client";
 
 function card(entry: string): RelearnCard {
   // Only the fields the queue logic touches matter here.
@@ -55,6 +55,38 @@ function frontPostBlanks(): RelearnCard[] {
 describe("useRelearnStore", () => {
   beforeEach(() => {
     useRelearnStore.getState().reset();
+  });
+
+  it("mixes the quiz types when seeded with an rng, keeping every screen once", () => {
+    const reverse = (entry: string) => ({ entry, sourceQuizType: QuizType.REVERSE }) as RelearnCard;
+    const round = (origin: string) =>
+      ({
+        round: { families: [{ notebookId: "nb", origin, language: "Latin", sense: "" }], words: [], hasNotRelatedGroup: false },
+        targets: [{ notebookId: "nb", origin, language: "Latin", sense: "" }],
+        notebookNames: {},
+      }) as unknown as RelearnRootFamilyRound;
+    const cards = [card("alpha"), card("beta"), card("gamma"), reverse("delta"), reverse("epsilon"), reverse("zeta")];
+    const rounds = [round("glorbare"), round("vexanare")];
+    const label = (it: RelearnItem) =>
+      it.kind === "card" ? it.card.entry : it.kind === "roots" ? it.roots.round.families[0].origin : it.kind;
+
+    useRelearnStore.getState().seedQueue(cards, rounds);
+    const blocks = useRelearnStore.getState().queue.map(label);
+    expect(blocks).toEqual(["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "glorbare", "vexanare"]);
+
+    // A fixed sequence stands in for Math.random.
+    const seq = [0.1, 0.9, 0.3, 0.7, 0.2, 0.8, 0.4];
+    let i = 0;
+    useRelearnStore.getState().seedQueue(cards, rounds, 0, () => seq[i++ % seq.length]);
+    const mixed = useRelearnStore.getState().queue.map(label);
+    expect([...mixed].sort()).toEqual([...blocks].sort());
+    expect(mixed).not.toEqual(blocks);
+    // The Roots rounds are no longer all at the end.
+    expect(mixed.slice(-2).sort()).not.toEqual(["glorbare", "vexanare"]);
+
+    // One quiz type keeps its order.
+    useRelearnStore.getState().seedQueue(cards.slice(0, 3), [], 0, () => seq[i++ % seq.length]);
+    expect(useRelearnStore.getState().queue.map(label)).toEqual(["alpha", "beta", "gamma"]);
   });
 
   it("seeds the queue and resets counters", () => {

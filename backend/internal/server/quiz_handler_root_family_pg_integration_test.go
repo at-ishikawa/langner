@@ -291,10 +291,10 @@ func TestRootFamily_RealConfig_PG_Integration(t *testing.T) {
 			return false
 		}
 		assert.False(t, hasPlimtor(f.start(t, f.h, other)))
-		opts, err := f.h.GetRootFamilyOptions(userCtx(other), connect.NewRequest(&apiv1.GetRootFamilyOptionsRequest{}))
+		excluded, err := f.h.ListExcludedRootFamilies(userCtx(other), connect.NewRequest(&apiv1.ListExcludedRootFamiliesRequest{NotebookId: rootFamilyNotebook}))
 		require.NoError(t, err)
-		require.Len(t, opts.Msg.GetExcludedFamilies(), 1)
-		assert.Equal(t, "plimtor", opts.Msg.GetExcludedFamilies()[0].GetKey().GetOrigin())
+		require.Len(t, excluded.Msg.GetFamilies(), 1)
+		assert.Equal(t, "plimtor", excluded.Msg.GetFamilies()[0].GetKey().GetOrigin())
 
 		_, err = f.h.ResumeRootFamily(userCtx(other), connect.NewRequest(&apiv1.ResumeRootFamilyRequest{Key: key}))
 		require.NoError(t, err)
@@ -358,6 +358,84 @@ func TestRootFamily_RealConfig_PG_Integration(t *testing.T) {
 		assert.Contains(t, err.Error(), "Couldn't save this round. (Error RFQ-101)")
 		assert.Equal(t, before, f.count(t, `SELECT count(*) FROM root_family_logs`))
 	})
+}
+
+// The excluded root families of an etymology notebook are listed a page at a
+// time, newest exclusion first, with their total; only the caller's own
+// exclusions, and only of a notebook the caller can see.
+func TestRootFamily_ListExcluded_RealConfig_PG_Integration(t *testing.T) {
+	f := setupRootFamilyFixture(t)
+	ctx := context.Background()
+	owner, err := dbseed.SeedUser(ctx, f.db, "root-family-excluded-owner", "")
+	require.NoError(t, err)
+	stranger, err := dbseed.SeedUser(ctx, f.db, "root-family-excluded-stranger", "")
+	require.NoError(t, err)
+
+	exclude := func(userID int64, origin, language string) {
+		t.Helper()
+		key := &apiv1.RootFamilyKey{NotebookId: rootFamilyNotebook, Origin: origin, Language: language}
+		_, err := f.h.ExcludeRootFamily(userCtx(userID), connect.NewRequest(&apiv1.ExcludeRootFamilyRequest{Key: key}))
+		require.NoError(t, err)
+	}
+	exclude(owner, "glorbare", "Latin")
+	exclude(owner, "vexanare", "Latin")
+	exclude(owner, "plimtor", "Greek")
+	exclude(stranger, "skarvus", "Latin")
+
+	list := func(userID int64, pageSize, offset int32) (*apiv1.ListExcludedRootFamiliesResponse, error) {
+		res, err := f.h.ListExcludedRootFamilies(userCtx(userID), connect.NewRequest(&apiv1.ListExcludedRootFamiliesRequest{
+			NotebookId: rootFamilyNotebook, PageSize: pageSize, Offset: offset,
+		}))
+		if err != nil {
+			return nil, err
+		}
+		return res.Msg, nil
+	}
+	origins := func(res *apiv1.ListExcludedRootFamiliesResponse) []string {
+		var out []string
+		for _, fam := range res.GetFamilies() {
+			out = append(out, fam.GetKey().GetOrigin())
+		}
+		return out
+	}
+
+	first, err := list(owner, 2, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"plimtor", "vexanare"}, origins(first), "newest exclusion first")
+	assert.Equal(t, int32(3), first.GetTotalCount(), "the stranger's exclusion is not the owner's")
+	assert.Equal(t, "to fear", first.GetFamilies()[0].GetMeaning())
+	assert.NotEmpty(t, first.GetFamilies()[0].GetNotebookName())
+
+	second, err := list(owner, 2, 2)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"glorbare"}, origins(second))
+	assert.Equal(t, int32(3), second.GetTotalCount())
+
+	theirs, err := list(stranger, 0, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"skarvus"}, origins(theirs))
+
+	_, err = list(owner, 101, 0)
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	assert.Contains(t, err.Error(), "Couldn't load the excluded root families. (Error RFQ-120)")
+
+	// Resuming from the list takes the family off it.
+	_, err = f.h.ResumeRootFamily(userCtx(owner), connect.NewRequest(&apiv1.ResumeRootFamilyRequest{
+		Key: &apiv1.RootFamilyKey{NotebookId: rootFamilyNotebook, Origin: "plimtor", Language: "Greek"},
+	}))
+	require.NoError(t, err)
+	after, err := list(owner, 0, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"vexanare", "glorbare"}, origins(after))
+	assert.Equal(t, int32(2), after.GetTotalCount())
+
+	// A notebook the caller can't see is not found, not an empty page.
+	require.NoError(t, notebook.NewNotebookACLRepository(f.db).UpsertOwnership(ctx, rootFamilyNotebook, &stranger, notebook.VisibilityPrivate))
+	_, err = list(owner, 0, 0)
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+	assert.Contains(t, err.Error(), "Couldn't load the excluded root families. (Error RFQ-113)")
 }
 
 // The feedback breaks every word of a family down into ALL its origin parts —

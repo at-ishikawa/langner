@@ -5376,12 +5376,10 @@ func (*GetRootFamilyOptionsRequest) Descriptor() ([]byte, []int) {
 }
 
 type GetRootFamilyOptionsResponse struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	Notebooks []*RootFamilyNotebook  `protobuf:"bytes,1,rep,name=notebooks,proto3" json:"notebooks,omitempty"`
-	// excluded_families are the families the learner excluded, to resume.
-	ExcludedFamilies []*RootFamilySummary `protobuf:"bytes,2,rep,name=excluded_families,json=excludedFamilies,proto3" json:"excluded_families,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Notebooks     []*RootFamilyNotebook  `protobuf:"bytes,1,rep,name=notebooks,proto3" json:"notebooks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetRootFamilyOptionsResponse) Reset() {
@@ -5417,13 +5415,6 @@ func (*GetRootFamilyOptionsResponse) Descriptor() ([]byte, []int) {
 func (x *GetRootFamilyOptionsResponse) GetNotebooks() []*RootFamilyNotebook {
 	if x != nil {
 		return x.Notebooks
-	}
-	return nil
-}
-
-func (x *GetRootFamilyOptionsResponse) GetExcludedFamilies() []*RootFamilySummary {
-	if x != nil {
-		return x.ExcludedFamilies
 	}
 	return nil
 }
@@ -6528,6 +6519,124 @@ func (*ResumeRootFamilyResponse) Descriptor() ([]byte, []int) {
 	return file_api_v1_quiz_proto_rawDescGZIP(), []int{90}
 }
 
+type ListExcludedRootFamiliesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// notebook_id is the etymology notebook whose excluded families to list.
+	NotebookId string `protobuf:"bytes,1,opt,name=notebook_id,json=notebookId,proto3" json:"notebook_id,omitempty"`
+	// page_size is how many families to return: 0 means the server default
+	// (20), at most 100.
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// offset is how many families of the list to skip (0 for the first page).
+	Offset        int32 `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListExcludedRootFamiliesRequest) Reset() {
+	*x = ListExcludedRootFamiliesRequest{}
+	mi := &file_api_v1_quiz_proto_msgTypes[91]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListExcludedRootFamiliesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListExcludedRootFamiliesRequest) ProtoMessage() {}
+
+func (x *ListExcludedRootFamiliesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_quiz_proto_msgTypes[91]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListExcludedRootFamiliesRequest.ProtoReflect.Descriptor instead.
+func (*ListExcludedRootFamiliesRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{91}
+}
+
+func (x *ListExcludedRootFamiliesRequest) GetNotebookId() string {
+	if x != nil {
+		return x.NotebookId
+	}
+	return ""
+}
+
+func (x *ListExcludedRootFamiliesRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListExcludedRootFamiliesRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+type ListExcludedRootFamiliesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// families is the requested page, newest exclusion first.
+	Families []*RootFamilySummary `protobuf:"bytes,1,rep,name=families,proto3" json:"families,omitempty"`
+	// total_count is how many excluded families the notebook has.
+	TotalCount    int32 `protobuf:"varint,2,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListExcludedRootFamiliesResponse) Reset() {
+	*x = ListExcludedRootFamiliesResponse{}
+	mi := &file_api_v1_quiz_proto_msgTypes[92]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListExcludedRootFamiliesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListExcludedRootFamiliesResponse) ProtoMessage() {}
+
+func (x *ListExcludedRootFamiliesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_quiz_proto_msgTypes[92]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListExcludedRootFamiliesResponse.ProtoReflect.Descriptor instead.
+func (*ListExcludedRootFamiliesResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{92}
+}
+
+func (x *ListExcludedRootFamiliesResponse) GetFamilies() []*RootFamilySummary {
+	if x != nil {
+		return x.Families
+	}
+	return nil
+}
+
+func (x *ListExcludedRootFamiliesResponse) GetTotalCount() int32 {
+	if x != nil {
+		return x.TotalCount
+	}
+	return 0
+}
+
 type OverrideRootFamilyMeaningRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AttemptId     int64                  `protobuf:"varint,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
@@ -6538,7 +6647,7 @@ type OverrideRootFamilyMeaningRequest struct {
 
 func (x *OverrideRootFamilyMeaningRequest) Reset() {
 	*x = OverrideRootFamilyMeaningRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[91]
+	mi := &file_api_v1_quiz_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6550,7 +6659,7 @@ func (x *OverrideRootFamilyMeaningRequest) String() string {
 func (*OverrideRootFamilyMeaningRequest) ProtoMessage() {}
 
 func (x *OverrideRootFamilyMeaningRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[91]
+	mi := &file_api_v1_quiz_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6563,7 +6672,7 @@ func (x *OverrideRootFamilyMeaningRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OverrideRootFamilyMeaningRequest.ProtoReflect.Descriptor instead.
 func (*OverrideRootFamilyMeaningRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{91}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *OverrideRootFamilyMeaningRequest) GetAttemptId() int64 {
@@ -6594,7 +6703,7 @@ type RootFamilyOverrideValues struct {
 
 func (x *RootFamilyOverrideValues) Reset() {
 	*x = RootFamilyOverrideValues{}
-	mi := &file_api_v1_quiz_proto_msgTypes[92]
+	mi := &file_api_v1_quiz_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6606,7 +6715,7 @@ func (x *RootFamilyOverrideValues) String() string {
 func (*RootFamilyOverrideValues) ProtoMessage() {}
 
 func (x *RootFamilyOverrideValues) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[92]
+	mi := &file_api_v1_quiz_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6619,7 +6728,7 @@ func (x *RootFamilyOverrideValues) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootFamilyOverrideValues.ProtoReflect.Descriptor instead.
 func (*RootFamilyOverrideValues) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{92}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *RootFamilyOverrideValues) GetMeaningCorrect() bool {
@@ -6665,7 +6774,7 @@ type OverrideRootFamilyMeaningResponse struct {
 
 func (x *OverrideRootFamilyMeaningResponse) Reset() {
 	*x = OverrideRootFamilyMeaningResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[93]
+	mi := &file_api_v1_quiz_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6677,7 +6786,7 @@ func (x *OverrideRootFamilyMeaningResponse) String() string {
 func (*OverrideRootFamilyMeaningResponse) ProtoMessage() {}
 
 func (x *OverrideRootFamilyMeaningResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[93]
+	mi := &file_api_v1_quiz_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6690,7 +6799,7 @@ func (x *OverrideRootFamilyMeaningResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use OverrideRootFamilyMeaningResponse.ProtoReflect.Descriptor instead.
 func (*OverrideRootFamilyMeaningResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{93}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *OverrideRootFamilyMeaningResponse) GetSortedCorrectly() bool {
@@ -6738,7 +6847,7 @@ type UndoRootFamilyOverrideRequest struct {
 
 func (x *UndoRootFamilyOverrideRequest) Reset() {
 	*x = UndoRootFamilyOverrideRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[94]
+	mi := &file_api_v1_quiz_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6750,7 +6859,7 @@ func (x *UndoRootFamilyOverrideRequest) String() string {
 func (*UndoRootFamilyOverrideRequest) ProtoMessage() {}
 
 func (x *UndoRootFamilyOverrideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[94]
+	mi := &file_api_v1_quiz_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6763,7 +6872,7 @@ func (x *UndoRootFamilyOverrideRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UndoRootFamilyOverrideRequest.ProtoReflect.Descriptor instead.
 func (*UndoRootFamilyOverrideRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{94}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *UndoRootFamilyOverrideRequest) GetAttemptId() int64 {
@@ -6792,7 +6901,7 @@ type UndoRootFamilyOverrideResponse struct {
 
 func (x *UndoRootFamilyOverrideResponse) Reset() {
 	*x = UndoRootFamilyOverrideResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[95]
+	mi := &file_api_v1_quiz_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6804,7 +6913,7 @@ func (x *UndoRootFamilyOverrideResponse) String() string {
 func (*UndoRootFamilyOverrideResponse) ProtoMessage() {}
 
 func (x *UndoRootFamilyOverrideResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[95]
+	mi := &file_api_v1_quiz_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6817,7 +6926,7 @@ func (x *UndoRootFamilyOverrideResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UndoRootFamilyOverrideResponse.ProtoReflect.Descriptor instead.
 func (*UndoRootFamilyOverrideResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{95}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *UndoRootFamilyOverrideResponse) GetSortedCorrectly() bool {
@@ -6861,7 +6970,7 @@ type GetPronunciationRequest struct {
 
 func (x *GetPronunciationRequest) Reset() {
 	*x = GetPronunciationRequest{}
-	mi := &file_api_v1_quiz_proto_msgTypes[96]
+	mi := &file_api_v1_quiz_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6873,7 +6982,7 @@ func (x *GetPronunciationRequest) String() string {
 func (*GetPronunciationRequest) ProtoMessage() {}
 
 func (x *GetPronunciationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[96]
+	mi := &file_api_v1_quiz_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6886,7 +6995,7 @@ func (x *GetPronunciationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPronunciationRequest.ProtoReflect.Descriptor instead.
 func (*GetPronunciationRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{96}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *GetPronunciationRequest) GetLanguage() string {
@@ -6914,7 +7023,7 @@ type GetPronunciationResponse struct {
 
 func (x *GetPronunciationResponse) Reset() {
 	*x = GetPronunciationResponse{}
-	mi := &file_api_v1_quiz_proto_msgTypes[97]
+	mi := &file_api_v1_quiz_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6926,7 +7035,7 @@ func (x *GetPronunciationResponse) String() string {
 func (*GetPronunciationResponse) ProtoMessage() {}
 
 func (x *GetPronunciationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_quiz_proto_msgTypes[97]
+	mi := &file_api_v1_quiz_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6939,7 +7048,7 @@ func (x *GetPronunciationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPronunciationResponse.ProtoReflect.Descriptor instead.
 func (*GetPronunciationResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_quiz_proto_rawDescGZIP(), []int{97}
+	return file_api_v1_quiz_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *GetPronunciationResponse) GetAudio() []byte {
@@ -7399,10 +7508,9 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x06origin\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06origin\x12\x1a\n" +
 	"\blanguage\x18\x03 \x01(\tR\blanguage\x12\x14\n" +
 	"\x05sense\x18\x04 \x01(\tR\x05sense\"\x1d\n" +
-	"\x1bGetRootFamilyOptionsRequest\"\xa0\x01\n" +
+	"\x1bGetRootFamilyOptionsRequest\"q\n" +
 	"\x1cGetRootFamilyOptionsResponse\x128\n" +
-	"\tnotebooks\x18\x01 \x03(\v2\x1a.api.v1.RootFamilyNotebookR\tnotebooks\x12F\n" +
-	"\x11excluded_families\x18\x02 \x03(\v2\x19.api.v1.RootFamilySummaryR\x10excludedFamilies\"\x85\x02\n" +
+	"\tnotebooks\x18\x01 \x03(\v2\x1a.api.v1.RootFamilyNotebookR\tnotebooksJ\x04\b\x02\x10\x03R\x11excluded_families\"\x85\x02\n" +
 	"\x12RootFamilyNotebook\x12\x1f\n" +
 	"\vnotebook_id\x18\x01 \x01(\tR\n" +
 	"notebookId\x12\x12\n" +
@@ -7485,7 +7593,16 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x19ExcludeRootFamilyResponse\"J\n" +
 	"\x17ResumeRootFamilyRequest\x12/\n" +
 	"\x03key\x18\x01 \x01(\v2\x15.api.v1.RootFamilyKeyB\x06\xbaH\x03\xc8\x01\x01R\x03key\"\x1a\n" +
-	"\x18ResumeRootFamilyResponse\"m\n" +
+	"\x18ResumeRootFamilyResponse\"\x80\x01\n" +
+	"\x1fListExcludedRootFamiliesRequest\x12(\n" +
+	"\vnotebook_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\n" +
+	"notebookId\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x05R\x06offset\"z\n" +
+	" ListExcludedRootFamiliesResponse\x125\n" +
+	"\bfamilies\x18\x01 \x03(\v2\x19.api.v1.RootFamilySummaryR\bfamilies\x12\x1f\n" +
+	"\vtotal_count\x18\x02 \x01(\x05R\n" +
+	"totalCount\"m\n" +
 	" OverrideRootFamilyMeaningRequest\x12&\n" +
 	"\n" +
 	"attempt_id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\tattemptId\x12!\n" +
@@ -7523,7 +7640,7 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x12QUIZ_TYPE_FREEFORM\x10\x03\x12\x1e\n" +
 	"\x1aQUIZ_TYPE_ETYMOLOGY_ORIGIN\x10\x04\x12\x15\n" +
 	"\x11QUIZ_TYPE_RELEARN\x10\a\x12\x15\n" +
-	"\x11QUIZ_TYPE_GRAMMAR\x10\b\"\x04\b\x05\x10\x05\"\x04\b\x06\x10\x062\x9c\x18\n" +
+	"\x11QUIZ_TYPE_GRAMMAR\x10\b\"\x04\b\x05\x10\x05\"\x04\b\x06\x10\x062\x8b\x19\n" +
 	"\vQuizService\x12O\n" +
 	"\x0eGetQuizOptions\x12\x1d.api.v1.GetQuizOptionsRequest\x1a\x1e.api.v1.GetQuizOptionsResponse\x12@\n" +
 	"\tStartQuiz\x12\x18.api.v1.StartQuizRequest\x1a\x19.api.v1.StartQuizResponse\x12I\n" +
@@ -7555,7 +7672,8 @@ const file_api_v1_quiz_proto_rawDesc = "" +
 	"\x13StartRootFamilyQuiz\x12\".api.v1.StartRootFamilyQuizRequest\x1a#.api.v1.StartRootFamilyQuizResponse\x12d\n" +
 	"\x15SubmitRootFamilyRound\x12$.api.v1.SubmitRootFamilyRoundRequest\x1a%.api.v1.SubmitRootFamilyRoundResponse\x12X\n" +
 	"\x11ExcludeRootFamily\x12 .api.v1.ExcludeRootFamilyRequest\x1a!.api.v1.ExcludeRootFamilyResponse\x12U\n" +
-	"\x10ResumeRootFamily\x12\x1f.api.v1.ResumeRootFamilyRequest\x1a .api.v1.ResumeRootFamilyResponse\x12p\n" +
+	"\x10ResumeRootFamily\x12\x1f.api.v1.ResumeRootFamilyRequest\x1a .api.v1.ResumeRootFamilyResponse\x12m\n" +
+	"\x18ListExcludedRootFamilies\x12'.api.v1.ListExcludedRootFamiliesRequest\x1a(.api.v1.ListExcludedRootFamiliesResponse\x12p\n" +
 	"\x19OverrideRootFamilyMeaning\x12(.api.v1.OverrideRootFamilyMeaningRequest\x1a).api.v1.OverrideRootFamilyMeaningResponse\x12g\n" +
 	"\x16UndoRootFamilyOverride\x12%.api.v1.UndoRootFamilyOverrideRequest\x1a&.api.v1.UndoRootFamilyOverrideResponse\x12U\n" +
 	"\x10GetPronunciation\x12\x1f.api.v1.GetPronunciationRequest\x1a .api.v1.GetPronunciationResponseB8Z6github.com/at-ishikawa/langner/gen-protos/api/v1;apiv1b\x06proto3"
@@ -7573,7 +7691,7 @@ func file_api_v1_quiz_proto_rawDescGZIP() []byte {
 }
 
 var file_api_v1_quiz_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_api_v1_quiz_proto_msgTypes = make([]protoimpl.MessageInfo, 100)
+var file_api_v1_quiz_proto_msgTypes = make([]protoimpl.MessageInfo, 102)
 var file_api_v1_quiz_proto_goTypes = []any{
 	(QuizType)(0),                                // 0: api.v1.QuizType
 	(GraphPrompt_Shape)(0),                       // 1: api.v1.GraphPrompt.Shape
@@ -7669,15 +7787,17 @@ var file_api_v1_quiz_proto_goTypes = []any{
 	(*ExcludeRootFamilyResponse)(nil),            // 91: api.v1.ExcludeRootFamilyResponse
 	(*ResumeRootFamilyRequest)(nil),              // 92: api.v1.ResumeRootFamilyRequest
 	(*ResumeRootFamilyResponse)(nil),             // 93: api.v1.ResumeRootFamilyResponse
-	(*OverrideRootFamilyMeaningRequest)(nil),     // 94: api.v1.OverrideRootFamilyMeaningRequest
-	(*RootFamilyOverrideValues)(nil),             // 95: api.v1.RootFamilyOverrideValues
-	(*OverrideRootFamilyMeaningResponse)(nil),    // 96: api.v1.OverrideRootFamilyMeaningResponse
-	(*UndoRootFamilyOverrideRequest)(nil),        // 97: api.v1.UndoRootFamilyOverrideRequest
-	(*UndoRootFamilyOverrideResponse)(nil),       // 98: api.v1.UndoRootFamilyOverrideResponse
-	(*GetPronunciationRequest)(nil),              // 99: api.v1.GetPronunciationRequest
-	(*GetPronunciationResponse)(nil),             // 100: api.v1.GetPronunciationResponse
-	nil,                                          // 101: api.v1.StartFreeformQuizResponse.ExpressionNextReviewDateEntry
-	nil,                                          // 102: api.v1.RelearnRootFamilyRound.NotebookNamesEntry
+	(*ListExcludedRootFamiliesRequest)(nil),      // 94: api.v1.ListExcludedRootFamiliesRequest
+	(*ListExcludedRootFamiliesResponse)(nil),     // 95: api.v1.ListExcludedRootFamiliesResponse
+	(*OverrideRootFamilyMeaningRequest)(nil),     // 96: api.v1.OverrideRootFamilyMeaningRequest
+	(*RootFamilyOverrideValues)(nil),             // 97: api.v1.RootFamilyOverrideValues
+	(*OverrideRootFamilyMeaningResponse)(nil),    // 98: api.v1.OverrideRootFamilyMeaningResponse
+	(*UndoRootFamilyOverrideRequest)(nil),        // 99: api.v1.UndoRootFamilyOverrideRequest
+	(*UndoRootFamilyOverrideResponse)(nil),       // 100: api.v1.UndoRootFamilyOverrideResponse
+	(*GetPronunciationRequest)(nil),              // 101: api.v1.GetPronunciationRequest
+	(*GetPronunciationResponse)(nil),             // 102: api.v1.GetPronunciationResponse
+	nil,                                          // 103: api.v1.StartFreeformQuizResponse.ExpressionNextReviewDateEntry
+	nil,                                          // 104: api.v1.RelearnRootFamilyRound.NotebookNamesEntry
 }
 var file_api_v1_quiz_proto_depIdxs = []int32{
 	5,   // 0: api.v1.GetQuizOptionsResponse.notebooks:type_name -> api.v1.NotebookSummary
@@ -7695,7 +7815,7 @@ var file_api_v1_quiz_proto_depIdxs = []int32{
 	12,  // 12: api.v1.SubmitReverseAnswerResponse.word_detail:type_name -> api.v1.WordDetail
 	22,  // 13: api.v1.BatchSubmitReverseAnswersRequest.answers:type_name -> api.v1.SubmitReverseAnswerRequest
 	23,  // 14: api.v1.BatchSubmitReverseAnswersResponse.responses:type_name -> api.v1.SubmitReverseAnswerResponse
-	101, // 15: api.v1.StartFreeformQuizResponse.expression_next_review_date:type_name -> api.v1.StartFreeformQuizResponse.ExpressionNextReviewDateEntry
+	103, // 15: api.v1.StartFreeformQuizResponse.expression_next_review_date:type_name -> api.v1.StartFreeformQuizResponse.ExpressionNextReviewDateEntry
 	12,  // 16: api.v1.SubmitFreeformAnswerResponse.word_detail:type_name -> api.v1.WordDetail
 	0,   // 17: api.v1.OverrideAnswerRequest.quiz_type:type_name -> api.v1.QuizType
 	0,   // 18: api.v1.UndoOverrideAnswerRequest.quiz_type:type_name -> api.v1.QuizType
@@ -7709,7 +7829,7 @@ var file_api_v1_quiz_proto_depIdxs = []int32{
 	43,  // 26: api.v1.StartRelearnQuizResponse.root_family_rounds:type_name -> api.v1.RelearnRootFamilyRound
 	83,  // 27: api.v1.RelearnRootFamilyRound.round:type_name -> api.v1.RootFamilyRound
 	75,  // 28: api.v1.RelearnRootFamilyRound.targets:type_name -> api.v1.RootFamilyKey
-	102, // 29: api.v1.RelearnRootFamilyRound.notebook_names:type_name -> api.v1.RelearnRootFamilyRound.NotebookNamesEntry
+	104, // 29: api.v1.RelearnRootFamilyRound.notebook_names:type_name -> api.v1.RelearnRootFamilyRound.NotebookNamesEntry
 	75,  // 30: api.v1.RetryRelearnRootFamiliesRequest.targets:type_name -> api.v1.RootFamilyKey
 	75,  // 31: api.v1.RetryRelearnRootFamiliesRequest.avoid:type_name -> api.v1.RootFamilyKey
 	43,  // 32: api.v1.RetryRelearnRootFamiliesResponse.rounds:type_name -> api.v1.RelearnRootFamilyRound
@@ -7734,25 +7854,25 @@ var file_api_v1_quiz_proto_depIdxs = []int32{
 	63,  // 51: api.v1.SubmitGrammarPostResponse.results:type_name -> api.v1.GrammarBlankResult
 	66,  // 52: api.v1.ListGrammarMistakesResponse.mistakes:type_name -> api.v1.GrammarMistake
 	78,  // 53: api.v1.GetRootFamilyOptionsResponse.notebooks:type_name -> api.v1.RootFamilyNotebook
-	80,  // 54: api.v1.GetRootFamilyOptionsResponse.excluded_families:type_name -> api.v1.RootFamilySummary
-	79,  // 55: api.v1.RootFamilyNotebook.sections:type_name -> api.v1.RootFamilySection
-	75,  // 56: api.v1.RootFamilySummary.key:type_name -> api.v1.RootFamilyKey
-	7,   // 57: api.v1.StartRootFamilyQuizRequest.notebook_sections:type_name -> api.v1.NotebookSection
-	83,  // 58: api.v1.StartRootFamilyQuizResponse.rounds:type_name -> api.v1.RootFamilyRound
-	75,  // 59: api.v1.RootFamilyRound.families:type_name -> api.v1.RootFamilyKey
-	75,  // 60: api.v1.RootFamilyRound.targets:type_name -> api.v1.RootFamilyKey
-	75,  // 61: api.v1.SubmitRootFamilyRoundRequest.families:type_name -> api.v1.RootFamilyKey
-	85,  // 62: api.v1.SubmitRootFamilyRoundRequest.groups:type_name -> api.v1.RootFamilyGroup
-	75,  // 63: api.v1.SubmitRootFamilyRoundRequest.targets:type_name -> api.v1.RootFamilyKey
-	87,  // 64: api.v1.SubmitRootFamilyRoundResponse.families:type_name -> api.v1.RootFamilyResult
-	89,  // 65: api.v1.SubmitRootFamilyRoundResponse.look_alikes:type_name -> api.v1.RootFamilyLookAlikeResult
-	75,  // 66: api.v1.RootFamilyResult.key:type_name -> api.v1.RootFamilyKey
-	88,  // 67: api.v1.RootFamilyResult.members:type_name -> api.v1.RootFamilyMemberResult
-	13,  // 68: api.v1.RootFamilyMemberResult.parts:type_name -> api.v1.WordOriginPart
-	75,  // 69: api.v1.ExcludeRootFamilyRequest.key:type_name -> api.v1.RootFamilyKey
-	75,  // 70: api.v1.ResumeRootFamilyRequest.key:type_name -> api.v1.RootFamilyKey
-	95,  // 71: api.v1.OverrideRootFamilyMeaningResponse.original:type_name -> api.v1.RootFamilyOverrideValues
-	95,  // 72: api.v1.UndoRootFamilyOverrideRequest.original:type_name -> api.v1.RootFamilyOverrideValues
+	79,  // 54: api.v1.RootFamilyNotebook.sections:type_name -> api.v1.RootFamilySection
+	75,  // 55: api.v1.RootFamilySummary.key:type_name -> api.v1.RootFamilyKey
+	7,   // 56: api.v1.StartRootFamilyQuizRequest.notebook_sections:type_name -> api.v1.NotebookSection
+	83,  // 57: api.v1.StartRootFamilyQuizResponse.rounds:type_name -> api.v1.RootFamilyRound
+	75,  // 58: api.v1.RootFamilyRound.families:type_name -> api.v1.RootFamilyKey
+	75,  // 59: api.v1.RootFamilyRound.targets:type_name -> api.v1.RootFamilyKey
+	75,  // 60: api.v1.SubmitRootFamilyRoundRequest.families:type_name -> api.v1.RootFamilyKey
+	85,  // 61: api.v1.SubmitRootFamilyRoundRequest.groups:type_name -> api.v1.RootFamilyGroup
+	75,  // 62: api.v1.SubmitRootFamilyRoundRequest.targets:type_name -> api.v1.RootFamilyKey
+	87,  // 63: api.v1.SubmitRootFamilyRoundResponse.families:type_name -> api.v1.RootFamilyResult
+	89,  // 64: api.v1.SubmitRootFamilyRoundResponse.look_alikes:type_name -> api.v1.RootFamilyLookAlikeResult
+	75,  // 65: api.v1.RootFamilyResult.key:type_name -> api.v1.RootFamilyKey
+	88,  // 66: api.v1.RootFamilyResult.members:type_name -> api.v1.RootFamilyMemberResult
+	13,  // 67: api.v1.RootFamilyMemberResult.parts:type_name -> api.v1.WordOriginPart
+	75,  // 68: api.v1.ExcludeRootFamilyRequest.key:type_name -> api.v1.RootFamilyKey
+	75,  // 69: api.v1.ResumeRootFamilyRequest.key:type_name -> api.v1.RootFamilyKey
+	80,  // 70: api.v1.ListExcludedRootFamiliesResponse.families:type_name -> api.v1.RootFamilySummary
+	97,  // 71: api.v1.OverrideRootFamilyMeaningResponse.original:type_name -> api.v1.RootFamilyOverrideValues
+	97,  // 72: api.v1.UndoRootFamilyOverrideRequest.original:type_name -> api.v1.RootFamilyOverrideValues
 	3,   // 73: api.v1.QuizService.GetQuizOptions:input_type -> api.v1.GetQuizOptionsRequest
 	8,   // 74: api.v1.QuizService.StartQuiz:input_type -> api.v1.StartQuizRequest
 	14,  // 75: api.v1.QuizService.SubmitAnswer:input_type -> api.v1.SubmitAnswerRequest
@@ -7783,44 +7903,46 @@ var file_api_v1_quiz_proto_depIdxs = []int32{
 	84,  // 100: api.v1.QuizService.SubmitRootFamilyRound:input_type -> api.v1.SubmitRootFamilyRoundRequest
 	90,  // 101: api.v1.QuizService.ExcludeRootFamily:input_type -> api.v1.ExcludeRootFamilyRequest
 	92,  // 102: api.v1.QuizService.ResumeRootFamily:input_type -> api.v1.ResumeRootFamilyRequest
-	94,  // 103: api.v1.QuizService.OverrideRootFamilyMeaning:input_type -> api.v1.OverrideRootFamilyMeaningRequest
-	97,  // 104: api.v1.QuizService.UndoRootFamilyOverride:input_type -> api.v1.UndoRootFamilyOverrideRequest
-	99,  // 105: api.v1.QuizService.GetPronunciation:input_type -> api.v1.GetPronunciationRequest
-	4,   // 106: api.v1.QuizService.GetQuizOptions:output_type -> api.v1.GetQuizOptionsResponse
-	9,   // 107: api.v1.QuizService.StartQuiz:output_type -> api.v1.StartQuizResponse
-	15,  // 108: api.v1.QuizService.SubmitAnswer:output_type -> api.v1.SubmitAnswerResponse
-	17,  // 109: api.v1.QuizService.BatchSubmitAnswers:output_type -> api.v1.BatchSubmitAnswersResponse
-	19,  // 110: api.v1.QuizService.StartReverseQuiz:output_type -> api.v1.StartReverseQuizResponse
-	23,  // 111: api.v1.QuizService.SubmitReverseAnswer:output_type -> api.v1.SubmitReverseAnswerResponse
-	25,  // 112: api.v1.QuizService.BatchSubmitReverseAnswers:output_type -> api.v1.BatchSubmitReverseAnswersResponse
-	27,  // 113: api.v1.QuizService.StartFreeformQuiz:output_type -> api.v1.StartFreeformQuizResponse
-	29,  // 114: api.v1.QuizService.SubmitFreeformAnswer:output_type -> api.v1.SubmitFreeformAnswerResponse
-	31,  // 115: api.v1.QuizService.OverrideAnswer:output_type -> api.v1.OverrideAnswerResponse
-	33,  // 116: api.v1.QuizService.UndoOverrideAnswer:output_type -> api.v1.UndoOverrideAnswerResponse
-	35,  // 117: api.v1.QuizService.SkipWord:output_type -> api.v1.SkipWordResponse
-	37,  // 118: api.v1.QuizService.ResumeWord:output_type -> api.v1.ResumeWordResponse
-	72,  // 119: api.v1.QuizService.ExcludeEtymologyWord:output_type -> api.v1.ExcludeEtymologyWordResponse
-	74,  // 120: api.v1.QuizService.ResumeEtymologyWord:output_type -> api.v1.ResumeEtymologyWordResponse
-	42,  // 121: api.v1.QuizService.StartRelearnQuiz:output_type -> api.v1.StartRelearnQuizResponse
-	51,  // 122: api.v1.QuizService.SubmitRelearnAnswer:output_type -> api.v1.SubmitRelearnAnswerResponse
-	55,  // 123: api.v1.QuizService.BatchSubmitRelearnAnswers:output_type -> api.v1.BatchSubmitRelearnAnswersResponse
-	47,  // 124: api.v1.QuizService.SubmitRelearnRootFamilyRound:output_type -> api.v1.SubmitRelearnRootFamilyRoundResponse
-	45,  // 125: api.v1.QuizService.RetryRelearnRootFamilies:output_type -> api.v1.RetryRelearnRootFamiliesResponse
-	57,  // 126: api.v1.QuizService.StartGrammarQuiz:output_type -> api.v1.StartGrammarQuizResponse
-	62,  // 127: api.v1.QuizService.SubmitGrammarPost:output_type -> api.v1.SubmitGrammarPostResponse
-	65,  // 128: api.v1.QuizService.ListGrammarMistakes:output_type -> api.v1.ListGrammarMistakesResponse
-	68,  // 129: api.v1.QuizService.ExcludeGrammarMistake:output_type -> api.v1.ExcludeGrammarMistakeResponse
-	70,  // 130: api.v1.QuizService.ResumeGrammarMistake:output_type -> api.v1.ResumeGrammarMistakeResponse
-	77,  // 131: api.v1.QuizService.GetRootFamilyOptions:output_type -> api.v1.GetRootFamilyOptionsResponse
-	82,  // 132: api.v1.QuizService.StartRootFamilyQuiz:output_type -> api.v1.StartRootFamilyQuizResponse
-	86,  // 133: api.v1.QuizService.SubmitRootFamilyRound:output_type -> api.v1.SubmitRootFamilyRoundResponse
-	91,  // 134: api.v1.QuizService.ExcludeRootFamily:output_type -> api.v1.ExcludeRootFamilyResponse
-	93,  // 135: api.v1.QuizService.ResumeRootFamily:output_type -> api.v1.ResumeRootFamilyResponse
-	96,  // 136: api.v1.QuizService.OverrideRootFamilyMeaning:output_type -> api.v1.OverrideRootFamilyMeaningResponse
-	98,  // 137: api.v1.QuizService.UndoRootFamilyOverride:output_type -> api.v1.UndoRootFamilyOverrideResponse
-	100, // 138: api.v1.QuizService.GetPronunciation:output_type -> api.v1.GetPronunciationResponse
-	106, // [106:139] is the sub-list for method output_type
-	73,  // [73:106] is the sub-list for method input_type
+	94,  // 103: api.v1.QuizService.ListExcludedRootFamilies:input_type -> api.v1.ListExcludedRootFamiliesRequest
+	96,  // 104: api.v1.QuizService.OverrideRootFamilyMeaning:input_type -> api.v1.OverrideRootFamilyMeaningRequest
+	99,  // 105: api.v1.QuizService.UndoRootFamilyOverride:input_type -> api.v1.UndoRootFamilyOverrideRequest
+	101, // 106: api.v1.QuizService.GetPronunciation:input_type -> api.v1.GetPronunciationRequest
+	4,   // 107: api.v1.QuizService.GetQuizOptions:output_type -> api.v1.GetQuizOptionsResponse
+	9,   // 108: api.v1.QuizService.StartQuiz:output_type -> api.v1.StartQuizResponse
+	15,  // 109: api.v1.QuizService.SubmitAnswer:output_type -> api.v1.SubmitAnswerResponse
+	17,  // 110: api.v1.QuizService.BatchSubmitAnswers:output_type -> api.v1.BatchSubmitAnswersResponse
+	19,  // 111: api.v1.QuizService.StartReverseQuiz:output_type -> api.v1.StartReverseQuizResponse
+	23,  // 112: api.v1.QuizService.SubmitReverseAnswer:output_type -> api.v1.SubmitReverseAnswerResponse
+	25,  // 113: api.v1.QuizService.BatchSubmitReverseAnswers:output_type -> api.v1.BatchSubmitReverseAnswersResponse
+	27,  // 114: api.v1.QuizService.StartFreeformQuiz:output_type -> api.v1.StartFreeformQuizResponse
+	29,  // 115: api.v1.QuizService.SubmitFreeformAnswer:output_type -> api.v1.SubmitFreeformAnswerResponse
+	31,  // 116: api.v1.QuizService.OverrideAnswer:output_type -> api.v1.OverrideAnswerResponse
+	33,  // 117: api.v1.QuizService.UndoOverrideAnswer:output_type -> api.v1.UndoOverrideAnswerResponse
+	35,  // 118: api.v1.QuizService.SkipWord:output_type -> api.v1.SkipWordResponse
+	37,  // 119: api.v1.QuizService.ResumeWord:output_type -> api.v1.ResumeWordResponse
+	72,  // 120: api.v1.QuizService.ExcludeEtymologyWord:output_type -> api.v1.ExcludeEtymologyWordResponse
+	74,  // 121: api.v1.QuizService.ResumeEtymologyWord:output_type -> api.v1.ResumeEtymologyWordResponse
+	42,  // 122: api.v1.QuizService.StartRelearnQuiz:output_type -> api.v1.StartRelearnQuizResponse
+	51,  // 123: api.v1.QuizService.SubmitRelearnAnswer:output_type -> api.v1.SubmitRelearnAnswerResponse
+	55,  // 124: api.v1.QuizService.BatchSubmitRelearnAnswers:output_type -> api.v1.BatchSubmitRelearnAnswersResponse
+	47,  // 125: api.v1.QuizService.SubmitRelearnRootFamilyRound:output_type -> api.v1.SubmitRelearnRootFamilyRoundResponse
+	45,  // 126: api.v1.QuizService.RetryRelearnRootFamilies:output_type -> api.v1.RetryRelearnRootFamiliesResponse
+	57,  // 127: api.v1.QuizService.StartGrammarQuiz:output_type -> api.v1.StartGrammarQuizResponse
+	62,  // 128: api.v1.QuizService.SubmitGrammarPost:output_type -> api.v1.SubmitGrammarPostResponse
+	65,  // 129: api.v1.QuizService.ListGrammarMistakes:output_type -> api.v1.ListGrammarMistakesResponse
+	68,  // 130: api.v1.QuizService.ExcludeGrammarMistake:output_type -> api.v1.ExcludeGrammarMistakeResponse
+	70,  // 131: api.v1.QuizService.ResumeGrammarMistake:output_type -> api.v1.ResumeGrammarMistakeResponse
+	77,  // 132: api.v1.QuizService.GetRootFamilyOptions:output_type -> api.v1.GetRootFamilyOptionsResponse
+	82,  // 133: api.v1.QuizService.StartRootFamilyQuiz:output_type -> api.v1.StartRootFamilyQuizResponse
+	86,  // 134: api.v1.QuizService.SubmitRootFamilyRound:output_type -> api.v1.SubmitRootFamilyRoundResponse
+	91,  // 135: api.v1.QuizService.ExcludeRootFamily:output_type -> api.v1.ExcludeRootFamilyResponse
+	93,  // 136: api.v1.QuizService.ResumeRootFamily:output_type -> api.v1.ResumeRootFamilyResponse
+	95,  // 137: api.v1.QuizService.ListExcludedRootFamilies:output_type -> api.v1.ListExcludedRootFamiliesResponse
+	98,  // 138: api.v1.QuizService.OverrideRootFamilyMeaning:output_type -> api.v1.OverrideRootFamilyMeaningResponse
+	100, // 139: api.v1.QuizService.UndoRootFamilyOverride:output_type -> api.v1.UndoRootFamilyOverrideResponse
+	102, // 140: api.v1.QuizService.GetPronunciation:output_type -> api.v1.GetPronunciationResponse
+	107, // [107:141] is the sub-list for method output_type
+	73,  // [73:107] is the sub-list for method input_type
 	73,  // [73:73] is the sub-list for extension type_name
 	73,  // [73:73] is the sub-list for extension extendee
 	0,   // [0:73] is the sub-list for field type_name
@@ -7839,7 +7961,7 @@ func file_api_v1_quiz_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_quiz_proto_rawDesc), len(file_api_v1_quiz_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   100,
+			NumMessages:   102,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
