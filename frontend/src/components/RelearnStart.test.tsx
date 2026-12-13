@@ -151,7 +151,7 @@ describe("RelearnStart", () => {
     expect(pushMock).toHaveBeenCalledWith("/quiz/relearn/session");
   });
 
-  it("counts missed root families and seeds their rounds after the words", async () => {
+  it("counts missed root families and seeds their rounds mixed with the words", async () => {
     const glorb = { notebookId: "nb", origin: "glorbare", language: "Latin", sense: "" };
     const rootRound = { round: { families: [glorb], words: ["glorbify", "glorbin"], hasNotRelatedGroup: true }, targets: [glorb] };
     startRelearnQuiz.mockResolvedValue({ cards: [card("a")], rootFamilyRounds: [rootRound], undrillableRootFamilies: 1 });
@@ -159,7 +159,7 @@ describe("RelearnStart", () => {
     expect(await screen.findByText("1 word and 1 root family to relearn")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("1 missed root family can't be re-drilled here");
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
-    expect(useRelearnStore.getState().queue.map((it) => it.kind)).toEqual(["card", "roots"]);
+    expect(useRelearnStore.getState().queue.map((it) => it.kind).sort()).toEqual(["card", "roots"]);
   });
 
   it("starts with only root families to relearn", async () => {
@@ -204,7 +204,7 @@ describe("RelearnStart", () => {
       expect(screen.getByText("2 words to relearn")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Start" }));
       const queue = useRelearnStore.getState().queue;
-      expect(queue.map((it) => (it.kind === "card" ? it.card.entry : it.kind))).toEqual(["lose one's temper", "under the weather"]);
+      expect(queue.map((it) => (it.kind === "card" ? it.card.entry : it.kind)).sort()).toEqual(["lose one's temper", "under the weather"]);
 
       unmount();
       renderStart();

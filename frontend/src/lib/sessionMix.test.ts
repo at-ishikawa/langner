@@ -1,0 +1,63 @@
+import { describe, it, expect } from "vitest";
+import { blockSession, mixSession, shuffle, type SessionStep } from "./sessionMix";
+
+// seededRng is a small deterministic generator (mulberry32).
+function seededRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const counts = { standard: 6, reverse: 5, roots: 3 };
+
+// runs is how many blocks of one kind the order has (3 for a block order).
+const runs = (plan: SessionStep[]) => plan.filter((s, i) => i === 0 || s.kind !== plan[i - 1].kind).length;
+
+const sorted = (plan: SessionStep[]) =>
+  plan.map((s) => `${s.kind}:${s.index}`).sort();
+
+describe("mixSession", () => {
+  it("keeps every item exactly once (the counts are unchanged)", () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const plan = mixSession(counts, seededRng(seed));
+      expect(sorted(plan)).toEqual(sorted(blockSession(counts)));
+    }
+  });
+
+  it("does not group the items by quiz type", () => {
+    const plan = mixSession(counts, seededRng(7));
+    expect(runs(blockSession(counts))).toBe(3);
+    expect(runs(plan)).toBeGreaterThan(3);
+
+    // Over many sessions every kind leads, and the kinds switch often.
+    const firstKinds = new Set<string>();
+    let totalRuns = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const p = mixSession(counts, seededRng(seed));
+      firstKinds.add(p[0].kind);
+      totalRuns += runs(p);
+    }
+    expect(firstKinds).toEqual(new Set(["standard", "reverse", "roots"]));
+    expect(totalRuns / 200).toBeGreaterThan(6);
+  });
+
+  it("keeps the order of a session of one quiz type", () => {
+    expect(mixSession({ standard: 3, reverse: 0, roots: 0 }, seededRng(1))).toEqual(
+      blockSession({ standard: 3, reverse: 0, roots: 0 }),
+    );
+  });
+});
+
+describe("shuffle", () => {
+  it("returns a permutation and leaves its input alone", () => {
+    const items = [1, 2, 3, 4, 5];
+    const out = shuffle(items, seededRng(11));
+    expect([...out].sort()).toEqual(items);
+    expect(items).toEqual([1, 2, 3, 4, 5]);
+  });
+});

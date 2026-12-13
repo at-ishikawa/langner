@@ -199,6 +199,8 @@ describe("QuizHubPage notebook-words start", () => {
     expect(state.quizType).toBe("combined");
     expect(state.flashcards).toHaveLength(1);
     expect(state.reverseFlashcards).toHaveLength(1);
+    // The session plan asks every card once, mixed (lib/sessionMix).
+    expect(state.sessionPlan.map((s) => `${s.kind}:${s.index}`).sort()).toEqual(["reverse:0", "standard:0"]);
   });
 
   it("can't start with neither direction selected", async () => {
@@ -324,7 +326,7 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     for (const part of [/^Word → Meaning/, /^Meaning → Word/, /^Roots/]) {
       expect(screen.getByRole("checkbox", { name: part })).toBeChecked();
     }
-    expect(screen.getByText("One session asks Meaning → Word, then Word → Meaning, then Roots. A word due both ways is asked once, as Word → Meaning.")).toBeInTheDocument();
+    expect(screen.getByText("One session mixes Word → Meaning, Meaning → Word and Roots in a random order. A word due both ways is asked once, as Word → Meaning.")).toBeInTheDocument();
     expect(client.quizClient.getRootFamilyOptions).toHaveBeenCalledTimes(1);
     // Idioms: 5 words (Standard + Reverse, a word due both ways once) + 2 root families.
     expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
@@ -426,7 +428,7 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     expect(countOf("English Phrases")).toMatch(/2$/);
     expect(countOf("Idioms")).toMatch(/6$/);
     expect(countOf("Word Roots")).toMatch(/1$/);
-    expect(screen.getByText("One session asks Word → Meaning, then Roots.")).toBeInTheDocument();
+    expect(screen.getByText("One session mixes Word → Meaning and Roots in a random order.")).toBeInTheDocument();
 
     await toggle(user, /All notebooks/);
     expect(screen.getByText("9 items selected (6 words, 3 root families)")).toBeInTheDocument();
@@ -455,7 +457,7 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     await toggle(user, /^Meaning → Word/);
     await toggle(user, /^Roots/);
     expect(
-      await screen.findByText("One session asks Meaning → Word, then Word → Meaning, then Roots. A word due both ways is asked once, as Word → Meaning."),
+      await screen.findByText("One session mixes Word → Meaning, Meaning → Word and Roots in a random order. A word due both ways is asked once, as Word → Meaning."),
     ).toBeInTheDocument();
     expect(countOf("Idioms")).toMatch(/7$/);
 

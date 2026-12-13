@@ -396,3 +396,17 @@ Then("only the {string} part is ticked", async ({ page }, part: string) => {
     else await expect(input).not.toBeChecked();
   }
 });
+
+// A combined session mixes its directions in a random order: answer the
+// question on screen with the answer for its direction, checking its prompt.
+When(
+  "I answer whichever question comes: Reverse {string} with {string}, Standard {string} with {string}",
+  async ({ page }, reversePrompt: string, reverseAnswer: string, standardPrompt: string, standardAnswer: string) => {
+    const direction = page.getByTestId("quiz-direction");
+    await expect(direction).toBeVisible();
+    const isReverse = (await direction.textContent())?.includes(DIRECTION_LABELS.Reverse) ?? false;
+    await expect(page.getByRole("heading", { name: isReverse ? reversePrompt : standardPrompt })).toBeVisible();
+    await page.getByRole("textbox").first().fill(isReverse ? reverseAnswer : standardAnswer);
+    await page.getByRole("button", { name: /^submit$/i }).first().click();
+  },
+);

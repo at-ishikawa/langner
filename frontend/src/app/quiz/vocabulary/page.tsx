@@ -29,21 +29,21 @@ import { useQuizResultActions } from "@/lib/useQuizResultActions";
 import { responseTimeSince } from "@/lib/responseTime";
 import { highlightExpression } from "@/lib/highlight";
 import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
+import { blockSession } from "@/lib/sessionMix";
 
 // The Notebook words session: Standard cards (see a word, type its meaning),
 // Reverse cards (see a meaning, type the word) and Roots rounds (sort words by
 // their root, name it), any mix in one session. Each answer goes to its own
 // part's RPC and is logged under its own quiz type (Roots per root family).
 //
-// Every Reverse card comes before every Standard card. A Standard card's
-// examples and feedback show words in full, so a Reverse card asked after it
-// could have its answer on screen already; asked first, a Reverse card's
-// answer is hidden until its feedback, and no Standard card asks about that
-// word (the backend asks a word due both ways in Standard only). The Roots
-// rounds come last: their feedback lists every word of a family with its
-// meaning, which would give away word answers asked after it. A word may be
-// sorted in a Roots round after its own card; Roots grades the grouping and
-// the root's meaning, not the word's.
+// The cards and rounds come in the order the start screen mixed
+// (quizStore.sessionPlan, lib/sessionMix): Standard, Reverse and Roots items
+// shuffled together across notebooks, a Roots round going in whole between
+// the word cards. A word due both ways is still asked once (the backend asks
+// it in Standard only). Before a Roots round, the word answers given so far
+// are graded and their feedback shown, so a round never splits a feedback
+// batch. Without a plan (an empty sessionPlan) the session runs in blocks:
+// Reverse, then Standard, then Roots.
 
 type QuizPhase =
   | "answering"
@@ -135,10 +135,36 @@ export default function VocabularyQuizPage() {
   const submitResult = useQuizStore((s) => s.submitResult);
   const submitReverseResult = useQuizStore((s) => s.submitReverseResult);
   const nextCard = useQuizStore((s) => s.nextCard);
+  const sessionPlan = useQuizStore((s) => s.sessionPlan);
   const rounds = useRootFamilyStore((s) => s.rounds);
   const addRootResult = useRootFamilyStore((s) => s.addResult);
 
-  const [phase, setPhase] = useState<QuizPhase>("answering");
+  const combined = quizType === "combined";
+  // The session order: the word cards in the order they are asked, and the
+  // Roots rounds in theirs, each with how many cards come before it (slot).
+  const { cards, roundOrder, roundSlots } = useMemo(() => {
+    const standard = quizType === "standard" || combined ? flashcards : [];
+    const reverse = quizType === "reverse" || combined ? reverseFlashcards : [];
+    const counts = { standard: standard.length, reverse: reverse.length, roots: rounds.length };
+    const plan = sessionPlan.length === counts.standard + counts.reverse + counts.roots ? sessionPlan : blockSession(counts);
+    const order: SessionCard[] = [];
+    const roundIdx: number[] = [];
+    const slots: number[] = [];
+    for (const step of plan) {
+      if (step.kind === "roots") {
+        roundIdx.push(step.index);
+        slots.push(order.length);
+      } else if (step.kind === "standard") {
+        order.push({ direction: "standard", card: standard[step.index] });
+      } else {
+        order.push({ direction: "reverse", card: reverse[step.index] });
+      }
+    }
+    return { cards: order, roundOrder: roundIdx, roundSlots: slots };
+  }, [quizType, combined, flashcards, reverseFlashcards, rounds.length, sessionPlan]);
+
+  // A session that opens with a Roots round starts on it.
+  const [phase, setPhase] = useState<QuizPhase>(() => (roundSlots[0] === 0 ? "roots" : "answering"));
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [retryQueueIdx, setRetryQueueIdx] = useState(0);
@@ -155,15 +181,6 @@ export default function VocabularyQuizPage() {
   const { handleOverride, handleUndo, handleSkip: handleItemSkip, handleResume } =
     useQuizResultActions();
 
-  const combined = quizType === "combined";
-  const cards = useMemo((): SessionCard[] => {
-    const reverse: SessionCard[] = reverseFlashcards.map((card) => ({ direction: "reverse", card }));
-    const standard: SessionCard[] = flashcards.map((card) => ({ direction: "standard", card }));
-    if (quizType === "standard") return standard;
-    if (quizType === "reverse") return reverse;
-    if (quizType === "combined") return [...reverse, ...standard];
-    return [];
-  }, [quizType, flashcards, reverseFlashcards]);
 
   useEffect(() => {
     if (cards.length === 0 && rounds.length === 0) {
@@ -194,7 +211,9 @@ export default function VocabularyQuizPage() {
   // A session with no word cards is all Roots rounds.
   const activePhase: QuizPhase = cards.length === 0 ? "roots" : phase;
   const total = cards.length + rounds.length;
-  const position = activePhase === "roots" ? cards.length + roundIndex + 1 : currentIndex + 1;
+  // roundDueAt reports whether the next Roots round comes after slot cards.
+  const roundDueAt = (slot: number) => roundIndex < roundSlots.length && roundSlots[roundIndex] === slot;
+  const position = (activePhase === "roots" ? roundSlots[roundIndex] : currentIndex) + roundIndex + 1;
   const progress = (position / total) * 100;
   const current = cards[currentIndex];
   const isFinalCard = currentIndex + 1 >= cards.length;
@@ -357,7 +376,7 @@ export default function VocabularyQuizPage() {
   const recordAndAdvance = (entry: BufferedAnswer) => {
     bufferRef.current = [...bufferRef.current, entry];
     const isBatchBoundary = (currentIndex + 1) % feedbackInterval === 0;
-    if (isFinalCard || isBatchBoundary) {
+    if (isFinalCard || isBatchBoundary || roundDueAt(currentIndex + 1)) {
       pendingRef.current = { answers: bufferRef.current };
       bufferRef.current = [];
       void gradePending();
@@ -440,14 +459,38 @@ export default function VocabularyQuizPage() {
   };
 
   const handleContinue = () => {
-    if (isFinalCard) {
-      if (rounds.length > 0) setPhase("roots");
-      else router.push("/quiz/complete");
+    if (roundDueAt(currentIndex + 1)) {
+      setPhase("roots");
+    } else if (isFinalCard) {
+      router.push("/quiz/complete");
     } else {
       setPhase("answering");
       nextCard();
     }
   };
+
+  // finishRound moves on from a Roots round: to the next round when it comes
+  // right after, else to the next card, else to the summary.
+  const finishRound = () => {
+    const slot = roundSlots[roundIndex];
+    const next = roundIndex + 1;
+    if (next >= roundSlots.length && slot >= cards.length) {
+      router.push("/quiz/complete");
+      return;
+    }
+    setRoundIndex(next);
+    if (next < roundSlots.length && roundSlots[next] === slot) return;
+    // The card at slot is the next one; currentIndex still points at the card
+    // answered before the round (none when the session opened with it).
+    if (slot > 0) nextCard();
+    setPhase("answering");
+  };
+  const isLastStep = roundIndex + 1 >= rounds.length && roundSlots[roundIndex] >= cards.length;
+  const roundNextLabel = isLastStep
+    ? "Finish"
+    : roundSlots[roundIndex + 1] === roundSlots[roundIndex]
+      ? "Next round"
+      : "Continue";
 
   const handleSeeResults = () => router.push("/quiz/complete");
 
@@ -486,12 +529,11 @@ export default function VocabularyQuizPage() {
           )}
           <RootFamilyRoundCard
             key={roundIndex}
-            round={rounds[roundIndex]}
-            nextLabel={roundIndex + 1 >= rounds.length ? "Finish" : "Next round"}
+            round={rounds[roundOrder[roundIndex]]}
+            nextLabel={roundNextLabel}
             onNext={(result) => {
               addRootResult(result);
-              if (roundIndex + 1 >= rounds.length) router.push("/quiz/complete");
-              else setRoundIndex(roundIndex + 1);
+              finishRound();
             }}
           />
         </VStack>
@@ -499,7 +541,7 @@ export default function VocabularyQuizPage() {
         <BatchFeedback
           items={batchItems}
           showQuizType={labelKinds}
-          isFinal={isFinalCard && rounds.length === 0}
+          isFinal={isFinalCard && roundIndex >= rounds.length}
           onContinue={handleContinue}
           onSeeResults={handleSeeResults}
           onOverride={handleOverride}

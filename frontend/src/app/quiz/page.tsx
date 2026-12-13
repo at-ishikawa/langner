@@ -30,6 +30,7 @@ import RelearnStart from "@/components/RelearnStart";
 import GrammarStart from "@/components/GrammarStart";
 import { useSession } from "@/components/SessionProvider";
 import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
+import { mixSession } from "@/lib/sessionMix";
 
 type Tab = "vocabulary" | "relearn" | "grammar";
 // "words" is the Notebook words session: Standard cards, Reverse cards and
@@ -86,11 +87,9 @@ const partOptions: { key: Part; title: string; description: string }[] = [
   { key: "roots", title: "Roots", description: "Sort words by their root and name it" },
 ];
 
-// sessionOrder is the order a session asks its parts in: every
-// Reverse card, then every Standard card, then the Roots rounds (whose
-// feedback lists every word of a family with its meaning, so asked earlier it
-// would give away word answers).
-const sessionOrder: Part[] = ["reverse", "standard", "roots"];
+// partOrder is the order the parts are named in; a session mixes their items
+// in a random order (lib/sessionMix).
+const partOrder: Part[] = ["standard", "reverse", "roots"];
 const partTitle: Record<Part, string> = { standard: WORD_TO_MEANING, reverse: MEANING_TO_WORD, roots: "Roots" };
 
 // countText is a picker row's count: one total of what the ticked parts ask
@@ -116,11 +115,12 @@ function selectionText(words: number, roots: number, wordsOn: boolean, rootsOn: 
 
 // partsHint says what the ticked parts ask, in session order.
 function partsHint(parts: Record<Part, boolean>): string {
-  const ticked = sessionOrder.filter((p) => parts[p]);
+  const ticked = partOrder.filter((p) => parts[p]).map((p) => partTitle[p]);
   if (ticked.length === 0) return `Choose at least one: ${WORD_TO_MEANING}, ${MEANING_TO_WORD} or Roots.`;
   if (ticked.length === 1) return "Tick more to ask them in one session.";
   const both = parts.standard && parts.reverse ? ` A word due both ways is asked once, as ${WORD_TO_MEANING}.` : "";
-  return `One session asks ${ticked.map((p) => partTitle[p]).join(", then ")}.${both}`;
+  const names = `${ticked.slice(0, -1).join(", ")} and ${ticked[ticked.length - 1]}`;
+  return `One session mixes ${names} in a random order.${both}`;
 }
 
 function toFlashcard(f: ProtoFlashcard) {
@@ -181,6 +181,7 @@ export default function QuizHubPage() {
   const resetRoots = useRootFamilyStore((s) => s.reset);
   const feedbackInterval = useQuizStore((s) => s.feedbackInterval);
   const setFeedbackInterval = useQuizStore((s) => s.setFeedbackInterval);
+  const setSessionPlan = useQuizStore((s) => s.setSessionPlan);
   const [feedbackIntervalText, setFeedbackIntervalText] = useState(
     feedbackInterval.toString(),
   );
@@ -589,6 +590,8 @@ export default function QuizHubPage() {
     setFlashcards(standardCards.map(toFlashcard));
     setReverseFlashcards(reverseCards.map(toReverseFlashcard));
     setRootRounds(rounds);
+    // The parts are asked mixed, not one block after another.
+    setSessionPlan(mixSession({ standard: standardCards.length, reverse: reverseCards.length, roots: rounds.length }));
     router.push("/quiz/vocabulary");
   };
 

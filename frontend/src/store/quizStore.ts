@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { SessionStep } from "@/lib/sessionMix";
 
 // ResultQuizType is the quiz type one answer is graded and logged under.
 export type ResultQuizType = "standard" | "reverse" | "freeform";
@@ -158,6 +159,10 @@ interface QuizState {
   freeformExpressions: string[];
   freeformNextReviewDates: Record<string, string>;
   feedbackInterval: number;
+  // sessionPlan is the order of a Notebook words session's cards and Roots
+  // rounds (see lib/sessionMix). Empty means the unmixed block order.
+  sessionPlan: SessionStep[];
+  setSessionPlan: (plan: SessionStep[]) => void;
   setFeedbackInterval: (n: number) => void;
   setQuizType: (type: QuizType) => void;
   setFlashcards: (flashcards: Flashcard[]) => void;
@@ -190,6 +195,7 @@ const initialState = {
   freeformExpressions: [] as string[],
   freeformNextReviewDates: {} as Record<string, string>,
   feedbackInterval: 10,
+  sessionPlan: [] as SessionStep[],
 };
 
 function updateArrayItem<T>(arr: T[], index: number, patch: Partial<T>): T[] {
@@ -199,6 +205,7 @@ function updateArrayItem<T>(arr: T[], index: number, patch: Partial<T>): T[] {
 export const useQuizStore = create<QuizState>((set) => ({
   ...initialState,
   setFeedbackInterval: (feedbackInterval) => set({ feedbackInterval }),
+  setSessionPlan: (sessionPlan) => set({ sessionPlan }),
   setQuizType: (quizType) => set({ quizType }),
   setFlashcards: (flashcards) => set({ flashcards }),
   setReverseFlashcards: (reverseFlashcards) => set({ reverseFlashcards }),
