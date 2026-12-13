@@ -195,6 +195,15 @@ describe("RootFamilyRoundCard", () => {
     expect(screen.getByText("from an unrelated word for a small cup")).toBeInTheDocument();
   });
 
+  it("puts Check answers on the left of Back to sorting", () => {
+    renderCard();
+    sortAll();
+    nameGroups();
+    const names = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(names.indexOf("Check answers")).toBeGreaterThanOrEqual(0);
+    expect(names.indexOf("Check answers")).toBeLessThan(names.indexOf("Back to sorting"));
+  });
+
   it("going back to sorting after naming sends and shows the changed sort", async () => {
     vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(response);
     renderCard();

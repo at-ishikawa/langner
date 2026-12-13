@@ -80,15 +80,15 @@ export function PdfPreviewModal({
             )}
           </Dialog.Body>
           <Dialog.Footer>
-            <Button variant="outline" onClick={onClose}>
-              Close
-            </Button>
             <Button
               colorPalette="brand"
               onClick={handleDownload}
               disabled={!blobUrl}
             >
               Download
+            </Button>
+            <Button variant="outline" onClick={onClose}>
+              Close
             </Button>
           </Dialog.Footer>
         </Dialog.Content>
