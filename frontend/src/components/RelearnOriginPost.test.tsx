@@ -105,7 +105,7 @@ describe("RelearnOriginPost", () => {
     });
   });
 
-  it("shows the word, its meaning, then the typed answer with its mark in the review sheet", async () => {
+  it("shows the mark first, then the word, its meaning and the typed answer in the review sheet", async () => {
     submitMock.mockResolvedValueOnce(gradeResponse({ correct: false }));
     renderPost(["lib", "liv"]);
 
@@ -118,7 +118,9 @@ describe("RelearnOriginPost", () => {
     const answer = within(sheet).getByTestId("result-your-answer");
     const word = within(sheet).getAllByText("liberty")[0];
     expect(answer).toHaveTextContent("your answer · “wrong guess”");
-    expect(within(answer).getByText("Incorrect")).toBeInTheDocument();
+    const mark = within(sheet).getByText("✗ Incorrect");
+    expect(within(sheet).queryAllByText(/Incorrect/)).toHaveLength(1);
+    expect(mark.compareDocumentPosition(word) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(word.compareDocumentPosition(meaning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(meaning.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

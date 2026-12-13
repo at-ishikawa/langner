@@ -375,10 +375,7 @@ export default function RelearnSessionPage() {
                     {feedback.meaning || current.meaning}
                   </Text>
                 </Text>
-                <YourAnswer
-                  answer={answer}
-                  status={(override ?? feedback.correct) ? "correct" : "incorrect"}
-                />
+                <YourAnswer answer={answer} />
               </Box>
               {feedback.reason && (
                 <Text fontSize="sm" fontStyle="italic" color="fg.muted">

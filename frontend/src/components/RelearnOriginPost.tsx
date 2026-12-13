@@ -453,10 +453,7 @@ export function RelearnOriginPost({
             </Text>
           </Text>
           <Box mb={1}>
-            <YourAnswer
-              answer={selected.answer}
-              status={selectedCorrect ? "correct" : "incorrect"}
-            />
+            <YourAnswer answer={selected.answer} />
           </Box>
           {selected.res.reason && (
             <Text fontSize="sm" fontStyle="italic" color="fg.muted" mt={1}>

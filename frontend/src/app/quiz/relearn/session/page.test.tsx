@@ -187,15 +187,16 @@ describe("RelearnSessionPage", () => {
 
     fireEvent.change(screen.getByPlaceholderText("Type the meaning"), { target: { value: "bad guess" } });
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
-    expect(await screen.findByText("✗ Incorrect")).toBeInTheDocument();
-    // The word, its meaning, then the learner's own answer with its status —
-    // the feedback order of every quiz.
+    const mark = await screen.findByText("✗ Incorrect");
+    // The mark first, then the word, its meaning and the learner's own answer
+    // — the feedback order of every quiz.
     expect(screen.getByText("Meaning:")).toBeInTheDocument();
     expect(screen.getByText("the first")).toBeInTheDocument();
     const yours = screen.getByTestId("result-your-answer");
-    expect(yours).toHaveTextContent("Incorrect");
+    expect(yours).not.toHaveTextContent("Incorrect");
     expect(yours).toHaveTextContent("your answer · “bad guess”");
     const word = screen.getAllByText("alpha").at(-1)!;
+    expect(mark.compareDocumentPosition(word) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(word.compareDocumentPosition(screen.getByText("the first")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("the first").compareDocumentPosition(yours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));

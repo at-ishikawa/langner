@@ -36,21 +36,19 @@ export function StatusChip({ status }: { status: AnswerStatus }) {
 }
 
 // YourAnswer is the third line of every vocabulary feedback — after the word
-// and its meaning — in both quiz directions: what the learner typed, with the
-// correct / incorrect status of THAT answer (never of the word). An empty
-// answer (Don't know) shows "(no answer)".
+// and its meaning — in both quiz directions: what the learner typed. The
+// correct / incorrect mark of that answer is not repeated here; every feedback
+// box shows it first, at its top (StatusChip, or FeedbackActions' banner). An
+// empty answer (Don't know) shows "(no answer)".
 export function YourAnswer({
   answer,
-  status,
   overridden = false,
 }: {
   answer: string;
-  status: AnswerStatus;
   overridden?: boolean;
 }) {
   return (
     <Box display="flex" alignItems="center" gap={2} data-testid="result-your-answer">
-      <StatusChip status={status} />
       <Text fontSize="sm" color="fg.muted" minW={0} css={{ overflowWrap: "anywhere" }}>
         <Text as="span" fontSize="xs">your answer · </Text>
         <Text as="span" color="fg">

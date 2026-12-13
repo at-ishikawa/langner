@@ -7,7 +7,7 @@ import { OriginBreakdown, type OriginPartDisplay } from "./OriginBreakdown";
 import { PronounceButton } from "./PronounceButton";
 import { ResultCardActions, type ResultAction } from "./ResultCardActions";
 import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
-import { YourAnswer, type AnswerStatus } from "./YourAnswer";
+import { StatusChip, YourAnswer, type AnswerStatus } from "./YourAnswer";
 
 export type { OriginPartDisplay };
 
@@ -105,22 +105,25 @@ export function QuizResultCard({
       p={3}
       opacity={item.isSkipped ? 0.7 : 1}
     >
-      {showQuizType && item.quizType && (
-        <Text
-          fontSize="xs"
-          color="fg.muted"
-          textTransform="uppercase"
-          letterSpacing="wider"
-          mb={1}
-          data-testid="result-quiz-type"
-        >
-          {QUIZ_TYPE_LABEL[item.quizType]}
-        </Text>
-      )}
-      {/* One order for every direction (Word → Meaning, Meaning → Word,
+      {/* The mark comes first, at the top of the box, in every direction.
+          It marks what the learner typed, never the word. */}
+      <Box display="flex" alignItems="center" gap={2} mb={2} data-testid="result-status">
+        <StatusChip status={status} />
+        {showQuizType && item.quizType && (
+          <Text
+            fontSize="xs"
+            color="fg.muted"
+            textTransform="uppercase"
+            letterSpacing="wider"
+            data-testid="result-quiz-type"
+          >
+            {QUIZ_TYPE_LABEL[item.quizType]}
+          </Text>
+        )}
+      </Box>
+      {/* Then one order for every direction (Word → Meaning, Meaning → Word,
           freeform): (1) the word, (2) its meaning — the expected answer of a
-          Word → Meaning card — (3) the learner's answer with its status. The
-          status marks what the learner typed, never the word. */}
+          Word → Meaning card — (3) the learner's answer. */}
       <Box display="flex" alignItems="center" gap={2} mb={1} data-testid="result-word">
         <Text fontWeight="bold" flex="1" minW={0}>
           {item.entry}
@@ -152,7 +155,7 @@ export function QuizResultCard({
       </Text>
 
       <Box mb={2}>
-        <YourAnswer answer={item.userAnswer ?? ""} status={status} overridden={item.isOverridden} />
+        <YourAnswer answer={item.userAnswer ?? ""} overridden={item.isOverridden} />
       </Box>
 
       {/* Context: italic with a left-accent border */}

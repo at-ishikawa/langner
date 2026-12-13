@@ -36,8 +36,9 @@ describe("QuizResultCard", () => {
   it.each([
     { quizType: "standard" as const, label: "Word → Meaning", userAnswer: "start a conversation" },
     { quizType: "reverse" as const, label: "Meaning → Word", userAnswer: "break the ice" },
-  ])("shows the word, its meaning, then the typed answer with its mark ($label)", ({ quizType, label, userAnswer }) => {
+  ])("shows the mark first, then the word, its meaning and the typed answer ($label)", ({ quizType, label, userAnswer }) => {
     renderCard({ ...base, quizType, userAnswer }, true);
+    const status = screen.getByTestId("result-status");
     const word = screen.getByTestId("result-word");
     const meaning = screen.getByTestId("result-meaning");
     const answer = screen.getByTestId("result-your-answer");
@@ -45,20 +46,21 @@ describe("QuizResultCard", () => {
     expect(word).toHaveTextContent("break the ice");
     expect(meaning).toHaveTextContent("to start a friendly conversation");
     expect(answer).toHaveTextContent(`your answer · “${userAnswer}”`);
+    expect(follows(status, word)).toBe(true);
     expect(follows(word, meaning)).toBe(true);
     expect(follows(meaning, answer)).toBe(true);
-    // The mark is on the typed answer, never on the word.
-    expect(within(answer).getByText("Correct")).toBeInTheDocument();
-    expect(within(word).queryByText("Correct")).not.toBeInTheDocument();
+    // The mark is at the top of the box, in one place only.
+    expect(within(status).getByText("Correct")).toBeInTheDocument();
+    expect(screen.getAllByText("Correct")).toHaveLength(1);
     expect(screen.getByTestId("result-quiz-type")).toHaveTextContent(label);
   });
 
   it("marks a wrong typed meaning, not the word", () => {
     renderCard({ ...base, quizType: "standard", correct: false, originalCorrect: false, userAnswer: "to break something" });
-    const answer = screen.getByTestId("result-your-answer");
-    expect(within(answer).getByText("✗")).toBeInTheDocument();
-    expect(within(answer).getByText("Incorrect")).toBeInTheDocument();
-    expect(answer).toHaveTextContent("“to break something”");
+    const status = screen.getByTestId("result-status");
+    expect(within(status).getByText("✗")).toBeInTheDocument();
+    expect(within(status).getByText("Incorrect")).toBeInTheDocument();
+    expect(screen.getByTestId("result-your-answer")).toHaveTextContent("“to break something”");
     expect(within(screen.getByTestId("result-word")).queryByText("Incorrect")).not.toBeInTheDocument();
   });
 
@@ -71,6 +73,6 @@ describe("QuizResultCard", () => {
 
   it("marks an unsaved answer Not saved", () => {
     renderCard({ ...base, quizType: "standard", saveError: "Couldn't save this answer. (Error QZ-101)" });
-    expect(within(screen.getByTestId("result-your-answer")).getByText("Not saved")).toBeInTheDocument();
+    expect(within(screen.getByTestId("result-status")).getByText("Not saved")).toBeInTheDocument();
   });
 });

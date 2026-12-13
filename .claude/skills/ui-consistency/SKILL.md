@@ -71,13 +71,18 @@ content in the same order. Prefer one shared component over two copies.
 Word → Meaning, Meaning → Word, freeform, the summary and the Relearn single
 card all show, top to bottom:
 
-1. the **word** (headword, pronounce button, pronunciation / part of speech),
-2. its **meaning** (the expected meaning),
-3. **the learner's answer**, carrying the **correct / incorrect status**
-   (`data-testid="result-your-answer"` on `QuizResultCard`).
+1. the **correct / incorrect mark**, first, at the top of the box, so it is the
+   first thing the learner sees (`StatusChip` in `data-testid="result-status"`
+   on `QuizResultCard`; the `FeedbackActions` banner on the Relearn single card;
+   the sheet header on the origin card),
+2. the **word** (headword, pronounce button, pronunciation / part of speech),
+3. its **meaning** (the expected meaning),
+4. **the learner's answer** (`data-testid="result-your-answer"`), without a
+   second mark.
 
-The status belongs to what the learner typed, never to the word. Do not make
-one direction lead with a different element.
+The mark judges what the learner typed, never the word, and it appears once.
+Do not put it in the middle of the box, and do not make one direction lead
+with a different element.
 
 ## How to check a change
 
