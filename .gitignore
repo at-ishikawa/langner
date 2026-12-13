@@ -4,6 +4,7 @@ config.yml
 /langner
 .claude/*
 !.claude/docs
+!.claude/skills
 
 .vscode
 /backend/langner
