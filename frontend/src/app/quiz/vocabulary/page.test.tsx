@@ -99,7 +99,7 @@ const sectionOf = async (name: string) =>
 
 // cardOf is the result card whose header shows entry (the headword sits in the
 // header row, a child of the card).
-const cardOf = (entry: string) => screen.getByText(entry).parentElement!.parentElement!;
+const cardOf = (entry: string) => screen.getByText(entry).closest('[data-testid="quiz-result-card"]') as HTMLElement;
 
 type Resolved<T> = T extends (...args: never[]) => Promise<infer R> ? R : never;
 const asStd = (responses: unknown[]) =>

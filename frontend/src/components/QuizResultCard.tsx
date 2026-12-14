@@ -97,6 +97,41 @@ export function QuizResultCard({
     notSaved: "orange.emphasized",
   }[status];
 
+  // A Word → Meaning answer is a meaning, so the expected meaning leads.
+  const meaningFirst = item.quizType === "standard";
+  const wordRow = (
+    <Box display="flex" alignItems="center" gap={2} data-testid="result-word">
+      <Text fontWeight="bold" flex="1" minW={0}>
+        {item.entry}
+      </Text>
+      {/* The entry (headword) is always revealed on this result card, so
+          playing its pronunciation leaks nothing. An unsaved reverse answer
+          has no entry (the server couldn't find its card). */}
+      {item.entry && <PronounceButton text={item.entry} />}
+
+      {(item.pronunciation || item.partOfSpeech) && (
+        <Text fontSize="xs" color="fg.muted" flexShrink={0}>
+          {[
+            item.pronunciation && `/${item.pronunciation}/`,
+            item.partOfSpeech,
+          ].filter(Boolean).join(" · ")}
+        </Text>
+      )}
+    </Box>
+  );
+  // The reason is appended to the meaning with an em dash, in italic muted.
+  const meaningRow = (
+    <Text fontSize="sm" data-testid="result-meaning">
+      {item.meaning}
+      {item.reason && (
+        <Text as="span" color="fg.muted" fontStyle="italic">
+          {" — "}
+          {item.reason}
+        </Text>
+      )}
+    </Text>
+  );
+
   return (
     <Box
       borderWidth="1px"
@@ -104,6 +139,7 @@ export function QuizResultCard({
       borderRadius="md"
       p={3}
       opacity={item.isSkipped ? 0.7 : 1}
+      data-testid="quiz-result-card"
     >
       {/* The mark comes first, at the top of the box, in every direction.
           It marks what the learner typed, never the word. */}
@@ -121,38 +157,14 @@ export function QuizResultCard({
           </Text>
         )}
       </Box>
-      {/* Then one order for every direction (Word → Meaning, Meaning → Word,
-          freeform): (1) the word, (2) its meaning — the expected answer of a
-          Word → Meaning card — (3) the learner's answer. */}
-      <Box display="flex" alignItems="center" gap={2} mb={1} data-testid="result-word">
-        <Text fontWeight="bold" flex="1" minW={0}>
-          {item.entry}
-        </Text>
-        {/* The entry (headword) is always revealed on this result card, so
-            playing its pronunciation leaks nothing. An unsaved reverse answer
-            has no entry (the server couldn't find its card). */}
-        {item.entry && <PronounceButton text={item.entry} />}
-
-        {(item.pronunciation || item.partOfSpeech) && (
-          <Text fontSize="xs" color="fg.muted" flexShrink={0}>
-            {[
-              item.pronunciation && `/${item.pronunciation}/`,
-              item.partOfSpeech,
-            ].filter(Boolean).join(" · ")}
-          </Text>
-        )}
+      {/* Then the same order in every direction: (1) the expected answer —
+          the meaning for Word → Meaning, the word for Meaning → Word and
+          freeform — (2) the other side of the card, (3) the learner's
+          answer. */}
+      <Box display="flex" flexDirection="column" gap={1} mb={2}>
+        {meaningFirst ? meaningRow : wordRow}
+        {meaningFirst ? wordRow : meaningRow}
       </Box>
-
-      {/* Meaning. Reason is appended with em-dash in italic muted. */}
-      <Text fontSize="sm" mb={2} data-testid="result-meaning">
-        {item.meaning}
-        {item.reason && (
-          <Text as="span" color="fg.muted" fontStyle="italic">
-            {" — "}
-            {item.reason}
-          </Text>
-        )}
-      </Text>
 
       <Box mb={2}>
         <YourAnswer answer={item.userAnswer ?? ""} overridden={item.isOverridden} />

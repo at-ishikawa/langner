@@ -354,29 +354,17 @@ export default function RelearnSessionPage() {
               onOverride={() => setOverride(!feedback.correct)}
               onUndo={() => setOverride(null)}
             >
-              {/* The vocabulary feedback order of every quiz, in both
-                  directions: the word, its meaning, then what the learner
-                  typed with its status (see QuizResultCard). */}
-              <Box display="flex" flexDirection="column" gap={1}>
-                {/* The word is revealed in feedback (for both reverse and
-                    recognition), so pronouncing it here leaks nothing. */}
-                <Box display="flex" alignItems="center" gap={2}>
-                  <Text fontWeight="bold" data-testid={isReverse ? "relearn-answer" : undefined}>
-                    {current.entry}
-                  </Text>
-                  {feedback.wordDetail?.pronunciation && (
-                    <Text fontSize="sm" color="fg.muted" fontFamily="mono">/{feedback.wordDetail.pronunciation}/</Text>
-                  )}
-                  <PronounceButton text={current.entry} />
-                </Box>
-                <Text fontSize="sm" color="fg">
-                  <Text as="span" fontWeight="semibold">Meaning: </Text>
-                  <Text as="span" data-testid={isReverse ? undefined : "relearn-answer"}>
-                    {feedback.meaning || current.meaning}
-                  </Text>
-                </Text>
-                <YourAnswer answer={answer} />
-              </Box>
+              {/* The vocabulary feedback order of every quiz (see
+                  QuizResultCard): the expected answer — the meaning when
+                  recognizing, the word when recalling — then the other side,
+                  then what the learner typed. */}
+              <FeedbackLines
+                isReverse={isReverse}
+                entry={current.entry}
+                meaning={feedback.meaning || current.meaning}
+                pronunciation={feedback.wordDetail?.pronunciation}
+                answer={answer}
+              />
               {feedback.reason && (
                 <Text fontSize="sm" fontStyle="italic" color="fg.muted">
                   {feedback.reason}
@@ -392,5 +380,51 @@ export default function RelearnSessionPage() {
         </Box>
       )}
     </QuizScaffold>
+  );
+}
+
+// FeedbackLines is the single-card feedback in the order every quiz uses: the
+// expected answer first — the meaning when recognizing, the word when
+// recalling — then the other side, then what the learner typed.
+function FeedbackLines({
+  isReverse,
+  entry,
+  meaning,
+  pronunciation,
+  answer,
+}: {
+  isReverse: boolean;
+  entry: string;
+  meaning: string;
+  pronunciation?: string;
+  answer: string;
+}) {
+  // The word is revealed in feedback (for both reverse and recognition), so
+  // pronouncing it here leaks nothing.
+  const wordRow = (
+    <Box display="flex" alignItems="center" gap={2}>
+      <Text fontWeight="bold" data-testid={isReverse ? "relearn-answer" : undefined}>
+        {entry}
+      </Text>
+      {pronunciation && (
+        <Text fontSize="sm" color="fg.muted" fontFamily="mono">/{pronunciation}/</Text>
+      )}
+      <PronounceButton text={entry} />
+    </Box>
+  );
+  const meaningRow = (
+    <Text fontSize="sm" color="fg">
+      <Text as="span" fontWeight="semibold">Meaning: </Text>
+      <Text as="span" data-testid={isReverse ? undefined : "relearn-answer"}>
+        {meaning}
+      </Text>
+    </Text>
+  );
+  return (
+    <Box display="flex" flexDirection="column" gap={1}>
+      {isReverse ? wordRow : meaningRow}
+      {isReverse ? meaningRow : wordRow}
+      <YourAnswer answer={answer} />
+    </Box>
   );
 }

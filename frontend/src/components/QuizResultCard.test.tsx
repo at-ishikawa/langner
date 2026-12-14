@@ -36,7 +36,7 @@ describe("QuizResultCard", () => {
   it.each([
     { quizType: "standard" as const, label: "Word → Meaning", userAnswer: "start a conversation" },
     { quizType: "reverse" as const, label: "Meaning → Word", userAnswer: "break the ice" },
-  ])("shows the mark first, then the word, its meaning and the typed answer ($label)", ({ quizType, label, userAnswer }) => {
+  ])("shows the mark, then the expected answer, the other side and the typed answer ($label)", ({ quizType, label, userAnswer }) => {
     renderCard({ ...base, quizType, userAnswer }, true);
     const status = screen.getByTestId("result-status");
     const word = screen.getByTestId("result-word");
@@ -46,9 +46,12 @@ describe("QuizResultCard", () => {
     expect(word).toHaveTextContent("break the ice");
     expect(meaning).toHaveTextContent("to start a friendly conversation");
     expect(answer).toHaveTextContent(`your answer · “${userAnswer}”`);
-    expect(follows(status, word)).toBe(true);
-    expect(follows(word, meaning)).toBe(true);
-    expect(follows(meaning, answer)).toBe(true);
+    // The expected answer leads: the meaning for Word → Meaning, the word for
+    // Meaning → Word.
+    const [expected, other] = quizType === "standard" ? [meaning, word] : [word, meaning];
+    expect(follows(status, expected)).toBe(true);
+    expect(follows(expected, other)).toBe(true);
+    expect(follows(other, answer)).toBe(true);
     // The mark is at the top of the box, in one place only.
     expect(within(status).getByText("Correct")).toBeInTheDocument();
     expect(screen.getAllByText("Correct")).toHaveLength(1);

@@ -188,17 +188,19 @@ describe("RelearnSessionPage", () => {
     fireEvent.change(screen.getByPlaceholderText("Type the meaning"), { target: { value: "bad guess" } });
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
     const mark = await screen.findByText("✗ Incorrect");
-    // The mark first, then the word, its meaning and the learner's own answer
-    // — the feedback order of every quiz.
+    // The mark first, then the expected answer (the meaning, when
+    // recognizing), the word, and the learner's own answer — the feedback
+    // order of every quiz.
     expect(screen.getByText("Meaning:")).toBeInTheDocument();
     expect(screen.getByText("the first")).toBeInTheDocument();
     const yours = screen.getByTestId("result-your-answer");
     expect(yours).not.toHaveTextContent("Incorrect");
     expect(yours).toHaveTextContent("your answer · “bad guess”");
     const word = screen.getAllByText("alpha").at(-1)!;
-    expect(mark.compareDocumentPosition(word) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(word.compareDocumentPosition(screen.getByText("the first")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText("the first").compareDocumentPosition(yours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const meaning = screen.getByText("the first");
+    expect(mark.compareDocumentPosition(meaning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(meaning.compareDocumentPosition(word) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(word.compareDocumentPosition(yours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     expect(entries()).toEqual(["beta", "alpha"]);
@@ -242,6 +244,13 @@ describe("RelearnSessionPage", () => {
       // Feedback phase: the word is revealed, so it can be pronounced. The
       // button mounts after its support-check effect, so await it.
       expect(await screen.findByLabelText("Play pronunciation of nimble")).toBeInTheDocument();
+      // A reverse card expects the word, so the word leads the feedback, then
+      // its meaning, then the learner's answer.
+      const word = screen.getByTestId("relearn-answer");
+      const meaning = screen.getAllByText("quick and light in movement").at(-1)!;
+      expect(word).toHaveTextContent("nimble");
+      expect(word.compareDocumentPosition(meaning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(meaning.compareDocumentPosition(screen.getByTestId("result-your-answer")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     } finally {
       vi.unstubAllGlobals();
     }
