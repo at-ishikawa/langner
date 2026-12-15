@@ -90,4 +90,12 @@ describe("QuizResultCard", () => {
     expect(bold).toEqual(["kicked", "out"]);
     expect(screen.getByText(/the noisy guests/)).toBeInTheDocument();
   });
+
+  it("says the notebook has no meaning instead of leaving the expected answer blank", () => {
+    renderCard({ ...base, quizType: "standard", meaning: "", correct: false, originalCorrect: false, reason: "a different sense" });
+    const meaning = screen.getByTestId("result-meaning");
+    expect(meaning).toHaveTextContent("(no meaning in the notebook) — a different sense");
+    expect(follows(screen.getByTestId("result-status"), meaning)).toBe(true);
+    expect(follows(meaning, screen.getByTestId("result-word"))).toBe(true);
+  });
 });

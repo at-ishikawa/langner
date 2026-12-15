@@ -416,7 +416,7 @@ function FeedbackLines({
     <Text fontSize="sm" color="fg">
       <Text as="span" fontWeight="semibold">Meaning: </Text>
       <Text as="span" data-testid={isReverse ? undefined : "relearn-answer"}>
-        {meaning}
+        {meaning.trim() || <Text as="span" color="fg.muted">(no meaning in the notebook)</Text>}
       </Text>
     </Text>
   );

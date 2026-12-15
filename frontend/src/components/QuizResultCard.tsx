@@ -120,10 +120,18 @@ export function QuizResultCard({
       )}
     </Box>
   );
-  // The reason is appended to the meaning with an em dash, in italic muted.
+  // The reason is appended to the meaning with an em dash, in italic muted. A
+  // word whose notebook entry has no meaning says so, instead of leaving the
+  // expected answer blank with the reason dangling.
   const meaningRow = (
     <Text fontSize="sm" data-testid="result-meaning">
-      {item.meaning}
+      {item.meaning.trim() ? (
+        item.meaning
+      ) : (
+        <Text as="span" color="fg.muted" data-testid="result-meaning-missing">
+          (no meaning in the notebook)
+        </Text>
+      )}
       {item.reason && (
         <Text as="span" color="fg.muted" fontStyle="italic">
           {" — "}

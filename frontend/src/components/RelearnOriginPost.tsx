@@ -455,7 +455,7 @@ export function RelearnOriginPost({
               <Text fontSize="sm" mb={1}>
                 <Text as="span" fontWeight="semibold">Meaning: </Text>
                 <Text as="span" data-testid="relearn-answer">
-                  {selected.res.meaning || selectedWord.meaning}
+                  {(selected.res.meaning || selectedWord.meaning).trim() || <Text as="span" color="fg.muted">(no meaning in the notebook)</Text>}
                 </Text>
               </Text>
             </>
@@ -464,7 +464,7 @@ export function RelearnOriginPost({
               <Text fontSize="sm" mb={1}>
                 <Text as="span" fontWeight="semibold">Meaning: </Text>
                 <Text as="span" data-testid="relearn-answer">
-                  {selected.res.meaning || selectedWord.meaning}
+                  {(selected.res.meaning || selectedWord.meaning).trim() || <Text as="span" color="fg.muted">(no meaning in the notebook)</Text>}
                 </Text>
               </Text>
               {/* The word is revealed in this review panel (opened after answering),
