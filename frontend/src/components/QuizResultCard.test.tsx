@@ -78,4 +78,16 @@ describe("QuizResultCard", () => {
     renderCard({ ...base, quizType: "standard", saveError: "Couldn't save this answer. (Error QZ-101)" });
     expect(within(screen.getByTestId("result-status")).getByText("Not saved")).toBeInTheDocument();
   });
+
+  it("bolds an idiom's words in its examples, around the words filling a placeholder", () => {
+    renderCard({
+      ...base,
+      entry: "kick someone out",
+      quizType: "standard",
+      contexts: ['"They kicked the noisy guests out after midnight."'],
+    });
+    const bold = screen.getAllByText(/^(kicked|out)$/).map((el) => el.textContent);
+    expect(bold).toEqual(["kicked", "out"]);
+    expect(screen.getByText(/the noisy guests/)).toBeInTheDocument();
+  });
 });

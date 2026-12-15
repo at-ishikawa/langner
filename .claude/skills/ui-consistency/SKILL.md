@@ -65,6 +65,7 @@ content in the same order. Prefer one shared component over two copies.
 | Grammar feedback | `GrammarFeedbackCard`, `GrammarCorrectionBody` |
 | Start screens | `app/quiz/page.tsx` (Notebook words, Relearn via `RelearnStart`, Grammar via `GrammarStart`) |
 | Excluded-item management | `app/notebooks/[id]/page.tsx` (words), `app/notebooks/etymology/[id]/page.tsx` (roots), `app/journals/[id]/page.tsx` (grammar) |
+| Bolding a word inside an example sentence | `highlightExpression` in `lib/highlight.tsx` (exact match, then an idiom's placeholders and regular inflections) — used by the quiz prompt, result-card examples, the notebook page and Relearn context. Never write another highlighter. |
 
 ### The vocabulary feedback order (both directions)
 

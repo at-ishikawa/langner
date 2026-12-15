@@ -99,7 +99,13 @@ const sectionOf = async (name: string) =>
 
 // cardOf is the result card whose header shows entry (the headword sits in the
 // header row, a child of the card).
-const cardOf = (entry: string) => screen.getByText(entry).closest('[data-testid="quiz-result-card"]') as HTMLElement;
+// cardOf finds a result card by its headword row (the entry is also bolded
+// inside the card's examples, so a plain text lookup is ambiguous).
+const cardOf = (entry: string) =>
+  screen
+    .getAllByTestId("result-word")
+    .find((row) => row.textContent?.startsWith(entry))!
+    .closest('[data-testid="quiz-result-card"]') as HTMLElement;
 
 type Resolved<T> = T extends (...args: never[]) => Promise<infer R> ? R : never;
 const asStd = (responses: unknown[]) =>
@@ -411,7 +417,7 @@ describe("VocabularyQuizPage combined session", () => {
 
     // Each unsaved card says what it asked, which direction, and why it wasn't
     // saved — and offers nothing to override or exclude.
-    expect(within(section).getByText("hit the road")).toBeInTheDocument();
+    expect(within(section).getAllByTestId("result-word").some((row) => row.textContent?.startsWith("hit the road"))).toBe(true);
     expect(within(section).getByText("to leave")).toBeInTheDocument();
     expect(within(section).getAllByTestId("result-quiz-type").map((el) => el.textContent).sort())
       .toEqual(["Meaning → Word", "Word → Meaning"]);
@@ -421,7 +427,7 @@ describe("VocabularyQuizPage combined session", () => {
 
     // The saved answers keep their actions.
     const incorrect = await sectionOf("Incorrect");
-    expect(within(incorrect).getByText("break the ice")).toBeInTheDocument();
+    expect(within(incorrect).getByTestId("result-word")).toHaveTextContent("break the ice");
     expect(within(incorrect).getByRole("button", { name: "Mark as correct" })).toBeInTheDocument();
 
     // The session summary counts them the same way.
@@ -498,7 +504,7 @@ describe("VocabularyQuizPage single direction", () => {
     await user.click(screen.getByRole("button", { name: "Don't Know" }));
 
     const section = await sectionOf("Not saved");
-    expect(within(section).getByText("hit the road")).toBeInTheDocument();
+    expect(within(section).getAllByTestId("result-word")[0]).toHaveTextContent("hit the road");
     expect(within(section).getByRole("alert").textContent).toBe(message);
     expect(screen.getByText("Answered: 2")).toBeInTheDocument();
     expect(screen.getByText("Incorrect: 1")).toBeInTheDocument();

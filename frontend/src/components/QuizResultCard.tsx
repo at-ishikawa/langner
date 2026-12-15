@@ -8,6 +8,7 @@ import { PronounceButton } from "./PronounceButton";
 import { ResultCardActions, type ResultAction } from "./ResultCardActions";
 import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
 import { StatusChip, YourAnswer, type AnswerStatus } from "./YourAnswer";
+import { highlightExpression } from "@/lib/highlight";
 
 export type { OriginPartDisplay };
 
@@ -180,7 +181,7 @@ export function QuizResultCard({
         >
           {item.contexts.map((ctx, i) => (
             <Text key={i} fontSize="sm" fontStyle="italic" color="fg.muted">
-              {ctx}
+              {highlightExpression(ctx, [item.entry])}
             </Text>
           ))}
         </Box>
