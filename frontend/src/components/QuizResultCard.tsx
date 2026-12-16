@@ -98,12 +98,21 @@ export function QuizResultCard({
     notSaved: "orange.emphasized",
   }[status];
 
-  // A Word → Meaning answer is a meaning, so the expected meaning leads.
+  // A Word → Meaning answer is a meaning, so the expected meaning leads. The
+  // expected answer is the bold line and carries nothing else; the grader's
+  // reason follows the other side of the card.
   const meaningFirst = item.quizType === "standard";
+  const reason = item.reason ? (
+    <Text as="span" color="fg.muted" fontStyle="italic" data-testid="result-reason">
+      {" — "}
+      {item.reason}
+    </Text>
+  ) : null;
   const wordRow = (
     <Box display="flex" alignItems="center" gap={2} data-testid="result-word">
-      <Text fontWeight="bold" flex="1" minW={0}>
+      <Text fontWeight={meaningFirst ? "normal" : "bold"} flex="1" minW={0}>
         {item.entry}
+        {meaningFirst && reason}
       </Text>
       {/* The entry (headword) is always revealed on this result card, so
           playing its pronunciation leaks nothing. An unsaved reverse answer
@@ -120,24 +129,18 @@ export function QuizResultCard({
       )}
     </Box>
   );
-  // The reason is appended to the meaning with an em dash, in italic muted. A
-  // word whose notebook entry has no meaning says so, instead of leaving the
-  // expected answer blank with the reason dangling.
+  // A word whose notebook entry has no meaning says so, instead of leaving
+  // the line blank.
   const meaningRow = (
-    <Text fontSize="sm" data-testid="result-meaning">
+    <Text fontSize="sm" fontWeight={meaningFirst ? "bold" : "normal"} data-testid="result-meaning">
       {item.meaning.trim() ? (
         item.meaning
       ) : (
-        <Text as="span" color="fg.muted" data-testid="result-meaning-missing">
+        <Text as="span" color="fg.muted" fontWeight="normal" data-testid="result-meaning-missing">
           (no meaning in the notebook)
         </Text>
       )}
-      {item.reason && (
-        <Text as="span" color="fg.muted" fontStyle="italic">
-          {" — "}
-          {item.reason}
-        </Text>
-      )}
+      {!meaningFirst && reason}
     </Text>
   );
 

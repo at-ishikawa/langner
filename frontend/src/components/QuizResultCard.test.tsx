@@ -94,8 +94,23 @@ describe("QuizResultCard", () => {
   it("says the notebook has no meaning instead of leaving the expected answer blank", () => {
     renderCard({ ...base, quizType: "standard", meaning: "", correct: false, originalCorrect: false, reason: "a different sense" });
     const meaning = screen.getByTestId("result-meaning");
-    expect(meaning).toHaveTextContent("(no meaning in the notebook) — a different sense");
+    expect(meaning).toHaveTextContent("(no meaning in the notebook)");
+    expect(screen.getByTestId("result-word")).toHaveTextContent("break the ice — a different sense");
     expect(follows(screen.getByTestId("result-status"), meaning)).toBe(true);
     expect(follows(meaning, screen.getByTestId("result-word"))).toBe(true);
+  });
+
+  it.each([
+    { quizType: "standard" as const, bold: "result-meaning", plain: "result-word" },
+    { quizType: "reverse" as const, bold: "result-word", plain: "result-meaning" },
+  ])("bolds only the expected answer and puts the reason on the other side ($quizType)", ({ quizType, bold, plain }) => {
+    renderCard({ ...base, quizType, reason: "close enough" });
+    const expected = screen.getByTestId(bold);
+    const other = screen.getByTestId(plain);
+    const weight = (el: HTMLElement) => getComputedStyle(el.querySelector("p") ?? el).fontWeight;
+    expect(weight(expected)).toMatch(/bold/);
+    expect(weight(other)).not.toMatch(/bold/);
+    expect(expected).not.toHaveTextContent("close enough");
+    expect(within(other).getByTestId("result-reason")).toHaveTextContent("— close enough");
   });
 });

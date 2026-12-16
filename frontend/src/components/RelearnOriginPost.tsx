@@ -439,8 +439,9 @@ export function RelearnOriginPost({
           )}
 
           {/* The vocabulary feedback order of every quiz (see QuizResultCard):
-              the expected answer — the word for a reverse word, the meaning
-              otherwise — then the other side, then what the learner typed. */}
+              the expected answer, in bold — the word for a reverse word, the
+              meaning otherwise — then the other side, then what the learner
+              typed. */}
           {selectedReverse ? (
             <>
               {/* The word is revealed in this review panel (opened after answering),
@@ -463,14 +464,14 @@ export function RelearnOriginPost({
             <>
               <Text fontSize="sm" mb={1}>
                 <Text as="span" fontWeight="semibold">Meaning: </Text>
-                <Text as="span" data-testid="relearn-answer">
+                <Text as="span" fontWeight="bold" data-testid="relearn-answer">
                   {(selected.res.meaning || selectedWord.meaning).trim() || <Text as="span" color="fg.muted">(no meaning in the notebook)</Text>}
                 </Text>
               </Text>
               {/* The word is revealed in this review panel (opened after answering),
                   so pronouncing it leaks nothing. */}
               <Box display="flex" alignItems="center" gap={2}>
-                <Text fontWeight="bold">{selectedWord.entry}</Text>
+                <Text>{selectedWord.entry}</Text>
                 {selected.res.wordDetail?.pronunciation && (
                   <Text fontSize="sm" color="fg.muted" fontFamily="mono">/{selected.res.wordDetail.pronunciation}/</Text>
                 )}

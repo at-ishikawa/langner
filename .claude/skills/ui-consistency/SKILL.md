@@ -78,9 +78,12 @@ and the origin card's review sheet all show, top to bottom:
    the sheet header on the origin card),
 2. the **expected answer** — what the learner was asked to produce: the
    **meaning** for Word → Meaning, the **word** for Meaning → Word (and
-   freeform),
+   freeform). It is the **only bold line**, and nothing else is appended to
+   it,
 3. the **complementary information** — the other side of the card: the word
-   for Word → Meaning, the meaning for Meaning → Word,
+   for Word → Meaning, the meaning for Meaning → Word — in normal weight. The
+   grader's reason follows this line (" — reason", italic muted), never the
+   expected answer,
 4. **the learner's answer** (`data-testid="result-your-answer"`), without a
    second mark.
 

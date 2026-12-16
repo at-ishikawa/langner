@@ -384,8 +384,8 @@ export default function RelearnSessionPage() {
 }
 
 // FeedbackLines is the single-card feedback in the order every quiz uses: the
-// expected answer first — the meaning when recognizing, the word when
-// recalling — then the other side, then what the learner typed.
+// expected answer first and in bold — the meaning when recognizing, the word
+// when recalling — then the other side, then what the learner typed.
 function FeedbackLines({
   isReverse,
   entry,
@@ -403,7 +403,7 @@ function FeedbackLines({
   // pronouncing it here leaks nothing.
   const wordRow = (
     <Box display="flex" alignItems="center" gap={2}>
-      <Text fontWeight="bold" data-testid={isReverse ? "relearn-answer" : undefined}>
+      <Text fontWeight={isReverse ? "bold" : "normal"} data-testid={isReverse ? "relearn-answer" : undefined}>
         {entry}
       </Text>
       {pronunciation && (
@@ -415,7 +415,7 @@ function FeedbackLines({
   const meaningRow = (
     <Text fontSize="sm" color="fg">
       <Text as="span" fontWeight="semibold">Meaning: </Text>
-      <Text as="span" data-testid={isReverse ? undefined : "relearn-answer"}>
+      <Text as="span" fontWeight={isReverse ? "normal" : "bold"} data-testid={isReverse ? undefined : "relearn-answer"}>
         {meaning.trim() || <Text as="span" color="fg.muted">(no meaning in the notebook)</Text>}
       </Text>
     </Text>
