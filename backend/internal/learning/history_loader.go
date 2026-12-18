@@ -861,12 +861,12 @@ func newExpressionFromOrigin(o notebook.EtymologyOriginRecord, logs []LearningLo
 // by LearnedAt makes the just-written attempt the latest regardless of insert
 // order, exactly like buildGrammarExpression already does.
 func buildExpressionFromDBOrder(expression string, logs []LearningLog) notebook.LearningHistoryExpression {
-	var learnedLogs, reverseLogs, originLogs []notebook.LearningRecord
+	var learnedLogs, reverseLogs, originLogs, sentenceLogs []notebook.LearningRecord
 	// Route each log to the SAME slot GetLogsForQuizType /
 	// SetLogsForQuizType use so the DB-reconstructed expression is
 	// symmetric with the writer (learning-history invariant L2):
 	// reverse → ReverseLogs, etymology_origin → EtymologyOriginLogs,
-	// everything else (notebook, freeform, grammar, legacy empty) →
+	// sentence → SentenceLogs, everything else (notebook, freeform, grammar, legacy empty) →
 	// LearnedLogs. Freeform records stay in LearnedLogs carrying their
 	// own QuizType, exactly as the YAML reader surfaced them.
 	for _, l := range logs {
@@ -876,6 +876,8 @@ func buildExpressionFromDBOrder(expression string, logs []LearningLog) notebook.
 			reverseLogs = append(reverseLogs, rec)
 		case notebook.QuizTypeEtymologyOrigin:
 			originLogs = append(originLogs, rec)
+		case notebook.QuizTypeSentence:
+			sentenceLogs = append(sentenceLogs, rec)
 		default:
 			learnedLogs = append(learnedLogs, rec)
 		}
@@ -883,11 +885,13 @@ func buildExpressionFromDBOrder(expression string, logs []LearningLog) notebook.
 	sortRecordsNewestFirst(learnedLogs)
 	sortRecordsNewestFirst(reverseLogs)
 	sortRecordsNewestFirst(originLogs)
+	sortRecordsNewestFirst(sentenceLogs)
 	return notebook.LearningHistoryExpression{
 		Expression:          expression,
 		LearnedLogs:         learnedLogs,
 		ReverseLogs:         reverseLogs,
 		EtymologyOriginLogs: originLogs,
+		SentenceLogs:        sentenceLogs,
 	}
 }
 

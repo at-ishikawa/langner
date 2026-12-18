@@ -429,6 +429,7 @@ var knownQuizTypes = map[string]bool{
 	"freeform":         true,
 	"grammar":          true,
 	"etymology_origin": true,
+	"sentence":         true,
 }
 
 func knownLearningStatus(status string) bool { return knownLearningStatuses[status] }

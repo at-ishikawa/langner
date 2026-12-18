@@ -995,6 +995,7 @@ func (imp *Importer) ImportLearningLogs(ctx context.Context, opts ImportOptions)
 			}
 		}
 		appendEtymologyLogs(expr.EtymologyOriginLogs, string(notebook.QuizTypeEtymologyOrigin))
+		appendEtymologyLogs(expr.SentenceLogs, string(notebook.QuizTypeSentence))
 	}
 
 	if !opts.DryRun && len(newLogs) > 0 {

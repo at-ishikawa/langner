@@ -260,7 +260,7 @@ func (u *LearningHistoryUpdater) createNewExpressionWithQuality(
 	}
 	newExpression.AddRecordWithQuality(u.calculator, isCorrect, isKnownWord, quality, responseTimeMs, quizType)
 
-	if len(newExpression.LearnedLogs) == 0 {
+	if len(newExpression.GetLogsForQuizType(quizType)) == 0 {
 		return
 	}
 
@@ -509,6 +509,7 @@ const (
 	listLearned logList = iota
 	listReverse
 	listEtymologyOrigin
+	listSentence
 )
 
 // PrimaryLogList returns the log list a single SetLogValues call mutates
@@ -521,6 +522,8 @@ func (qt QuizType) PrimaryLogList() logList {
 		return listReverse
 	case QuizTypeEtymologyOrigin:
 		return listEtymologyOrigin
+	case QuizTypeSentence:
+		return listSentence
 	default:
 		return listLearned
 	}
@@ -532,6 +535,8 @@ func getLogsByList(expr *LearningHistoryExpression, list logList) []LearningReco
 		return expr.ReverseLogs
 	case listEtymologyOrigin:
 		return expr.EtymologyOriginLogs
+	case listSentence:
+		return expr.SentenceLogs
 	default:
 		return expr.LearnedLogs
 	}
@@ -543,6 +548,8 @@ func setLogsByList(expr *LearningHistoryExpression, list logList, logs []Learnin
 		expr.ReverseLogs = logs
 	case listEtymologyOrigin:
 		expr.EtymologyOriginLogs = logs
+	case listSentence:
+		expr.SentenceLogs = logs
 	default:
 		expr.LearnedLogs = logs
 	}

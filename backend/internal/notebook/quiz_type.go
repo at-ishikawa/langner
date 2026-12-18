@@ -18,6 +18,11 @@ const (
 	// families and name each root's meaning. Its series is per root family
 	// (root_family_logs), never a word's learning log.
 	QuizTypeRootFamily QuizType = "root_family"
+	// QuizTypeSentence is Word → Sentence: the learner writes their own
+	// sentence that uses a word they already answered correctly in Word →
+	// Meaning. It has its own log series per word (SentenceLogs), so a usage
+	// miss never resets the word's Word → Meaning progress.
+	QuizTypeSentence QuizType = "sentence"
 )
 
 // Quality represents the quality of a response in the SM-2 algorithm
