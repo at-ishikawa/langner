@@ -28,16 +28,18 @@ type SentenceReviewCounts struct {
 
 // sentenceSeries returns the learning-history entry that holds card's series,
 // looked up by cardSeriesKey — the key saveCardResult writes under — or nil.
-func sentenceSeries(histories []notebook.LearningHistory, card Card) *notebook.LearningHistoryExpression {
+// history indexes the card's notebook histories (notebook.ExpressionIndex finds
+// the entry FindExpressionInHistories, the write side's lookup, finds).
+func sentenceSeries(history notebook.ExpressionIndex, card Card) *notebook.LearningHistoryExpression {
 	senseID, expression, originalExpression := cardSeriesKey(card)
-	return notebook.FindExpressionInHistories(histories, senseID, expression, originalExpression)
+	return history.Find(senseID, expression, originalExpression)
 }
 
 // sentenceDue is THE Word → Sentence eligibility rule, used by the quiz loader
 // and the start-screen counts: the word has a correct Word → Meaning answer, is
 // not excluded from Word → Sentence, and its sentence series is due.
-func sentenceDue(histories []notebook.LearningHistory, card Card) bool {
-	expr := sentenceSeries(histories, card)
+func sentenceDue(history notebook.ExpressionIndex, card Card) bool {
+	expr := sentenceSeries(history, card)
 	if expr == nil || expr.SkippedAt.IsSkipped(notebook.QuizTypeSentence) || !expr.HasCorrectStandardAnswer() {
 		return false
 	}
@@ -95,9 +97,15 @@ func (s *Service) loadSentenceCards(userID int64, notebookIDs []string, sectionT
 	if err != nil {
 		return nil, nil, err
 	}
+	indexes := make(map[string]notebook.ExpressionIndex, len(notebookIDs))
 	cards := make([]Card, 0, len(all))
 	for _, c := range all {
-		if !sentenceDue(histories[c.NotebookName], c) || inWordKeys(exclude, standardCardWordKeys(c)) {
+		index, ok := indexes[c.NotebookName]
+		if !ok {
+			index = notebook.NewExpressionIndex(histories[c.NotebookName])
+			indexes[c.NotebookName] = index
+		}
+		if !sentenceDue(index, c) || inWordKeys(exclude, standardCardWordKeys(c)) {
 			continue
 		}
 		cards = append(cards, c)
@@ -252,6 +260,7 @@ func sentenceCardFor(note *notebook.Note) Card {
 // Word → Sentence — the same keys as storyDefinitionKeys. Like the card loader
 // (FilterStoryNotebooks), a scene without prose or dialogue has no cards.
 func storySentenceKeys(stories []notebook.StoryNotebook, histories []notebook.LearningHistory) map[string]struct{} {
+	index := notebook.NewExpressionIndex(histories)
 	seen := make(map[string]struct{})
 	for _, story := range stories {
 		for _, scene := range story.Scenes {
@@ -260,7 +269,7 @@ func storySentenceKeys(stories []notebook.StoryNotebook, histories []notebook.Le
 			}
 			for i := range scene.Definitions {
 				card := sentenceCardFor(&scene.Definitions[i])
-				if sentenceDue(histories, card) {
+				if sentenceDue(index, card) {
 					seen[strings.ToLower(card.Entry)] = struct{}{}
 				}
 			}
@@ -271,11 +280,12 @@ func storySentenceKeys(stories []notebook.StoryNotebook, histories []notebook.Le
 
 // flashcardSentenceKeys is storySentenceKeys for flashcard notebooks.
 func flashcardSentenceKeys(notebooks []notebook.FlashcardNotebook, histories []notebook.LearningHistory) map[string]struct{} {
+	index := notebook.NewExpressionIndex(histories)
 	seen := make(map[string]struct{})
 	for _, nb := range notebooks {
 		for i := range nb.Cards {
 			card := sentenceCardFor(&nb.Cards[i])
-			if sentenceDue(histories, card) {
+			if sentenceDue(index, card) {
 				seen[strings.ToLower(card.Entry)] = struct{}{}
 			}
 		}
@@ -287,6 +297,7 @@ func flashcardSentenceKeys(notebooks []notebook.FlashcardNotebook, histories []n
 // definitionNoteKeys (the note's expression). Like loadDefinitionCards, a family
 // concept is one card under its head; its other members are skipped.
 func definitionSentenceKeys(defs map[string]map[string][]notebook.Note, histories []notebook.LearningHistory, conceptHeads map[string]string) map[string]struct{} {
+	index := notebook.NewExpressionIndex(histories)
 	seen := make(map[string]struct{})
 	for _, sceneDefs := range defs {
 		for _, notes := range sceneDefs {
@@ -302,7 +313,7 @@ func definitionSentenceKeys(defs map[string]map[string][]notebook.Note, historie
 					}
 					card.ConceptHead = head
 				}
-				if sentenceDue(histories, card) {
+				if sentenceDue(index, card) {
 					seen[strings.ToLower(note.Expression)] = struct{}{}
 				}
 			}

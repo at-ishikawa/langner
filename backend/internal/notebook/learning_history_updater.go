@@ -350,6 +350,58 @@ func FindExpressionInHistories(histories []LearningHistory, id string, names ...
 	return nil
 }
 
+// ExpressionIndex looks learning-history entries up exactly like
+// FindExpressionInHistories — by stable id first, then by each name in turn,
+// case-insensitively, the first entry in history order winning — but in
+// constant time. Build it once to look up many entries (e.g. every word of a
+// notebook).
+type ExpressionIndex struct {
+	byID   map[string]*LearningHistoryExpression
+	byName map[string]*LearningHistoryExpression
+}
+
+// NewExpressionIndex indexes the entries of histories (pointers into them).
+func NewExpressionIndex(histories []LearningHistory) ExpressionIndex {
+	idx := ExpressionIndex{byID: map[string]*LearningHistoryExpression{}, byName: map[string]*LearningHistoryExpression{}}
+	add := func(e *LearningHistoryExpression) {
+		if _, ok := idx.byID[e.ID]; e.ID != "" && !ok {
+			idx.byID[e.ID] = e
+		}
+		name := strings.ToLower(e.Expression)
+		if _, ok := idx.byName[name]; !ok {
+			idx.byName[name] = e
+		}
+	}
+	for hi := range histories {
+		h := &histories[hi]
+		for ei := range h.Expressions {
+			add(&h.Expressions[ei])
+		}
+		for si := range h.Scenes {
+			for ei := range h.Scenes[si].Expressions {
+				add(&h.Scenes[si].Expressions[ei])
+			}
+		}
+	}
+	return idx
+}
+
+// Find returns the entry for id (preferred) or the first of names, or nil.
+func (idx ExpressionIndex) Find(id string, names ...string) *LearningHistoryExpression {
+	if e, ok := idx.byID[id]; id != "" && ok {
+		return e
+	}
+	for _, name := range names {
+		if name == "" {
+			continue
+		}
+		if e, ok := idx.byName[strings.ToLower(name)]; ok {
+			return e
+		}
+	}
+	return nil
+}
+
 // IsExpressionExcludedForQuizType reports whether the entry identified by id
 // (preferred) or any name is excluded — its skipped_at is set — for quizType.
 // It is the read twin of the SkipWord write path: both resolve the entry via

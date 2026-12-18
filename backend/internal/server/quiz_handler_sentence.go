@@ -91,9 +91,10 @@ func (h *QuizHandler) StartSentenceQuiz(ctx context.Context, req *connect.Reques
 // model request (falling back to one request per answer only when the batched
 // response can't be read) and saves each under its word's sentence series. A
 // "Don't know" (is_skipped) is saved as a normal miss without grading. An answer
-// whose card can't be found is neither graded nor saved; its response carries
-// the coded reason. A grading failure fails the whole batch with an SNT code,
-// before anything is saved.
+// whose card can't be found is neither graded nor saved, and one whose save
+// fails is not saved; their responses carry the coded reason (SAV-2xx /
+// SNT-106). A grading failure fails the whole batch with an SNT code, before
+// anything is saved.
 func (h *QuizHandler) BatchSubmitSentenceAnswers(ctx context.Context, req *connect.Request[apiv1.BatchSubmitSentenceAnswersRequest]) (*connect.Response[apiv1.BatchSubmitSentenceAnswersResponse], error) {
 	if err := validateRequest(req.Msg); err != nil {
 		return nil, err
@@ -146,8 +147,11 @@ func (h *QuizHandler) BatchSubmitSentenceAnswers(ctx context.Context, req *conne
 		}
 		saved, err := h.svc.SaveSentenceResultInfo(ctx, userID, cards[i], grades[i], answers[i].GetResponseTimeMs())
 		if err != nil {
-			return nil, connect.NewError(connect.CodeInternal, errors.New(failureMessage(ctx, msgAnswerNotSaved, apperr.SentenceSaveFailed, err,
-				"note_id", noteIDs[i], "notebook", cards[i].NotebookName, "quiz_type", notebook.QuizTypeSentence)))
+			// Reported on this answer, like an unresolvable one, so the answers
+			// already saved in this batch are not submitted (and saved) again.
+			responses[i] = &apiv1.SubmitSentenceAnswerResponse{Error: failureMessage(ctx, msgAnswerNotSaved, apperr.SentenceSaveFailed, err,
+				"note_id", noteIDs[i], "notebook", cards[i].NotebookName, "quiz_type", notebook.QuizTypeSentence)}
+			continue
 		}
 		responses[i] = &apiv1.SubmitSentenceAnswerResponse{
 			Correct:           grades[i].Correct,
