@@ -312,11 +312,12 @@ When("I reach the root family relearn round", async ({ page }) => {
   throw new Error("no root family round in the Relearn session");
 });
 
-// The features name the quiz types Standard / Reverse; the screen shows them
-// by direction.
+// The features name the quiz types Standard / Reverse / Sentence; the screen
+// shows them by what is shown and what is typed.
 const relearnTypeTitle: Record<string, string> = {
   Standard: "Word → Meaning",
   Reverse: "Meaning → Word",
+  Sentence: "Word → Sentence",
   Grammar: "Grammar",
   Roots: "Roots",
 };
@@ -338,7 +339,7 @@ Then("I see nothing to relearn", async ({ page }) => {
 });
 
 Then("every relearn quiz type is ticked", async ({ page }) => {
-  for (const name of ["Standard", "Reverse", "Grammar", "Roots"]) {
+  for (const name of Object.keys(relearnTypeTitle)) {
     await expect(relearnTypeBox(page, name)).toBeChecked();
   }
 });
@@ -347,7 +348,7 @@ Then("every relearn quiz type is ticked", async ({ page }) => {
 // visit starts from the previous one).
 When("I tick only the relearn quiz types {string}", async ({ page }, names: string) => {
   const wanted = names.split(",").map((n) => n.trim());
-  for (const name of ["Standard", "Reverse", "Grammar", "Roots"]) {
+  for (const name of Object.keys(relearnTypeTitle)) {
     const box = relearnTypeBox(page, name);
     if ((await box.isChecked()) !== wanted.includes(name)) await relearnTypeLabel(page, name).click();
     await expect(box).toBeChecked({ checked: wanted.includes(name) });
@@ -356,7 +357,7 @@ When("I tick only the relearn quiz types {string}", async ({ page }, names: stri
 
 Then("only the relearn quiz types {string} are ticked", async ({ page }, names: string) => {
   const wanted = names.split(",").map((n) => n.trim());
-  for (const name of ["Standard", "Reverse", "Grammar", "Roots"]) {
+  for (const name of Object.keys(relearnTypeTitle)) {
     await expect(relearnTypeBox(page, name)).toBeChecked({ checked: wanted.includes(name) });
   }
 });

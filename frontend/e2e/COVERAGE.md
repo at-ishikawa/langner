@@ -38,6 +38,11 @@ actual navigation).
 | `/quiz/vocabulary`                  | quiz-reverse      | (all reverse scenarios)                                 |
 | `/quiz/vocabulary`                  | quiz-combined     | A word due both ways is asked once, in Standard         |
 | `/quiz/vocabulary`                  | quiz-combined     | One session asks both directions and labels each result |
+| `/quiz`                             | quiz-sentence     | Write sentences with words learned in Word → Meaning, then relearn a miss |
+| `/quiz/vocabulary`                  | quiz-sentence     | Write sentences with words learned in Word → Meaning, then relearn a miss |
+| `/quiz/complete`                    | quiz-sentence     | Write sentences with words learned in Word → Meaning, then relearn a miss |
+| `/quiz/relearn/session`             | quiz-sentence     | Write sentences with words learned in Word → Meaning, then relearn a miss |
+| `/quiz/relearn/complete`            | quiz-sentence     | Write sentences with words learned in Word → Meaning, then relearn a miss |
 | `/quiz/standard`                    | quiz-combined     | The old Standard, Reverse and Roots quiz URLs redirect  |
 | `/quiz/reverse`                     | quiz-combined     | The old Standard, Reverse and Roots quiz URLs redirect  |
 | `/quiz/freeform`                    | quiz-freeform     | Submit one freeform answer and finish                   |
@@ -152,6 +157,14 @@ of Google, with the API on a different host than the frontend (as in production)
 - [x] A word due both ways is asked once, in Standard
 - [x] Results labeled per direction; Mark as incorrect on a Reverse result
 - [x] `/quiz/standard` and `/quiz/reverse` redirect to `/quiz/vocabulary`
+
+### `/quiz/vocabulary` — Word → Sentence cards
+
+- [x] Tick only Word → Sentence: "Questions per feedback screen" defaults to 5
+- [x] See the word and its meaning, type a sentence, Submit (twice)
+- [x] Feedback: mark, the word and meaning, your sentence with its correction, the example — in that order
+- [x] A sentence about the word (not using it) is marked incorrect
+- [x] The miss comes back in Relearn (tick only Word → Sentence) and is graded the same way
 
 ### `/quiz/freeform`
 
