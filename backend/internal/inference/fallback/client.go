@@ -118,6 +118,17 @@ func (c *Client) GradeCorrection(ctx context.Context, params inference.GradeCorr
 	return r, err
 }
 
+// GradeSentences retries the WHOLE batch on the secondary (a single call),
+// like ValidateWordFormBatch.
+func (c *Client) GradeSentences(ctx context.Context, params []inference.GradeSentenceRequest) ([]inference.GradeSentenceResponse, error) {
+	r, err := c.primary.GradeSentences(ctx, params)
+	if shouldFallback(err) {
+		logFallback("GradeSentences", err)
+		return c.secondary.GradeSentences(ctx, params)
+	}
+	return r, err
+}
+
 func logFallback(method string, err error) {
 	slog.Warn("inference: primary provider rate-limited; retrying on the fallback provider",
 		"method", method, "error", err)

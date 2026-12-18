@@ -23,6 +23,7 @@ type fakeClient struct {
 	batchCalls    int
 	lookupCalls   int
 	gradeCalls    int
+	sentenceCalls int
 }
 
 func (f *fakeClient) AnswerMeanings(context.Context, inference.AnswerMeaningsRequest) (inference.AnswerMeaningsResponse, error) {
@@ -48,6 +49,47 @@ func (f *fakeClient) LookupWord(context.Context, inference.LookupWordRequest) (i
 func (f *fakeClient) GradeCorrection(context.Context, inference.GradeCorrectionRequest) (inference.GradeCorrectionResponse, error) {
 	f.gradeCalls++
 	return inference.GradeCorrectionResponse{Reason: f.name}, f.err
+}
+
+func (f *fakeClient) GradeSentences(_ context.Context, params []inference.GradeSentenceRequest) ([]inference.GradeSentenceResponse, error) {
+	f.sentenceCalls++
+	out := make([]inference.GradeSentenceResponse, len(params))
+	for i := range params {
+		out[i] = inference.GradeSentenceResponse{Index: i, Reason: f.name}
+	}
+	return out, f.err
+}
+
+// TestFallback_GradeSentences_RetriesWholeBatch pins that a rate-limited
+// sentence batch is re-sent ONCE, whole, to the secondary, and that any other
+// error is returned from the primary.
+func TestFallback_GradeSentences_RetriesWholeBatch(t *testing.T) {
+	tests := []struct {
+		name          string
+		err           error
+		wantErr       bool
+		wantSecondary int
+	}{
+		{"rate limit fails over", &inference.ProviderError{Provider: "openai", StatusCode: 429}, false, 1},
+		{"malformed batch stays on primary", fmt.Errorf("bad: %w", inference.ErrMalformedResponse), true, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			primary := &fakeClient{name: "primary", err: tt.err}
+			secondary := &fakeClient{name: "secondary"}
+			params := []inference.GradeSentenceRequest{{Word: "break the ice"}, {Word: "lose one's temper"}}
+			got, err := NewClient(primary, secondary).GradeSentences(context.Background(), params)
+			assert.Equal(t, 1, primary.sentenceCalls)
+			assert.Equal(t, tt.wantSecondary, secondary.sentenceCalls)
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, got, 2)
+			assert.Equal(t, "secondary", got[0].Reason)
+		})
+	}
 }
 
 func TestFallback_PrimarySucceeds_SecondaryUntouched(t *testing.T) {

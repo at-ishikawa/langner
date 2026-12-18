@@ -1525,3 +1525,194 @@ Grade this correction.`, params.Sentence, params.Incorrect, params.Correct, note
 
 	return decoded, nil
 }
+
+// GradeSentences grades a batch of Word → Sentence answers with ONE model
+// request. Like ValidateWordFormBatch, only the HTTP request is retried;
+// parsing and the index check run after it, so a malformed batch is reported
+// as inference.ErrMalformedResponse. The results come back in input order:
+// each one is placed by the index the model echoed, and every input index must
+// appear exactly once.
+func (client *Client) GradeSentences(
+	ctx context.Context,
+	params []inference.GradeSentenceRequest,
+) ([]inference.GradeSentenceResponse, error) {
+	if len(params) == 0 {
+		return nil, nil
+	}
+	var content string
+	if err := retry.Do(
+		func() error {
+			c, err := client.gradeSentences(ctx, params)
+			if err != nil {
+				if !isRetryableError(err) {
+					return retry.Unrecoverable(err)
+				}
+				return err
+			}
+			content = c
+			return nil
+		},
+		retry.Context(ctx),
+		retry.Attempts(client.maxRetryAttempts+1),
+		retry.DelayType(func(n uint, err error, config *retry.Config) time.Duration {
+			return retry.BackOffDelay(n, err, config)
+		}),
+		retry.LastErrorOnly(true),
+	); err != nil {
+		return nil, err
+	}
+
+	var decoded []inference.GradeSentenceResponse
+	if err := json.NewDecoder(strings.NewReader(extractJSON(content))).Decode(&decoded); err != nil {
+		return nil, fmt.Errorf("parse sentence grades %q: %w", content, inference.ErrMalformedResponse)
+	}
+	return orderSentenceGrades(decoded, len(params))
+}
+
+// orderSentenceGrades returns decoded in input order (by each result's Index),
+// or ErrMalformedResponse when the indices don't cover 0..n-1 exactly once.
+func orderSentenceGrades(decoded []inference.GradeSentenceResponse, n int) ([]inference.GradeSentenceResponse, error) {
+	if len(decoded) != n {
+		return nil, fmt.Errorf("sentence grades length %d != request %d: %w", len(decoded), n, inference.ErrMalformedResponse)
+	}
+	ordered := make([]inference.GradeSentenceResponse, n)
+	seen := make([]bool, n)
+	for _, d := range decoded {
+		if d.Index < 0 || d.Index >= n || seen[d.Index] {
+			return nil, fmt.Errorf("sentence grade index %d is out of range or repeated for %d items: %w", d.Index, n, inference.ErrMalformedResponse)
+		}
+		seen[d.Index] = true
+		ordered[d.Index] = d
+	}
+	return ordered, nil
+}
+
+// gradeSentenceItem is one entry of the JSON array sent to the model.
+type gradeSentenceItem struct {
+	Index          int    `json:"index"`
+	Word           string `json:"word"`
+	Meaning        string `json:"meaning"`
+	ResponseTimeMs int64  `json:"response_time_ms,omitempty"`
+	Sentence       string `json:"sentence"`
+}
+
+// gradeSentencesSystemPrompt grades the Word → Sentence quiz. The usage verdict
+// and the grammar corrections are separate results: grammar mistakes are
+// corrected and explained but never fail the answer.
+const gradeSentencesSystemPrompt = `You grade a vocabulary quiz in which the learner writes their own English sentence using a word.
+
+You will receive a JSON ARRAY of items. Each item has an "index", the "word"
+(a word or an expression such as an idiom or a phrasal verb), the "meaning" the
+learner studied in their notebook, an optional "response_time_ms", and the
+learner's "sentence". Grade EACH item on its own and return TWO separate results.
+
+GROUND TRUTH
+- The "meaning" is the sense the learner must use. Treat it as correct and
+  authoritative. Never substitute another sense of the word.
+
+1. USAGE VERDICT ("correct") — this alone decides correct / incorrect.
+Mark "correct": true only when ALL of these hold:
+- The sentence actually USES the word (or an inflected form of it) as part of
+  what the sentence says, in the sense given by "meaning".
+- The sentence is meaningful: a reader understands a situation from it, and the
+  word fits that situation naturally.
+Accept:
+- Inflected forms: tense, number, person, comparison ("broke the ice" for
+  "break the ice", "tempers" for "temper").
+- Filled placeholders of an expression: "someone", "something", "one's",
+  "oneself" replaced by a real person or thing ("lost his temper" for "lose
+  one's temper").
+- Small grammar or spelling mistakes ELSEWHERE in the sentence. They are
+  corrected below; they never make the usage incorrect.
+Mark "correct": false when the sentence:
+- talks ABOUT the word instead of using it (a meta-sentence: "I learned the
+  word X today", "X is a useful idiom", "My teacher said X");
+- restates or defines the meaning ("X means to ...", "To X is to ...");
+- only mentions or quotes the word, or lists it without using it;
+- uses a DIFFERENT sense of the word than "meaning" (e.g. a homograph);
+- uses the word with a wrong grammar pattern that breaks its meaning (e.g. a
+  phrasal verb with the wrong particle), or in a situation where it doesn't fit;
+- is empty, unfinished, or doesn't contain the word at all.
+
+REASON ("reason"): ONE short sentence addressed to the learner ("you") about
+the usage only. When incorrect, say exactly what is wrong with how the word is
+used and how to use it in its studied sense. When correct, briefly confirm how
+the sentence uses the word.
+
+2. GRAMMAR CORRECTIONS — never affect "correct".
+- "corrected_sentence": the learner's sentence with grammar, spelling and
+  punctuation mistakes fixed with the fewest changes. Keep the learner's
+  wording, meaning and the word itself; do not rewrite style. When nothing
+  needs fixing, return the sentence exactly as written.
+- "grammar_note": one or two short sentences to the learner explaining each
+  correction (cite the words). Empty string when there are no corrections.
+
+QUALITY (1-5): if incorrect, 1. If correct, judge the response time: fast = 5,
+normal = 4, slow = 3.
+
+OUTPUT FORMAT (JSON only): a JSON ARRAY with exactly one object per input item.
+Each object MUST echo the SAME "index" as the input item it grades:
+[
+  {"index": <the item's index>, "correct": true | false, "reason": "<usage reason>", "corrected_sentence": "<sentence>", "grammar_note": "<note or empty>", "quality": <1-5>}
+]
+
+Return exactly one object per input item (every input "index" appears exactly
+once). Do NOT include any text outside the JSON array.`
+
+// gradeSentences issues the batched grading request and returns the raw model
+// content; GradeSentences parses it.
+func (client *Client) gradeSentences(
+	ctx context.Context,
+	params []inference.GradeSentenceRequest,
+) (string, error) {
+	items := make([]gradeSentenceItem, len(params))
+	for i, p := range params {
+		items[i] = gradeSentenceItem{
+			Index:          i,
+			Word:           p.Word,
+			Meaning:        p.Meaning,
+			ResponseTimeMs: p.ResponseTimeMs,
+			Sentence:       p.Sentence,
+		}
+	}
+	userJSON, err := json.Marshal(items)
+	if err != nil {
+		return "", fmt.Errorf("marshal sentence items: %w", err)
+	}
+
+	requestBody := ChatCompletionRequest{
+		Model:       client.model,
+		Temperature: 0.1,
+		Messages: []Message{
+			{Role: RoleSystem, Content: gradeSentencesSystemPrompt},
+			{Role: RoleUser, Content: string(userJSON)},
+		},
+	}
+
+	response, err := client.httpClient.R().
+		SetContext(ctx).
+		SetBody(requestBody).
+		SetResult(&ChatCompletionResponse{}).
+		Post("/chat/completions")
+	if err != nil {
+		return "", fmt.Errorf("httpClient.Post > %w", err)
+	}
+	if response.IsError() {
+		return "", providerError(response.StatusCode(), response.String())
+	}
+
+	responseBody := response.Result().(*ChatCompletionResponse)
+	if responseBody == nil || len(responseBody.Choices) == 0 {
+		return "", fmt.Errorf("empty response body or choices: %s", response.String())
+	}
+	content := responseBody.Choices[0].Message.Content
+	if content == "" {
+		return "", fmt.Errorf("empty response content: %s", response.String())
+	}
+
+	slog.Default().Debug("gradeSentences response",
+		"count", len(params),
+		"response", content,
+	)
+	return content, nil
+}

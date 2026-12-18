@@ -33,6 +33,40 @@ type Client interface {
 	ValidateWordFormBatch(ctx context.Context, params []ValidateWordFormRequest) ([]ValidateWordFormResponse, error)
 	LookupWord(ctx context.Context, params LookupWordRequest) (LookupWordResponse, error)
 	GradeCorrection(ctx context.Context, params GradeCorrectionRequest) (GradeCorrectionResponse, error)
+	// GradeSentences grades several Word → Sentence answers in a SINGLE model
+	// request. It returns one result per input, IN INPUT ORDER (the model
+	// echoes each item's index and the implementation maps results back by
+	// it). Implementations MUST return ErrMalformedResponse (wrapped) when the
+	// response cannot be parsed, or its indices don't cover every input
+	// exactly once.
+	GradeSentences(ctx context.Context, params []GradeSentenceRequest) ([]GradeSentenceResponse, error)
+}
+
+// GradeSentenceRequest is one Word → Sentence answer: the learner was shown
+// Word and its notebook Meaning and wrote Sentence using the word.
+type GradeSentenceRequest struct {
+	Word           string `json:"word"`
+	Meaning        string `json:"meaning"`
+	Sentence       string `json:"sentence"`
+	ResponseTimeMs int64  `json:"response_time_ms,omitempty"`
+}
+
+// GradeSentenceResponse holds the two separate results of grading a sentence.
+// Correct and Reason are the usage verdict: the word is used in the sense of
+// its notebook meaning, in a meaningful sentence. CorrectedSentence and
+// GrammarNote are the grammar corrections of the rest of the sentence, which
+// never decide Correct.
+type GradeSentenceResponse struct {
+	// Index echoes the input item's index (0..len(params)-1).
+	Index   int    `json:"index"`
+	Correct bool   `json:"correct"`
+	Reason  string `json:"reason"`
+	// CorrectedSentence is the sentence with its grammar and spelling fixed;
+	// the sentence itself when nothing needs fixing.
+	CorrectedSentence string `json:"corrected_sentence"`
+	// GrammarNote explains the corrections; empty when there are none.
+	GrammarNote string `json:"grammar_note"`
+	Quality     int    `json:"quality"`
 }
 
 // GradeCorrectionRequest holds parameters for grading a grammar correction.
