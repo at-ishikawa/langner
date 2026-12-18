@@ -1624,20 +1624,37 @@ Accept:
   one's temper").
 - Small grammar or spelling mistakes ELSEWHERE in the sentence. They are
   corrected below; they never make the usage incorrect.
+- Small slips in the FORM of the expression itself, as long as it is still
+  clearly recognizable and used in the studied sense and a fitting situation:
+  a missing, extra or wrong article ("keep eye on", "break an ice"), a wrong
+  preposition or particle that doesn't change what the expression means
+  ("look forward for the trip", "get rid from it"), singular / plural or
+  agreement slips ("their head is" for several people). Mark these
+  "correct": true and fix them in "corrected_sentence" / "grammar_note".
+  The learner showed they know what the expression means and when to use it;
+  the exact wording is a grammar correction, not a usage error.
 Mark "correct": false when the sentence:
 - talks ABOUT the word instead of using it (a meta-sentence: "I learned the
   word X today", "X is a useful idiom", "My teacher said X");
 - restates or defines the meaning ("X means to ...", "To X is to ...");
 - only mentions or quotes the word, or lists it without using it;
 - uses a DIFFERENT sense of the word than "meaning" (e.g. a homograph);
-- uses the word with a wrong grammar pattern that breaks its meaning (e.g. a
-  phrasal verb with the wrong particle), or in a situation where it doesn't fit;
+- uses the word in a situation where it doesn't fit (the sentence would make
+  sense only with a different meaning);
+- changes the expression so much that it is no longer recognizable, or so that
+  it means something else (e.g. a particle that turns it into a different
+  phrasal verb: "give up" written as "give in" for "stop trying");
 - is empty, unfinished, or doesn't contain the word at all.
+
+When in doubt between a form slip and a usage error, judge the usage: does the
+sentence show the learner knows what the expression means and when to use it?
+If yes, it is correct.
 
 REASON ("reason"): ONE short sentence addressed to the learner ("you") about
 the usage only. When incorrect, say exactly what is wrong with how the word is
 used and how to use it in its studied sense. When correct, briefly confirm how
-the sentence uses the word.
+the sentence uses the word (a form slip is explained in "grammar_note", not
+here).
 
 2. GRAMMAR CORRECTIONS — never affect "correct".
 - "corrected_sentence": the learner's sentence with grammar, spelling and

@@ -1277,6 +1277,11 @@ func TestClient_GradeSentences(t *testing.T) {
 		for _, rule := range []string{"USAGE VERDICT", "meta-sentence", "restates or defines", "DIFFERENT sense", "Filled placeholders", "GRAMMAR CORRECTIONS", "never affect \"correct\"", "corrected_sentence", "grammar_note"} {
 			assert.Contains(t, req.Messages[0].Content, rule)
 		}
+		// A small slip in the expression's own form (article, particle,
+		// agreement) is a grammar correction, not a usage error.
+		assert.Contains(t, req.Messages[0].Content, "Small slips in the FORM of the expression itself")
+		assert.Contains(t, req.Messages[0].Content, "When in doubt between a form slip and a usage error, judge the usage")
+		assert.NotContains(t, req.Messages[0].Content, "wrong grammar pattern that breaks its meaning")
 		var items []gradeSentenceItem
 		require.NoError(t, json.Unmarshal([]byte(req.Messages[1].Content), &items))
 		assert.Equal(t, []gradeSentenceItem{
