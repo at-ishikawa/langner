@@ -901,14 +901,14 @@ describe("VocabularyQuizPage Word → Sentence", () => {
     store.setSentenceFlashcards(cards);
   }
 
-  it("prompts with the word, its meaning and its pronunciation, and keeps the model sentence for feedback", async () => {
+  it("prompts with only the word and its pronunciation, and keeps the meaning and model sentence for feedback", async () => {
     seedSentences([
       sentenceCard(BigInt(11), "break the ice", "to make people feel relaxed", { text: "He told a joke to break the ice." }),
     ]);
     renderPage();
 
     expect(screen.getByTestId("sentence-prompt-word")).toHaveTextContent("break the ice");
-    expect(screen.getByTestId("sentence-prompt-meaning")).toHaveTextContent("to make people feel relaxed");
+    expect(screen.queryByText("to make people feel relaxed")).not.toBeInTheDocument();
     expect(await screen.findByLabelText("Play pronunciation of break the ice")).toBeInTheDocument();
     expect(screen.getByText("Your sentence")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Write a sentence that uses the word")).toBeInTheDocument();

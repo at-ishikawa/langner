@@ -7,16 +7,13 @@ Then("the feedback interval shows {int}", async ({ page }, value: number) => {
   await expect(page.getByRole("spinbutton").first()).toHaveValue(String(value));
 });
 
-// A Word → Sentence question shows the word (with its pronunciation) and its
-// meaning, and asks for a sentence.
-Then(
-  "I am asked to use {string} meaning {string}",
-  async ({ page }, word: string, meaning: string) => {
-    await expect(page.getByTestId("sentence-prompt-word")).toHaveText(word);
-    await expect(page.getByTestId("sentence-prompt-meaning")).toHaveText(meaning);
-    await expect(page.getByPlaceholder("Write a sentence that uses the word")).toBeVisible();
-  },
-);
+// A Word → Sentence question shows only the word (with its pronunciation) and
+// asks for a sentence; its meaning stays hidden until feedback.
+Then("I am asked to use {string}", async ({ page }, word: string) => {
+  await expect(page.getByTestId("sentence-prompt-word")).toHaveText(word);
+  await expect(page.getByTestId("sentence-prompt-meaning")).toHaveCount(0);
+  await expect(page.getByPlaceholder("Write a sentence that uses the word")).toBeVisible();
+});
 
 function sentenceCard(page: Page, word: string) {
   return page
@@ -61,7 +58,7 @@ Then(
 Then("the relearn card asks for a sentence with {string}", async ({ page }, word: string) => {
   await expect(page.getByText("Word → Sentence — use the word in a sentence")).toBeVisible();
   await expect(page.getByTestId("relearn-prompt")).toHaveText(word);
-  await expect(page.getByTestId("relearn-sentence-meaning")).toBeVisible();
+  await expect(page.getByTestId("relearn-sentence-meaning")).toHaveCount(0);
 });
 
 Then(

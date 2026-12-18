@@ -1,7 +1,7 @@
 Feature: Word → Sentence
   "Notebook words" can ask Word → Sentence: the learner sees a word they
-  already answered correctly in Word → Meaning, with its meaning, and writes a
-  sentence that uses it. The usage decides correct or incorrect; grammar
+  already answered correctly in Word → Meaning (without its meaning, which shows
+  in feedback) and writes a sentence that uses it in its sense. The usage decides correct or incorrect; grammar
   mistakes elsewhere are corrected but don't fail the answer. A miss comes back
   in Relearn. (The e2e mock grader accepts a sentence of at least four words
   that contains the word or a regular form of it, rejects a sentence about the
@@ -30,10 +30,10 @@ Feature: Word → Sentence
     And I start the quiz
 
     Then I should be on the vocabulary quiz page
-    And I am asked to use "break the ice" meaning "a way to start a conversation in a social setting"
+    And I am asked to use "break the ice"
     When I type the answer "she told a funny story to break the ice at the party"
     And I submit my answer
-    Then I am asked to use "lose one's temper" meaning "to become angry"
+    Then I am asked to use "lose one's temper"
     When I type the answer "I learned the word lose one's temper today."
     And I submit my answer
 

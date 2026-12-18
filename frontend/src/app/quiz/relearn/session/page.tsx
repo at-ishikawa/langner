@@ -236,7 +236,7 @@ export default function RelearnSessionPage() {
 
   // Each single card mirrors the quiz type it was failed in: reverse produces
   // the word from the meaning; recognition recalls the meaning from the word;
-  // sentence shows the word and its meaning and asks for a sentence using it.
+  // sentence shows only the word and asks for a sentence using it in its sense.
   // (Etymology-origin misses are grouped into origin family posts above.)
   const isReverse = current.sourceQuizType === QuizType.REVERSE;
   const isSentence = current.sourceQuizType === QuizType.SENTENCE;
@@ -298,14 +298,8 @@ export default function RelearnSessionPage() {
           {!isReverse && <PronounceButton text={current.entry} />}
         </Box>
 
-        {/* Sentence shows the meaning of the word to use; its examples are the
-            model sentences, shown only in feedback. */}
-        {isSentence && (
-          <Text mt={2} fontSize="md" textAlign="center" color="fg.muted" data-testid="relearn-sentence-meaning">
-            {current.meaning}
-          </Text>
-        )}
-
+        {/* Sentence shows only the word: its meaning and its examples (the
+            model sentences) appear only in feedback. */}
         {/* Hints: examples for recognition, masked contexts for reverse. */}
         {!isReverse && !isSentence && current.examples.length > 0 && (
           <Box mt={3} display="flex" flexDirection="column" gap={1}>

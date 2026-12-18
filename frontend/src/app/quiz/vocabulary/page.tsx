@@ -684,18 +684,16 @@ export default function VocabularyQuizPage() {
           )}
           {current.direction === "sentence" ? (
             <>
-              {/* Word → Sentence shows the word and its meaning: the learner
-                  writes a sentence that uses the word, so hearing it leaks
-                  nothing. The model sentences stay hidden until feedback. */}
+              {/* Word → Sentence shows only the word: the learner recalls
+                  its meaning and writes a sentence that uses it in that sense,
+                  so hearing the word leaks nothing. The meaning and the model
+                  sentences stay hidden until feedback. */}
               <Box display="flex" alignItems="center" justifyContent="center" gap={2}>
                 <Heading size="xl" textAlign="center" data-testid="sentence-prompt-word">
                   {current.card.entry}
                 </Heading>
                 <PronounceButton text={current.card.entry} size="sm" />
               </Box>
-              <Text fontSize="md" textAlign="center" color="fg.muted" data-testid="sentence-prompt-meaning">
-                {current.card.meaning}
-              </Text>
             </>
           ) : current.direction === "standard" ? (
             <>

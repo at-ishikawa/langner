@@ -50,8 +50,8 @@ func sentenceDue(history notebook.ExpressionIndex, card Card) bool {
 // sections) the learner picked. excludeStandard / excludeReverse leave out every
 // word the session's Word → Meaning / Meaning → Word part asks (loaded with
 // includeUnstudied, like those parts), so one session asks a word in one mode
-// only: a sentence prompt shows both the word and its meaning, the answers of
-// the other two modes.
+// only: a sentence prompt shows the word (the answer of Meaning → Word) and its
+// feedback reveals the meaning (the answer of Word → Meaning).
 func (s *Service) LoadSentenceCards(userID int64, notebookIDs []string, includeUnstudied bool, sectionTitlesByID map[string][]string, excludeStandard, excludeReverse bool) ([]Card, error) {
 	exclude := make(map[string]struct{})
 	if excludeStandard {

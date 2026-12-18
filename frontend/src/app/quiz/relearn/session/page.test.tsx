@@ -279,7 +279,8 @@ describe("RelearnSessionPage", () => {
 
       expect(screen.getByText("Word → Sentence — use the word in a sentence")).toBeInTheDocument();
       expect(screen.getByTestId("relearn-prompt")).toHaveTextContent("break the ice");
-      expect(screen.getByTestId("relearn-sentence-meaning")).toHaveTextContent("to make people feel relaxed");
+      // The meaning stays hidden while the learner writes.
+      expect(screen.queryByText("to make people feel relaxed")).not.toBeInTheDocument();
       expect(await screen.findByLabelText("Play pronunciation of break the ice")).toBeInTheDocument();
       expect(screen.queryByText("He told a joke to break the ice.")).not.toBeInTheDocument();
 
