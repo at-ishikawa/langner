@@ -28,7 +28,7 @@ import { LearningStatusBadge } from "@/components/LearningStatusBadge";
 import { PdfPreviewModal } from "@/components/PdfPreviewModal";
 import { formatReviewDate } from "@/lib/formatReviewDate";
 import { highlightExpression } from "@/lib/highlight";
-import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
+import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTypeLabels";
 import { RootPronounceButton, isSpokenPart } from "@/components/RootPronounceButton";
 
 type OriginPartsMap = Map<string, { parts: EtymologyOriginPart[]; etymologyNotebookId: string }>;
@@ -58,6 +58,7 @@ const filterOptions: { value: StatusFilter; label: string }[] = [
 const SKIPPED_TYPE_LABELS: Record<string, string> = {
   notebook: WORD_TO_MEANING,
   reverse: MEANING_TO_WORD,
+  sentence: WORD_TO_SENTENCE,
   freeform: "Freeform",
   etymology_breakdown: "Etym. Breakdown",
   etymology_assembly: "Etym. Assembly",
@@ -571,6 +572,7 @@ const VOCAB_SKIP_TYPES: { key: string; label: string; quizType: QuizType }[] = [
   { key: "notebook", label: "Standard", quizType: QuizType.STANDARD },
   { key: "reverse", label: "Reverse", quizType: QuizType.REVERSE },
   { key: "freeform", label: "Freeform", quizType: QuizType.FREEFORM },
+  { key: "sentence", label: WORD_TO_SENTENCE, quizType: QuizType.SENTENCE },
 ];
 
 // groupDefinitionsByConcept collapses concept member rows into a single

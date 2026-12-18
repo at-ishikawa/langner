@@ -1,9 +1,10 @@
 import { Badge } from "@chakra-ui/react";
-import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
+import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTypeLabels";
 
 const LABEL: Record<string, string> = {
   notebook: WORD_TO_MEANING,
   reverse: MEANING_TO_WORD,
+  sentence: WORD_TO_SENTENCE,
   freeform: "Freeform",
   etymology_breakdown: "Etym · Breakdown",
   etymology_assembly: "Etym · Assembly",
@@ -14,6 +15,7 @@ const LABEL: Record<string, string> = {
 const PALETTE: Record<string, string> = {
   notebook: "blue",
   reverse: "purple",
+  sentence: "cyan",
   freeform: "teal",
   etymology_breakdown: "orange",
   etymology_assembly: "orange",

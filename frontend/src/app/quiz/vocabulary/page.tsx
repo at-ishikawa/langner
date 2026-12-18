@@ -12,11 +12,13 @@ import {
 } from "@chakra-ui/react";
 import {
   quizClient,
+  messageForActionError,
   messageForRpcError,
   type SubmitAnswerResponse,
   type SubmitReverseAnswerResponse,
+  type SubmitSentenceAnswerResponse,
 } from "@/lib/client";
-import { useQuizStore, type Flashcard, type ReverseFlashcard } from "@/store/quizStore";
+import { useQuizStore, type Flashcard, type ReverseFlashcard, type SentenceFlashcard } from "@/store/quizStore";
 import { useRootFamilyStore } from "@/store/rootFamilyStore";
 import RootFamilyRoundCard from "@/components/RootFamilyRoundCard";
 import { QuizScaffold } from "@/components/QuizScaffold";
@@ -24,15 +26,16 @@ import { AnswerInput } from "@/components/AnswerInput";
 import { BatchFeedback } from "@/components/BatchFeedback";
 import { PronounceButton } from "@/components/PronounceButton";
 import type { ResultItem } from "@/components/QuizResultCard";
-import { standardResultToItem, reverseResultToItem } from "@/lib/quizResultItems";
+import { standardResultToItem, reverseResultToItem, sentenceResultToItem } from "@/lib/quizResultItems";
 import { useQuizResultActions } from "@/lib/useQuizResultActions";
 import { responseTimeSince } from "@/lib/responseTime";
 import { highlightExpression } from "@/lib/highlight";
-import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
+import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTypeLabels";
 import { blockSession } from "@/lib/sessionMix";
 
 // The Notebook words session: Standard cards (see a word, type its meaning),
-// Reverse cards (see a meaning, type the word) and Roots rounds (sort words by
+// Reverse cards (see a meaning, type the word), Sentence cards (see a word and
+// its meaning, write a sentence that uses it) and Roots rounds (sort words by
 // their root, name it), any mix in one session. Each answer goes to its own
 // part's RPC and is logged under its own quiz type (Roots per root family).
 //
@@ -56,7 +59,8 @@ type QuizPhase =
 
 type SessionCard =
   | { direction: "standard"; card: Flashcard }
-  | { direction: "reverse"; card: ReverseFlashcard };
+  | { direction: "reverse"; card: ReverseFlashcard }
+  | { direction: "sentence"; card: SentenceFlashcard };
 
 interface AnswerFields {
   answer: string;
@@ -67,7 +71,8 @@ interface AnswerFields {
 
 type StandardAnswer = AnswerFields & { direction: "standard"; card: Flashcard };
 type ReverseAnswer = AnswerFields & { direction: "reverse"; card: ReverseFlashcard };
-type BufferedAnswer = StandardAnswer | ReverseAnswer;
+type SentenceAnswer = AnswerFields & { direction: "sentence"; card: SentenceFlashcard };
+type BufferedAnswer = StandardAnswer | ReverseAnswer | SentenceAnswer;
 
 // PendingBatch is one feedback batch on its way to the server. A direction's
 // responses are kept as soon as its RPC succeeds, so retrying after a partial
@@ -77,6 +82,7 @@ interface PendingBatch {
   answers: BufferedAnswer[];
   standard?: SubmitAnswerResponse[];
   reverse?: SubmitReverseAnswerResponse[];
+  sentence?: SubmitSentenceAnswerResponse[];
 }
 
 interface RetrySlot {
@@ -85,12 +91,13 @@ interface RetrySlot {
 }
 
 interface BatchRef {
-  quizType: "standard" | "reverse";
+  quizType: "standard" | "reverse" | "sentence";
   index: number; // into results / reverseResults
 }
 
 const isStandard = (a: BufferedAnswer): a is StandardAnswer => a.direction === "standard";
 const isReverse = (a: BufferedAnswer): a is ReverseAnswer => a.direction === "reverse";
+const isSentence = (a: BufferedAnswer): a is SentenceAnswer => a.direction === "sentence";
 
 function standardRequest(a: StandardAnswer) {
   return {
@@ -114,6 +121,16 @@ function reverseRequest(a: ReverseAnswer) {
   };
 }
 
+function sentenceRequest(a: SentenceAnswer) {
+  return {
+    noteId: a.card.noteId,
+    sentence: a.answer,
+    responseTimeMs: a.responseTimeMs,
+    isSkipped: a.isSkipped ?? false,
+    notebookName: a.card.notebookName,
+  };
+}
+
 // expectAll fails a batch whose response doesn't answer every request, so a
 // short reply is reported instead of leaving answers silently ungraded.
 function expectAll<T>(responses: T[], sent: number): T[] {
@@ -127,13 +144,16 @@ export default function VocabularyQuizPage() {
   const router = useRouter();
   const flashcards = useQuizStore((s) => s.flashcards);
   const reverseFlashcards = useQuizStore((s) => s.reverseFlashcards);
+  const sentenceFlashcards = useQuizStore((s) => s.sentenceFlashcards);
   const quizType = useQuizStore((s) => s.quizType);
   const currentIndex = useQuizStore((s) => s.currentIndex);
   const results = useQuizStore((s) => s.results);
   const reverseResults = useQuizStore((s) => s.reverseResults);
+  const sentenceResults = useQuizStore((s) => s.sentenceResults);
   const feedbackInterval = useQuizStore((s) => s.feedbackInterval);
   const submitResult = useQuizStore((s) => s.submitResult);
   const submitReverseResult = useQuizStore((s) => s.submitReverseResult);
+  const submitSentenceResult = useQuizStore((s) => s.submitSentenceResult);
   const nextCard = useQuizStore((s) => s.nextCard);
   const sessionPlan = useQuizStore((s) => s.sessionPlan);
   const rounds = useRootFamilyStore((s) => s.rounds);
@@ -145,8 +165,10 @@ export default function VocabularyQuizPage() {
   const { cards, roundOrder, roundSlots } = useMemo(() => {
     const standard = quizType === "standard" || combined ? flashcards : [];
     const reverse = quizType === "reverse" || combined ? reverseFlashcards : [];
-    const counts = { standard: standard.length, reverse: reverse.length, roots: rounds.length };
-    const plan = sessionPlan.length === counts.standard + counts.reverse + counts.roots ? sessionPlan : blockSession(counts);
+    const sentence = sentenceFlashcards;
+    const counts = { standard: standard.length, reverse: reverse.length, sentence: sentence.length, roots: rounds.length };
+    const plan =
+      sessionPlan.length === counts.standard + counts.reverse + counts.sentence + counts.roots ? sessionPlan : blockSession(counts);
     const order: SessionCard[] = [];
     const roundIdx: number[] = [];
     const slots: number[] = [];
@@ -156,12 +178,14 @@ export default function VocabularyQuizPage() {
         slots.push(order.length);
       } else if (step.kind === "standard") {
         order.push({ direction: "standard", card: standard[step.index] });
+      } else if (step.kind === "sentence") {
+        order.push({ direction: "sentence", card: sentence[step.index] });
       } else {
         order.push({ direction: "reverse", card: reverse[step.index] });
       }
     }
     return { cards: order, roundOrder: roundIdx, roundSlots: slots };
-  }, [quizType, combined, flashcards, reverseFlashcards, rounds.length, sessionPlan]);
+  }, [quizType, combined, flashcards, reverseFlashcards, sentenceFlashcards, rounds.length, sessionPlan]);
 
   // A session that opens with a Roots round starts on it.
   const [phase, setPhase] = useState<QuizPhase>(() => (roundSlots[0] === 0 ? "roots" : "answering"));
@@ -201,9 +225,11 @@ export default function VocabularyQuizPage() {
       batchRefs.map((ref) =>
         ref.quizType === "standard"
           ? standardResultToItem(results[ref.index], ref.index)
-          : reverseResultToItem(reverseResults[ref.index], ref.index),
+          : ref.quizType === "sentence"
+            ? sentenceResultToItem(sentenceResults[ref.index], ref.index)
+            : reverseResultToItem(reverseResults[ref.index], ref.index),
       ),
-    [batchRefs, results, reverseResults],
+    [batchRefs, results, reverseResults, sentenceResults],
   );
 
   if (cards.length === 0 && rounds.length === 0) return null;
@@ -218,14 +244,38 @@ export default function VocabularyQuizPage() {
   const current = cards[currentIndex];
   const isFinalCard = currentIndex + 1 >= cards.length;
   // Results are labeled with their kind when the session mixes kinds.
-  const labelKinds = combined || (cards.length > 0 && rounds.length > 0);
+  const kindCount = new Set([...cards.map((c) => c.direction), ...(rounds.length > 0 ? ["roots"] : [])]).size;
+  const labelKinds = combined || kindCount > 1;
 
   const commitBatch = (batch: PendingBatch) => {
     const refs: BatchRef[] = [];
     let s = 0;
     let r = 0;
+    let w = 0;
     for (const a of batch.answers) {
-      if (isStandard(a)) {
+      if (isSentence(a)) {
+        const res = batch.sentence![w++];
+        refs.push({ quizType: "sentence", index: useQuizStore.getState().sentenceResults.length });
+        submitSentenceResult({
+          noteId: a.card.noteId,
+          // An unsaved answer's response carries no card, so show the word the
+          // learner was asked to use.
+          entry: res.error ? a.card.entry : res.entry,
+          originalEntry: a.card.originalEntry,
+          meaning: res.error ? a.card.meaning : res.meaning,
+          answer: a.answer,
+          correct: res.correct,
+          reason: res.reason,
+          correctedSentence: res.correctedSentence,
+          grammarNote: res.grammarNote,
+          examples: res.error ? a.card.examples : res.examples,
+          wordDetail: res.wordDetail,
+          learnedAt: res.learnedAt || undefined,
+          attemptId: res.attemptId || undefined,
+          senseId: res.senseId || undefined,
+          saveError: res.error || undefined,
+        });
+      } else if (isStandard(a)) {
         const res = batch.standard![s++];
         refs.push({ quizType: "standard", index: useQuizStore.getState().results.length });
         submitResult({
@@ -301,8 +351,9 @@ export default function VocabularyQuizPage() {
     setError(null);
     const standardAnswers = batch.answers.filter(isStandard);
     const reverseAnswers = batch.answers.filter(isReverse);
+    const sentenceAnswers = batch.answers.filter(isSentence);
     // A direction with no answers in this batch (or already graded) sends nothing.
-    const [standardRes, reverseRes] = await Promise.allSettled([
+    const [standardRes, reverseRes, sentenceRes] = await Promise.allSettled([
       batch.standard || standardAnswers.length === 0
         ? Promise.resolve(batch.standard ?? [])
         : quizClient
@@ -313,15 +364,26 @@ export default function VocabularyQuizPage() {
         : quizClient
             .batchSubmitReverseAnswers({ answers: reverseAnswers.map(reverseRequest) })
             .then((res) => expectAll(res.responses, reverseAnswers.length)),
+      batch.sentence || sentenceAnswers.length === 0
+        ? Promise.resolve(batch.sentence ?? [])
+        : quizClient
+            .batchSubmitSentenceAnswers({ answers: sentenceAnswers.map(sentenceRequest) })
+            .then((res) => expectAll(res.responses, sentenceAnswers.length)),
     ]);
     if (standardRes.status === "fulfilled") batch.standard = standardRes.value;
     if (reverseRes.status === "fulfilled") batch.reverse = reverseRes.value;
+    if (sentenceRes.status === "fulfilled") batch.sentence = sentenceRes.value;
 
     const failures: string[] = [];
-    for (const [label, res] of [[WORD_TO_MEANING, standardRes], [MEANING_TO_WORD, reverseRes]] as const) {
+    for (const [label, res] of [
+      [WORD_TO_MEANING, standardRes],
+      [MEANING_TO_WORD, reverseRes],
+      [WORD_TO_SENTENCE, sentenceRes],
+    ] as const) {
       if (res.status === "rejected") {
-        const message = messageForRpcError(res.reason, "Couldn't grade your answers. Try again.");
-        failures.push(combined ? `${label}: ${message}` : message);
+        // A Word → Sentence failure comes with its error code (SNT-1xx), shown as is.
+        const message = messageForActionError(res.reason, messageForRpcError(res.reason, "Couldn't grade your answers. Try again."));
+        failures.push(labelKinds ? `${label}: ${message}` : message);
       }
     }
     if (failures.length > 0) {
@@ -389,7 +451,9 @@ export default function VocabularyQuizPage() {
     recordAndAdvance(
       current.direction === "standard"
         ? { ...fields, direction: "standard", card: current.card }
-        : { ...fields, direction: "reverse", card: current.card },
+        : current.direction === "sentence"
+          ? { ...fields, direction: "sentence", card: current.card }
+          : { ...fields, direction: "reverse", card: current.card },
     );
   };
 
@@ -611,10 +675,29 @@ export default function VocabularyQuizPage() {
               textAlign="center"
               data-testid="quiz-direction"
             >
-              {current.direction === "standard" ? `${WORD_TO_MEANING} · type the meaning` : `${MEANING_TO_WORD} · type the word`}
+              {current.direction === "standard"
+                ? `${WORD_TO_MEANING} · type the meaning`
+                : current.direction === "sentence"
+                  ? `${WORD_TO_SENTENCE} · write a sentence`
+                  : `${MEANING_TO_WORD} · type the word`}
             </Text>
           )}
-          {current.direction === "standard" ? (
+          {current.direction === "sentence" ? (
+            <>
+              {/* Word → Sentence shows the word and its meaning: the learner
+                  writes a sentence that uses the word, so hearing it leaks
+                  nothing. The model sentences stay hidden until feedback. */}
+              <Box display="flex" alignItems="center" justifyContent="center" gap={2}>
+                <Heading size="xl" textAlign="center" data-testid="sentence-prompt-word">
+                  {current.card.entry}
+                </Heading>
+                <PronounceButton text={current.card.entry} size="sm" />
+              </Box>
+              <Text fontSize="md" textAlign="center" color="fg.muted" data-testid="sentence-prompt-meaning">
+                {current.card.meaning}
+              </Text>
+            </>
+          ) : current.direction === "standard" ? (
             <>
               {/* Standard is a recognition card: the word is the prompt, so
                   hearing it leaks nothing (on a Reverse card the word is the
@@ -665,13 +748,21 @@ export default function VocabularyQuizPage() {
 
           <AnswerInput
             ref={inputRef}
-            label={current.direction === "standard" ? "Meaning" : "Word"}
+            label={
+              current.direction === "standard" ? "Meaning" : current.direction === "sentence" ? "Your sentence" : "Word"
+            }
             value={answer}
             onChange={setAnswer}
             onKeyDown={handleKeyDown}
             onSubmit={handleSubmit}
             onSkip={handleSkip}
-            placeholder={current.direction === "standard" ? "Type your answer" : "Type the word"}
+            placeholder={
+              current.direction === "standard"
+                ? "Type your answer"
+                : current.direction === "sentence"
+                  ? "Write a sentence that uses the word"
+                  : "Type the word"
+            }
           />
         </VStack>
       )}

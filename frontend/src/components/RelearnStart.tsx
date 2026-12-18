@@ -11,7 +11,7 @@ import {
   type RelearnRootFamilyRound,
 } from "@/lib/client";
 import { relearnCountLabel, useRelearnStore } from "@/store/relearnStore";
-import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
+import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTypeLabels";
 
 // The look-back window, in whole hours: the server accepts 1..MAX_WINDOW_HOURS
 // (rejecting anything else with RLN-104) and uses DEFAULT_WINDOW_HOURS for 0.
@@ -22,17 +22,18 @@ const QUICK_PICKS = [6, 12, 24, 48, 168];
 export const WINDOW_STORAGE_KEY = "langner.relearnWindowHours";
 
 // A Relearn session can be narrowed to the quiz types the misses came from,
-// like the Notebook words parts. A missed word is Reverse or Grammar when it
-// was missed there, else Standard (recognition); Roots are the root families
-// missed in the Roots quiz.
-export type RelearnPart = "standard" | "reverse" | "grammar" | "roots";
+// like the Notebook words parts. A missed word is Reverse, Sentence or Grammar
+// when it was missed there, else Standard (recognition); Roots are the root
+// families missed in the Roots quiz.
+export type RelearnPart = "standard" | "reverse" | "sentence" | "grammar" | "roots";
 const relearnParts: { key: RelearnPart; title: string }[] = [
   { key: "standard", title: WORD_TO_MEANING },
   { key: "reverse", title: MEANING_TO_WORD },
+  { key: "sentence", title: WORD_TO_SENTENCE },
   { key: "grammar", title: "Grammar" },
   { key: "roots", title: "Roots" },
 ];
-const ALL_PARTS: Record<RelearnPart, boolean> = { standard: true, reverse: true, grammar: true, roots: true };
+const ALL_PARTS: Record<RelearnPart, boolean> = { standard: true, reverse: true, sentence: true, grammar: true, roots: true };
 // PARTS_STORAGE_KEY remembers the learner's last choice on this device.
 export const PARTS_STORAGE_KEY = "langner.relearnParts";
 
@@ -40,6 +41,7 @@ export const PARTS_STORAGE_KEY = "langner.relearnParts";
 export function cardPart(card: RelearnCard): RelearnPart {
   if (card.sourceQuizType === QuizType.REVERSE) return "reverse";
   if (card.sourceQuizType === QuizType.GRAMMAR) return "grammar";
+  if (card.sourceQuizType === QuizType.SENTENCE) return "sentence";
   return "standard";
 }
 
@@ -169,6 +171,7 @@ export default function RelearnStart() {
   const partCount: Record<RelearnPart, number> = {
     standard: cards.filter((c) => cardPart(c) === "standard").length,
     reverse: cards.filter((c) => cardPart(c) === "reverse").length,
+    sentence: cards.filter((c) => cardPart(c) === "sentence").length,
     grammar: cards.filter((c) => cardPart(c) === "grammar").length,
     roots: rootRounds.reduce((n, r) => n + r.targets.length, 0),
   };

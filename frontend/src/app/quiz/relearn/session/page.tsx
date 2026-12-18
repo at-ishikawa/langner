@@ -19,10 +19,11 @@ import { RelearnGrammarPost } from "@/components/RelearnGrammarPost";
 import { RelearnOriginPost } from "@/components/RelearnOriginPost";
 import RootFamilyRoundCard from "@/components/RootFamilyRoundCard";
 import { YourAnswer } from "@/components/YourAnswer";
+import { SentenceFeedback } from "@/components/SentenceFeedback";
 import { relearnCountLabel, rootFamilyRetryItems, useRelearnStore } from "@/store/relearnStore";
 import { rootFamilyKeyId } from "@/lib/rootFamily";
 import RelearnContext from "@/components/RelearnContext";
-import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
+import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTypeLabels";
 
 // sourceLabel names which quiz produced the wrong answer that pooled this card —
 // and, now that relearn mirrors that quiz, which format it is presented in.
@@ -30,6 +31,8 @@ function sourceLabel(source: QuizType): string {
   switch (source) {
     case QuizType.REVERSE:
       return `${MEANING_TO_WORD} — recall the word`;
+    case QuizType.SENTENCE:
+      return `${WORD_TO_SENTENCE} — use the word in a sentence`;
     default:
       return `${WORD_TO_MEANING} — recall the meaning`;
   }
@@ -232,12 +235,18 @@ export default function RelearnSessionPage() {
   const current = front.card;
 
   // Each single card mirrors the quiz type it was failed in: reverse produces
-  // the word from the meaning; recognition recalls the meaning from the word.
+  // the word from the meaning; recognition recalls the meaning from the word;
+  // sentence shows the word and its meaning and asks for a sentence using it.
   // (Etymology-origin misses are grouped into origin family posts above.)
   const isReverse = current.sourceQuizType === QuizType.REVERSE;
+  const isSentence = current.sourceQuizType === QuizType.SENTENCE;
   const promptText = isReverse ? current.meaning : current.entry;
-  const answerLabel = isReverse ? "The word" : "Your meaning";
-  const answerPlaceholder = isReverse ? "Type the word" : "Type the meaning";
+  const answerLabel = isReverse ? "The word" : isSentence ? "Your sentence" : "Your meaning";
+  const answerPlaceholder = isReverse
+    ? "Type the word"
+    : isSentence
+      ? "Write a sentence that uses the word"
+      : "Type the meaning";
 
   const submit = async (isSkipped: boolean) => {
     setSubmitting(true);
@@ -252,7 +261,8 @@ export default function RelearnSessionPage() {
       });
       setFeedback(res);
     } catch (err) {
-      setError(messageForRpcError(err, "Grading failed. Please try again."));
+      // A Word → Sentence failure comes with its error code (SNT-1xx), shown as is.
+      setError(messageForActionError(err, messageForRpcError(err, "Grading failed. Please try again.")));
       setPhase("answering");
     } finally {
       setSubmitting(false);
@@ -288,8 +298,16 @@ export default function RelearnSessionPage() {
           {!isReverse && <PronounceButton text={current.entry} />}
         </Box>
 
+        {/* Sentence shows the meaning of the word to use; its examples are the
+            model sentences, shown only in feedback. */}
+        {isSentence && (
+          <Text mt={2} fontSize="md" textAlign="center" color="fg.muted" data-testid="relearn-sentence-meaning">
+            {current.meaning}
+          </Text>
+        )}
+
         {/* Hints: examples for recognition, masked contexts for reverse. */}
-        {!isReverse && current.examples.length > 0 && (
+        {!isReverse && !isSentence && current.examples.length > 0 && (
           <Box mt={3} display="flex" flexDirection="column" gap={1}>
             {current.examples.map((ex, i) => (
               <Text key={i} fontSize="sm" color="fg.muted">
@@ -354,21 +372,40 @@ export default function RelearnSessionPage() {
               onOverride={() => setOverride(!feedback.correct)}
               onUndo={() => setOverride(null)}
             >
-              {/* The vocabulary feedback order of every quiz (see
-                  QuizResultCard): the expected answer — the meaning when
-                  recognizing, the word when recalling — then the other side,
-                  then what the learner typed. */}
-              <FeedbackLines
-                isReverse={isReverse}
-                entry={current.entry}
-                meaning={feedback.meaning || current.meaning}
-                pronunciation={feedback.wordDetail?.pronunciation}
-                answer={answer}
-              />
-              {feedback.reason && (
-                <Text fontSize="sm" fontStyle="italic" color="fg.muted">
-                  {feedback.reason}
-                </Text>
+              {isSentence ? (
+                // The Word → Sentence feedback of the quiz (see
+                // QuizResultCard): the word and its meaning, the sentence with
+                // its grammar corrections and the usage reason, a model sentence.
+                <SentenceFeedback
+                  entry={current.entry}
+                  meaning={feedback.meaning || current.meaning}
+                  pronunciation={feedback.wordDetail?.pronunciation}
+                  sentence={answer}
+                  correctedSentence={feedback.correctedSentence}
+                  grammarNote={feedback.grammarNote}
+                  reason={feedback.reason}
+                  correct={override ?? feedback.correct}
+                  modelSentence={current.examples[0]}
+                />
+              ) : (
+                <>
+                  {/* The vocabulary feedback order of every quiz (see
+                      QuizResultCard): the expected answer — the meaning when
+                      recognizing, the word when recalling — then the other side,
+                      then what the learner typed. */}
+                  <FeedbackLines
+                    isReverse={isReverse}
+                    entry={current.entry}
+                    meaning={feedback.meaning || current.meaning}
+                    pronunciation={feedback.wordDetail?.pronunciation}
+                    answer={answer}
+                  />
+                  {feedback.reason && (
+                    <Text fontSize="sm" fontStyle="italic" color="fg.muted">
+                      {feedback.reason}
+                    </Text>
+                  )}
+                </>
               )}
               <RelearnContext
                 entry={current.entry}

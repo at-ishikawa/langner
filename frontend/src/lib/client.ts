@@ -145,6 +145,10 @@ export type {
   RelearnRootFamilyRound,
   SubmitRelearnRootFamilyRoundResponse,
   RootFamilyOverrideValues,
+  SentenceCard,
+  SentenceReviewCounts,
+  SubmitSentenceAnswerRequest,
+  SubmitSentenceAnswerResponse,
 } from "@/gen-protos/api/v1/quiz_pb";
 
 export { QuizType } from "@/gen-protos/api/v1/quiz_pb";
