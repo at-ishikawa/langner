@@ -54,3 +54,24 @@ func TestPronunciationCodes(t *testing.T) {
 		})
 	}
 }
+
+// TestSentenceCodes pins what the learner reads when Word → Sentence fails: the
+// cause they can fix (add or update a key, try again) comes with the code.
+func TestSentenceCodes(t *testing.T) {
+	const summary = "Couldn't check your sentences."
+	tests := []struct {
+		code Code
+		want string
+	}{
+		{code: SentenceGradeFailed, want: summary + " Checking them failed — try again in a moment. (Error SNT-102)"},
+		{code: SentenceNoKey, want: summary + " Add an LLM API key in Settings to grade answers. (Error SNT-103)"},
+		{code: SentenceKeyNoCredits, want: summary + " Your API key has no remaining credits — update it in Settings. (Error SNT-104)"},
+		{code: SentenceKeyInvalid, want: summary + " Your API key was rejected — update it in Settings. (Error SNT-105)"},
+		{code: SentenceSaveFailed, want: summary + " (Error SNT-106)"},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.code), func(t *testing.T) {
+			assert.Equal(t, tt.want, Message(summary, tt.code))
+		})
+	}
+}

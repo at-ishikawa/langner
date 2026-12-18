@@ -210,6 +210,29 @@ const (
 	PronunciationPlaybackFailed Code = "PRN-107"
 )
 
+// SNT — Word → Sentence couldn't start, or couldn't check or save sentences.
+const (
+	// SentenceLoadFailed: loading the words due in Word → Sentence (the
+	// notebooks or their learning history) failed.
+	SentenceLoadFailed Code = "SNT-101"
+	// SentenceGradeFailed: the learner's LLM provider failed to grade the
+	// sentences (an outage, a timeout, a response that couldn't be read).
+	SentenceGradeFailed Code = "SNT-102"
+	// SentenceNoKey: the learner has no LLM API key to grade sentences with.
+	SentenceNoKey Code = "SNT-103"
+	// SentenceKeyNoCredits: the provider says the learner's API key has no
+	// remaining credits.
+	SentenceKeyNoCredits Code = "SNT-104"
+	// SentenceKeyInvalid: the provider rejected the learner's API key.
+	SentenceKeyInvalid Code = "SNT-105"
+	// SentenceSaveFailed: a graded sentence couldn't be saved to the learning
+	// history.
+	SentenceSaveFailed Code = "SNT-106"
+	// SentenceNotebookNotFound: a requested notebook doesn't exist or isn't
+	// one the learner can see.
+	SentenceNotebookNotFound Code = "SNT-107"
+)
+
 const (
 	hintRestartQuiz       = "This quiz session has expired — start the quiz again."
 	hintRestartRelearn    = "This Relearn session has expired — start Relearn again."
@@ -234,4 +257,8 @@ var hints = map[Code]string{
 	PronunciationGenerationFailed: "Generating it failed — try again in a moment.",
 	PronunciationKeyNoCredits:     "Your API key has no remaining credits — update it in Settings.",
 	PronunciationKeyInvalid:       "Your API key was rejected — update it in Settings.",
+	SentenceGradeFailed:           "Checking them failed — try again in a moment.",
+	SentenceNoKey:                 "Add an LLM API key in Settings to grade answers.",
+	SentenceKeyNoCredits:          "Your API key has no remaining credits — update it in Settings.",
+	SentenceKeyInvalid:            "Your API key was rejected — update it in Settings.",
 }
