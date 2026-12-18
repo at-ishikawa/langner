@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { RelearnContextScene } from "@/lib/client";
 import type { GraphPrompt } from "@/gen-protos/api/v1/quiz_pb";
 import { RelationGraph } from "./RelationGraph";
+import { highlightExpression } from "@/lib/highlight";
 
 interface RelearnContextProps {
   entry: string;
@@ -13,27 +14,12 @@ interface RelearnContextProps {
   graphContext?: GraphPrompt;
 }
 
-// highlightEntry bolds every case-insensitive occurrence of the expression in a
-// context line so the learner's eye lands on the word, mirroring how the Learn
-// page highlights defined expressions in prose.
+// highlightEntry bolds the expression in a context line so the learner's eye
+// lands on the word, with the same matching every example uses (see
+// highlightExpression: exact first, then an idiom's placeholders and regular
+// inflections).
 export function highlightEntry(text: string, entry: string): ReactNode[] {
-  const trimmed = entry.trim();
-  if (!trimmed) {
-    return [text];
-  }
-  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const parts = text.split(new RegExp(`(${escaped})`, "ig"));
-  return parts.map((part, i) =>
-    part.toLowerCase() === trimmed.toLowerCase() ? (
-      <Text as="span" key={i} fontWeight="bold" color="brand.fg">
-        {part}
-      </Text>
-    ) : (
-      <Text as="span" key={i}>
-        {part}
-      </Text>
-    ),
-  );
+  return highlightExpression(text, [entry]);
 }
 
 // RelearnContext renders the Learn-page context that accompanies a Relearn

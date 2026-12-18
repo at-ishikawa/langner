@@ -27,6 +27,7 @@ import {
 import { LearningStatusBadge } from "@/components/LearningStatusBadge";
 import { PdfPreviewModal } from "@/components/PdfPreviewModal";
 import { formatReviewDate } from "@/lib/formatReviewDate";
+import { highlightExpression } from "@/lib/highlight";
 import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
 import { RootPronounceButton, isSpokenPart } from "@/components/RootPronounceButton";
 
@@ -156,29 +157,6 @@ function findProseContext(
     }
   }
   return null;
-}
-
-function highlightExcerpt(
-  excerpt: string,
-  expression: string,
-): React.ReactNode[] {
-  const regex = new RegExp(
-    `(${expression.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`,
-    "gi",
-  );
-  const parts = excerpt.split(regex);
-  // split() with a capturing group returns matched parts at odd indices
-  return parts.map((part, i) =>
-    i % 2 === 1 ? (
-      <Text as="span" key={i} fontWeight="bold" color="brand.fg">
-        {part}
-      </Text>
-    ) : (
-      <Text as="span" key={i}>
-        {part}
-      </Text>
-    ),
-  );
 }
 
 async function loadEtymologyData(notebookName: string): Promise<OriginPartsMap> {
@@ -570,7 +548,7 @@ function SceneRow({
                         mb={1}
                       >
                         <Text fontSize="xs" color="fg.muted" fontStyle="italic">
-                          {highlightExcerpt(excerpt, word.expression)}
+                          {highlightExpression(excerpt, [word.expression])}
                         </Text>
                       </Box>
                     )}

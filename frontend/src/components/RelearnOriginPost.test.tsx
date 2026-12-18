@@ -105,7 +105,7 @@ describe("RelearnOriginPost", () => {
     });
   });
 
-  it("shows the mark first, then the word, its meaning and the typed answer in the review sheet", async () => {
+  it("shows the mark, then the expected meaning, the word and the typed answer in the review sheet", async () => {
     submitMock.mockResolvedValueOnce(gradeResponse({ correct: false }));
     renderPost(["lib", "liv"]);
 
@@ -116,13 +116,14 @@ describe("RelearnOriginPost", () => {
     const sheet = await screen.findByTestId("relearn-origin-feedback");
     const meaning = await within(sheet).findByTestId("relearn-answer");
     const answer = within(sheet).getByTestId("result-your-answer");
-    const word = within(sheet).getAllByText("liberty")[0];
     expect(answer).toHaveTextContent("your answer · “wrong guess”");
     const mark = within(sheet).getByText("✗ Incorrect");
     expect(within(sheet).queryAllByText(/Incorrect/)).toHaveLength(1);
-    expect(mark.compareDocumentPosition(word) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(word.compareDocumentPosition(meaning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(meaning.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A recognition word expects a meaning, so the meaning leads.
+    const sheetWord = within(sheet).getAllByText("liberty").at(-1)!;
+    expect(mark.compareDocumentPosition(meaning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(meaning.compareDocumentPosition(sheetWord) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sheetWord.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   // A reverse word hides the answer (prompt is the meaning), so the pronounce

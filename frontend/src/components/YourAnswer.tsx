@@ -35,8 +35,9 @@ export function StatusChip({ status }: { status: AnswerStatus }) {
   );
 }
 
-// YourAnswer is the third line of every vocabulary feedback — after the word
-// and its meaning — in both quiz directions: what the learner typed. The
+// YourAnswer is the last line of every vocabulary feedback — after the
+// expected answer and the other side of the card — in both quiz directions:
+// what the learner typed. The
 // correct / incorrect mark of that answer is not repeated here; every feedback
 // box shows it first, at its top (StatusChip, or FeedbackActions' banner). An
 // empty answer (Don't know) shows "(no answer)".

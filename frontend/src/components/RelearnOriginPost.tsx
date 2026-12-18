@@ -133,6 +133,7 @@ export function RelearnOriginPost({
   const remainingCount = orderedKeys.filter((k) => !isDone(k)).length;
   const selected = selectedKey ? results[selectedKey] : undefined;
   const selectedWord = selectedKey ? wordByKey.get(selectedKey) : undefined;
+  const selectedReverse = selectedWord?.originDirection === QuizType.REVERSE;
   const selectedCorrect = selectedKey ? effectiveCorrect(selectedKey) === true : false;
   const selectedOverridden = selectedKey ? selectedKey in overrides : false;
 
@@ -437,21 +438,47 @@ export function RelearnOriginPost({
             )
           )}
 
-          {/* The word is revealed in this review panel (opened after answering),
-              so pronouncing it leaks nothing. */}
-          <Box display="flex" alignItems="center" gap={2}>
-            <Text fontWeight="bold">{selectedWord.entry}</Text>
-            {selected.res.wordDetail?.pronunciation && (
-              <Text fontSize="sm" color="fg.muted" fontFamily="mono">/{selected.res.wordDetail.pronunciation}/</Text>
-            )}
-            <PronounceButton text={selectedWord.entry} />
-          </Box>
-          <Text fontSize="sm" mb={1}>
-            <Text as="span" fontWeight="semibold">Meaning: </Text>
-            <Text as="span" data-testid="relearn-answer">
-              {selected.res.meaning || selectedWord.meaning}
-            </Text>
-          </Text>
+          {/* The vocabulary feedback order of every quiz (see QuizResultCard):
+              the expected answer, in bold — the word for a reverse word, the
+              meaning otherwise — then the other side, then what the learner
+              typed. */}
+          {selectedReverse ? (
+            <>
+              {/* The word is revealed in this review panel (opened after answering),
+                  so pronouncing it leaks nothing. */}
+              <Box display="flex" alignItems="center" gap={2}>
+                <Text fontWeight="bold">{selectedWord.entry}</Text>
+                {selected.res.wordDetail?.pronunciation && (
+                  <Text fontSize="sm" color="fg.muted" fontFamily="mono">/{selected.res.wordDetail.pronunciation}/</Text>
+                )}
+                <PronounceButton text={selectedWord.entry} />
+              </Box>
+              <Text fontSize="sm" mb={1}>
+                <Text as="span" fontWeight="semibold">Meaning: </Text>
+                <Text as="span" data-testid="relearn-answer">
+                  {(selected.res.meaning || selectedWord.meaning).trim() || <Text as="span" color="fg.muted">(no meaning in the notebook)</Text>}
+                </Text>
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text fontSize="sm" mb={1}>
+                <Text as="span" fontWeight="semibold">Meaning: </Text>
+                <Text as="span" fontWeight="bold" data-testid="relearn-answer">
+                  {(selected.res.meaning || selectedWord.meaning).trim() || <Text as="span" color="fg.muted">(no meaning in the notebook)</Text>}
+                </Text>
+              </Text>
+              {/* The word is revealed in this review panel (opened after answering),
+                  so pronouncing it leaks nothing. */}
+              <Box display="flex" alignItems="center" gap={2}>
+                <Text>{selectedWord.entry}</Text>
+                {selected.res.wordDetail?.pronunciation && (
+                  <Text fontSize="sm" color="fg.muted" fontFamily="mono">/{selected.res.wordDetail.pronunciation}/</Text>
+                )}
+                <PronounceButton text={selectedWord.entry} />
+              </Box>
+            </>
+          )}
           <Box mb={1}>
             <YourAnswer answer={selected.answer} />
           </Box>

@@ -87,3 +87,50 @@ describe("highlightExpression", () => {
     expect(nodes).toEqual(["Nothing to see here."]);
   });
 });
+
+describe("highlightExpression idioms", () => {
+  it("bolds an inflected verb and its particle around a someone placeholder", () => {
+    const nodes = highlightExpression("They kicked the noisy guests out after midnight.", ["Kick someone out"]);
+    expect(boldWords(nodes)).toEqual(["kicked", "out"]);
+  });
+
+  it("fills a one's placeholder with a possessive, keeping it plain", () => {
+    const nodes = highlightExpression("She finally spoke her mind at the meeting.", ["speak one's mind"]);
+    // "spoke" is irregular, so only the regular words bold — no guessing.
+    expect(boldWords(nodes)).toEqual([]);
+    const regular = highlightExpression("He always shares his thoughts openly.", ["share one's thoughts"]);
+    expect(boldWords(regular)).toEqual(["shares", "thoughts"]);
+  });
+
+  it("fills an oneself placeholder with a reflexive pronoun", () => {
+    const nodes = highlightExpression("They enjoyed themselves at the party.", ["enjoy oneself"]);
+    expect(boldWords(nodes)).toEqual(["enjoyed"]);
+  });
+
+  it("matches a regular inflection with a doubled consonant or dropped e", () => {
+    expect(boldWords(highlightExpression("He was stepping on everyone's toes.", ["step on someone's toes"]))).toEqual([
+      "stepping",
+      "on",
+      "toes",
+    ]);
+    expect(boldWords(highlightExpression("We are taking a rain check.", ["take a rain check"]))).toEqual([
+      "taking",
+      "a",
+      "rain",
+      "check",
+    ]);
+  });
+
+  it("does not stretch a placeholder across a whole sentence", () => {
+    const nodes = highlightExpression("Kick the ball to the far end of the field and run out.", ["kick someone out"]);
+    expect(boldWords(nodes)).toEqual([]);
+  });
+
+  it("keeps a single word exact", () => {
+    expect(boldWords(highlightExpression("The highs were record-breaking.", ["high"]))).toEqual([]);
+  });
+
+  it("prefers an exact match of the whole phrase", () => {
+    expect(boldWords(highlightExpression("Let's break the ice.", ["break the ice"]))).toEqual(["break the ice"]);
+  });
+});

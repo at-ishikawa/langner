@@ -65,24 +65,33 @@ content in the same order. Prefer one shared component over two copies.
 | Grammar feedback | `GrammarFeedbackCard`, `GrammarCorrectionBody` |
 | Start screens | `app/quiz/page.tsx` (Notebook words, Relearn via `RelearnStart`, Grammar via `GrammarStart`) |
 | Excluded-item management | `app/notebooks/[id]/page.tsx` (words), `app/notebooks/etymology/[id]/page.tsx` (roots), `app/journals/[id]/page.tsx` (grammar) |
+| Bolding a word inside an example sentence | `highlightExpression` in `lib/highlight.tsx` (exact match, then an idiom's placeholders and regular inflections) — used by the quiz prompt, result-card examples, the notebook page and Relearn context. Never write another highlighter. |
 
 ### The vocabulary feedback order (both directions)
 
-Word → Meaning, Meaning → Word, freeform, the summary and the Relearn single
-card all show, top to bottom:
+Word → Meaning, Meaning → Word, freeform, the summary, the Relearn single card
+and the origin card's review sheet all show, top to bottom:
 
 1. the **correct / incorrect mark**, first, at the top of the box, so it is the
    first thing the learner sees (`StatusChip` in `data-testid="result-status"`
    on `QuizResultCard`; the `FeedbackActions` banner on the Relearn single card;
    the sheet header on the origin card),
-2. the **word** (headword, pronounce button, pronunciation / part of speech),
-3. its **meaning** (the expected meaning),
+2. the **expected answer** — what the learner was asked to produce: the
+   **meaning** for Word → Meaning, the **word** for Meaning → Word (and
+   freeform). It is the **only bold line**, and nothing else is appended to
+   it,
+3. the **complementary information** — the other side of the card: the word
+   for Word → Meaning, the meaning for Meaning → Word — in normal weight. The
+   grader's reason follows this line (" — reason", italic muted), never the
+   expected answer,
 4. **the learner's answer** (`data-testid="result-your-answer"`), without a
    second mark.
 
-The mark judges what the learner typed, never the word, and it appears once.
-Do not put it in the middle of the box, and do not make one direction lead
-with a different element.
+So the rule is "expected answer first", not "word first": the two directions
+put the word and the meaning in opposite places on purpose, so the learner
+compares what they typed with the right answer straight away. The mark judges
+what the learner typed and appears once. Test the order for **both**
+directions.
 
 ## How to check a change
 

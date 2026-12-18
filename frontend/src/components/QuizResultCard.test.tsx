@@ -36,7 +36,7 @@ describe("QuizResultCard", () => {
   it.each([
     { quizType: "standard" as const, label: "Word → Meaning", userAnswer: "start a conversation" },
     { quizType: "reverse" as const, label: "Meaning → Word", userAnswer: "break the ice" },
-  ])("shows the mark first, then the word, its meaning and the typed answer ($label)", ({ quizType, label, userAnswer }) => {
+  ])("shows the mark, then the expected answer, the other side and the typed answer ($label)", ({ quizType, label, userAnswer }) => {
     renderCard({ ...base, quizType, userAnswer }, true);
     const status = screen.getByTestId("result-status");
     const word = screen.getByTestId("result-word");
@@ -46,9 +46,12 @@ describe("QuizResultCard", () => {
     expect(word).toHaveTextContent("break the ice");
     expect(meaning).toHaveTextContent("to start a friendly conversation");
     expect(answer).toHaveTextContent(`your answer · “${userAnswer}”`);
-    expect(follows(status, word)).toBe(true);
-    expect(follows(word, meaning)).toBe(true);
-    expect(follows(meaning, answer)).toBe(true);
+    // The expected answer leads: the meaning for Word → Meaning, the word for
+    // Meaning → Word.
+    const [expected, other] = quizType === "standard" ? [meaning, word] : [word, meaning];
+    expect(follows(status, expected)).toBe(true);
+    expect(follows(expected, other)).toBe(true);
+    expect(follows(other, answer)).toBe(true);
     // The mark is at the top of the box, in one place only.
     expect(within(status).getByText("Correct")).toBeInTheDocument();
     expect(screen.getAllByText("Correct")).toHaveLength(1);
@@ -74,5 +77,40 @@ describe("QuizResultCard", () => {
   it("marks an unsaved answer Not saved", () => {
     renderCard({ ...base, quizType: "standard", saveError: "Couldn't save this answer. (Error QZ-101)" });
     expect(within(screen.getByTestId("result-status")).getByText("Not saved")).toBeInTheDocument();
+  });
+
+  it("bolds an idiom's words in its examples, around the words filling a placeholder", () => {
+    renderCard({
+      ...base,
+      entry: "kick someone out",
+      quizType: "standard",
+      contexts: ['"They kicked the noisy guests out after midnight."'],
+    });
+    const bold = screen.getAllByText(/^(kicked|out)$/).map((el) => el.textContent);
+    expect(bold).toEqual(["kicked", "out"]);
+    expect(screen.getByText(/the noisy guests/)).toBeInTheDocument();
+  });
+
+  it("says the notebook has no meaning instead of leaving the expected answer blank", () => {
+    renderCard({ ...base, quizType: "standard", meaning: "", correct: false, originalCorrect: false, reason: "a different sense" });
+    const meaning = screen.getByTestId("result-meaning");
+    expect(meaning).toHaveTextContent("(no meaning in the notebook)");
+    expect(screen.getByTestId("result-word")).toHaveTextContent("break the ice — a different sense");
+    expect(follows(screen.getByTestId("result-status"), meaning)).toBe(true);
+    expect(follows(meaning, screen.getByTestId("result-word"))).toBe(true);
+  });
+
+  it.each([
+    { quizType: "standard" as const, bold: "result-meaning", plain: "result-word" },
+    { quizType: "reverse" as const, bold: "result-word", plain: "result-meaning" },
+  ])("bolds only the expected answer and puts the reason on the other side ($quizType)", ({ quizType, bold, plain }) => {
+    renderCard({ ...base, quizType, reason: "close enough" });
+    const expected = screen.getByTestId(bold);
+    const other = screen.getByTestId(plain);
+    const weight = (el: HTMLElement) => getComputedStyle(el.querySelector("p") ?? el).fontWeight;
+    expect(weight(expected)).toMatch(/bold/);
+    expect(weight(other)).not.toMatch(/bold/);
+    expect(expected).not.toHaveTextContent("close enough");
+    expect(within(other).getByTestId("result-reason")).toHaveTextContent("— close enough");
   });
 });
