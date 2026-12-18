@@ -25,11 +25,10 @@ import (
 // in usage/entry collapse to ONE canonical note instead of both reaching
 // BatchCreate and tripping `duplicate key ... notes_sense_id_key` (23505).
 // Id-less legacy notes keep keying by lowercased (usage, entry).
-type noteKey struct{ senseID, usage, entry string }
+type noteKey = notebook.NoteIdentity
 
 func newNoteKey(senseID, usage, entry string) noteKey {
-	id, u, e := notebook.CanonicalNoteKey(senseID, usage, entry)
-	return noteKey{id, strings.ToLower(u), strings.ToLower(e)}
+	return notebook.NewNoteIdentity(senseID, usage, entry)
 }
 
 type logKey struct {

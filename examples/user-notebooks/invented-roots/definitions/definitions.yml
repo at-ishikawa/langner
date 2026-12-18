@@ -1,0 +1,34 @@
+# A composite user notebook for `langner notebooks push`: this definitions
+# family and the sibling etymology family share the id invented-roots. The roots
+# and words are invented (no real language has them), so the demo carries no
+# real or personal data. Edit a word or an origin and push the bundle again to
+# see the push report which items changed.
+- metadata:
+    title: "UNIT ONE"
+  scenes:
+    - metadata:
+        index: 0
+        title: "glorb (to shine dimly)"
+      expressions:
+        - expression: glorbid
+          id: glorbid-invented-roots
+          meaning: "shining dimly"
+          part_of_speech: adjective
+          examples:
+            - text: "The glorbid lamp barely lit the hall."
+              highlight: glorbid
+          origin_parts:
+            - { origin: glorbare, language: Latin, from_form: glorb }
+    - metadata:
+        index: 1
+        title: "vex (to trouble)"
+      expressions:
+        - expression: vexatory
+          id: vexatory-invented-roots
+          meaning: "causing trouble or annoyance"
+          part_of_speech: adjective
+          examples:
+            - text: "The vexatory noise kept everyone awake."
+              highlight: vexatory
+          origin_parts:
+            - { origin: vexare, language: Latin, from_form: vex }

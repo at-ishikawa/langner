@@ -3,6 +3,7 @@ package clicmd
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 
 	apiv1 "github.com/at-ishikawa/langner/gen-protos/api/v1"
 	"github.com/at-ishikawa/langner/gen-protos/api/v1/apiv1connect"
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/notebook"
 )
 
@@ -151,10 +153,15 @@ func resolveCompositeBundle(dir string) ([]bundleFile, bundleMeta, error) {
 	families := 0
 	for _, e := range entries {
 		family := e.Name()
-		if !e.IsDir() || !clientKnownFamily(family) {
+		if !clientKnownFamily(family) {
 			continue
 		}
+		// Stat follows a symlink, so a family folder linked in from elsewhere
+		// counts like a real one (DirEntry.IsDir is false for a symlink).
 		sub := filepath.Join(dir, family)
+		if info, err := os.Stat(sub); err != nil || !info.IsDir() {
+			continue
+		}
 		if _, err := os.Stat(filepath.Join(sub, "index.yml")); err != nil {
 			continue
 		}
@@ -297,8 +304,16 @@ the notebook's stored content and ownership; it cannot be undone.`,
 	return cmd
 }
 
+// compositeLayoutHint shows the folder a composite notebook is pushed from,
+// for a push refused because it omits some of the notebook's families.
+const compositeLayoutHint = `A notebook with several families is pushed from one folder holding each family:
+  <dir>/definitions/index.yml (+ the files it lists)
+  <dir>/etymology/index.yml   (+ the files it lists)
+Every family's index.yml declares the same id:. Family folders may be symlinks.`
+
 func newNotebooksPushCommand() *cobra.Command {
 	var server, notebookID string
+	var replaceFamilies, forceID bool
 	cmd := &cobra.Command{
 		Use:   "push <dir|index.yml>",
 		Short: "Validate and upload a notebook bundle (private by default)",
@@ -307,7 +322,13 @@ func newNotebooksPushCommand() *cobra.Command {
 Point at a single-family notebook dir (containing index.yml), or at a COMPOSITE
 notebook: a parent dir whose subdirs are family buckets (definitions/, etymology/,
 stories/, …) that share the same id: — the same on-disk shape a composite notebook
-uses in the catalog. All families upload as ONE notebook under one server-minted id.`,
+uses in the catalog. All families upload as ONE notebook under one server-minted id.
+
+Updating a notebook replaces its content with the bundle. A bundle that leaves
+out a family the notebook has (e.g. only etymology/ of a definitions +
+etymology notebook) is refused; pass --replace-families to drop that family on
+purpose. With --id, a bundle whose index.yml declares another notebook of yours
+is refused; pass --force-id to store it under --id anyway.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			files, meta, err := resolveNotebookBundle(args[0])
@@ -334,25 +355,135 @@ uses in the catalog. All families upload as ONE notebook under one server-minted
 				protoFiles = append(protoFiles, &apiv1.NotebookFile{Path: f.RelPath, Content: f.Content})
 			}
 			resp, err := client.PushNotebook(cmd.Context(), connect.NewRequest(&apiv1.PushNotebookRequest{
-				NotebookId:  notebookID,
-				Kind:        meta.Kind,
-				Name:        meta.Name,
-				Files:       protoFiles,
-				ContentHash: bundleContentHash(files),
+				NotebookId:      notebookID,
+				Kind:            meta.Kind,
+				Name:            meta.Name,
+				Files:           protoFiles,
+				ContentHash:     bundleContentHash(files),
+				ReplaceFamilies: replaceFamilies,
+				ForceId:         forceID,
 			}))
 			if err != nil {
+				if strings.Contains(err.Error(), string(apperr.PushFamiliesMissing)) {
+					return fmt.Errorf("push notebook: %w\n\n%s", err, compositeLayoutHint)
+				}
 				return fmt.Errorf("push notebook: %w", err)
 			}
-			fmt.Printf("Pushed notebook %s\n", resp.Msg.NotebookId)
-			for table, n := range resp.Msg.ImportedRows {
-				fmt.Printf("  imported %d %s\n", n, table)
-			}
+			printPushResult(cmd.OutOrStdout(), resp.Msg)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&server, "server", "", "server base URL")
 	cmd.Flags().StringVar(&notebookID, "id", "", "existing nb_ id to update (default: create a new notebook)")
+	cmd.Flags().BoolVar(&replaceFamilies, "replace-families", false, "drop the notebook's families this bundle leaves out")
+	cmd.Flags().BoolVar(&forceID, "force-id", false, "push into --id even when the bundle declares another notebook of yours")
 	return cmd
+}
+
+// printPushResult prints what a push did: whether it created, updated or left
+// the notebook unchanged, how an existing notebook was matched, what changed
+// per kind, and how many new vocabulary notes it created.
+func printPushResult(w io.Writer, r *apiv1.PushNotebookResponse) {
+	notes := r.ImportedRows["notes"]
+	switch r.Action {
+	case apiv1.PushAction_PUSH_ACTION_UNCHANGED:
+		// Unchanged content is never rewritten, but stale word links are
+		// still removed, so "nothing written" holds only without changes.
+		if len(r.Changes) == 0 {
+			_, _ = fmt.Fprintf(w, "Unchanged: %s already matches this bundle (nothing written)\n", r.NotebookId)
+		} else {
+			_, _ = fmt.Fprintf(w, "Unchanged: %s already matches this bundle (content not rewritten)\n", r.NotebookId)
+		}
+		printPushNotices(w, r.Notices)
+		printPushChanges(w, r.Changes)
+		if notes > 0 {
+			_, _ = fmt.Fprintf(w, "  new vocabulary notes: %d\n", notes)
+		}
+		return
+	case apiv1.PushAction_PUSH_ACTION_CREATED:
+		_, _ = fmt.Fprintf(w, "Created notebook %s (new)\n", r.NotebookId)
+		parts := make([]string, 0, len(r.Changes))
+		for _, c := range r.Changes {
+			parts = append(parts, fmt.Sprintf("%s: %d added", c.Kind, c.Added))
+		}
+		if len(parts) > 0 {
+			_, _ = fmt.Fprintf(w, "  %s\n", strings.Join(parts, " · "))
+		}
+	case apiv1.PushAction_PUSH_ACTION_UPDATED:
+		_, _ = fmt.Fprintf(w, "Updated notebook %s (matched by %s)\n", r.NotebookId, pushMatchLabel(r.MatchedBy))
+		printPushNotices(w, r.Notices)
+		printPushChanges(w, r.Changes)
+		if len(r.Changes) == 0 {
+			_, _ = fmt.Fprintln(w, "  no file or item changed")
+		}
+	default: // a server that predates the push report
+		_, _ = fmt.Fprintf(w, "Pushed notebook %s\n", r.NotebookId)
+	}
+	_, _ = fmt.Fprintf(w, "  new vocabulary notes: %d\n", notes)
+}
+
+// printPushNotices prints the server's notes about a push (which id check
+// applied, a replaced display name).
+func printPushNotices(w io.Writer, notices []string) {
+	for _, n := range notices {
+		_, _ = fmt.Fprintf(w, "  note: %s\n", n)
+	}
+}
+
+// printPushChanges prints one aligned line per kind of change.
+func printPushChanges(w io.Writer, changes []*apiv1.PushChange) {
+	width := 0
+	for _, c := range changes {
+		width = max(width, len(c.Kind)+1)
+	}
+	for _, c := range changes {
+		_, _ = fmt.Fprintf(w, "  %-*s %s\n", width, c.Kind+":", pushChangeSummary(c))
+	}
+}
+
+// pushMatchLabel names how a push matched the notebook it updated.
+func pushMatchLabel(m apiv1.PushMatch) string {
+	switch m {
+	case apiv1.PushMatch_PUSH_MATCH_EXPLICIT_ID:
+		return "--id"
+	case apiv1.PushMatch_PUSH_MATCH_DECLARED_ID:
+		return "declared id"
+	case apiv1.PushMatch_PUSH_MATCH_DISPLAY_NAME:
+		return "display name"
+	}
+	return "unknown"
+}
+
+// pushChangeSummary describes one kind's changes, e.g. "2 changed (glorbare,
+// vexare), 1 added (plumere), 0 removed". Files, families and links list only
+// their non-zero counts, and files no names.
+func pushChangeSummary(c *apiv1.PushChange) string {
+	sparse := c.Kind == notebook.DiffKindFiles || c.Kind == notebook.DiffKindFamilies || c.Kind == notebook.DiffKindLinks
+	buckets := []struct {
+		label   string
+		n       int32
+		samples []string
+	}{
+		{"changed", c.Changed, c.ChangedSamples},
+		{"added", c.Added, c.AddedSamples},
+		{"removed", c.Removed, c.RemovedSamples},
+	}
+	parts := make([]string, 0, len(buckets))
+	for _, b := range buckets {
+		if sparse && b.n == 0 {
+			continue
+		}
+		part := fmt.Sprintf("%d %s", b.n, b.label)
+		if c.Kind != notebook.DiffKindFiles && len(b.samples) > 0 {
+			names := strings.Join(b.samples, ", ")
+			if int(b.n) > len(b.samples) {
+				names += ", …"
+			}
+			part += " (" + names + ")"
+		}
+		parts = append(parts, part)
+	}
+	return strings.Join(parts, ", ")
 }
 
 func newNotebooksPullCommand() *cobra.Command {
