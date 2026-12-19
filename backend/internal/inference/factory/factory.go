@@ -25,6 +25,17 @@ const (
 	defaultGeminiModel = "gemini-3.5-flash-lite"
 )
 
+// DefaultModel is the model used for provider when the learner saved no model.
+func DefaultModel(provider string) string {
+	switch provider {
+	case inference.ProviderGemini:
+		return defaultGeminiModel
+	case inference.ProviderOpenAI:
+		return defaultOpenAIModel
+	}
+	return ""
+}
+
 // Build constructs an inference client for the given provider credentials with
 // the default internal retry policy. provider must be one of
 // inference.AvailableProviders(). An empty model falls back to the provider's
