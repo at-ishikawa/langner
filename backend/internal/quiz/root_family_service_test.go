@@ -632,3 +632,51 @@ func TestRootFamily_NeverTouchesWordHistory(t *testing.T) {
 
 	assert.Equal(t, before, wordHistorySnapshot(t, learningDir))
 }
+
+// fastGrader is the mock grader, except that every correct meaning comes back
+// with the "fast" quality 5 — what a real grader gives most correct roots.
+type fastGrader struct{ *mock.Client }
+
+func (g fastGrader) AnswerMeanings(ctx context.Context, req inference.AnswerMeaningsRequest) (inference.AnswerMeaningsResponse, error) {
+	res, err := g.Client.AnswerMeanings(ctx, req)
+	for i := range res.Answers {
+		for j := range res.Answers[i].AnswersForContext {
+			if res.Answers[i].AnswersForContext[j].Correct {
+				res.Answers[i].AnswersForContext[j].Quality = 5
+			}
+		}
+	}
+	return res, err
+}
+
+// A correct root moves one step up the fixed ladder (1 → 7 → 30 days), even
+// when the grader rates the meaning "fast": the Roots quiz has no response
+// time, so a fast quality must not jump a root just learned to a month away.
+func TestSubmitRootFamilyRound_CorrectMovesOneStep(t *testing.T) {
+	ctx := context.Background()
+	repo := &fakeRootFamilyRepo{}
+	learningDir := t.TempDir()
+	svc := NewService(exampleNotebooksConfig(t, learningDir), inference.StaticResolver(fastGrader{mock.NewClient()}), make(map[string]rapidapi.Response),
+		learning.NewYAMLLearningRepository(learningDir, nil), config.QuizConfig{Algorithm: "fixed", FixedIntervals: []int{1, 7, 30, 90, 365}})
+	svc.SetRootFamilyRepository(repo)
+
+	round := startDemo(t, svc, 1)[0]
+	_, err := svc.SubmitRootFamilyRound(ctx, 0, sortRound(t, svc, round, func(f RootFamily) string { return f.Meaning }))
+	require.NoError(t, err)
+	require.Len(t, repo.logs, len(round.Families))
+	for _, l := range repo.logs {
+		assert.Equal(t, 7, l.IntervalDays, "a root's first correct answer comes back in 7 days, family %s", l.Key.Canonical())
+		assert.Equal(t, 4, l.Quality, "family %s", l.Key.Canonical())
+	}
+
+	// Answered right again once the 7 days have passed: the next step, 30.
+	for i := range repo.logs {
+		repo.logs[i].LearnedAt = repo.logs[i].LearnedAt.AddDate(0, 0, -8)
+	}
+	first := len(repo.logs)
+	_, err = svc.SubmitRootFamilyRound(ctx, 0, sortRound(t, svc, round, func(f RootFamily) string { return f.Meaning }))
+	require.NoError(t, err)
+	for _, l := range repo.logs[first:] {
+		assert.Equal(t, 30, l.IntervalDays, "family %s", l.Key.Canonical())
+	}
+}
