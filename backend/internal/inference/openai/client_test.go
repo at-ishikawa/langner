@@ -1328,3 +1328,57 @@ func TestClient_GradeSentences(t *testing.T) {
 		assert.Nil(t, got)
 	})
 }
+
+// Newer models accept only their default temperature and answer any other
+// value with a 400 naming the parameter. The client resends that request
+// without it, leaves it out from then on, and never retries other 400s.
+func TestClient_RetriesWithoutTemperatureWhenTheModelRejectsIt(t *testing.T) {
+	type seen struct{ temperature bool }
+	var requests []seen
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		_, hasTemperature := body["temperature"]
+		requests = append(requests, seen{temperature: hasTemperature})
+		w.Header().Set("Content-Type", "application/json")
+		if hasTemperature {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"Unsupported value: 'temperature' does not support 0.1 with this model. Only the default (1) value is supported.","type":"invalid_request_error","param":"temperature","code":"unsupported_value"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"[{\"index\":0,\"analysis\":\"uses it\",\"correct\":true,\"reason\":\"ok\",\"corrected_sentence\":\"She broke the ice.\",\"grammar_note\":\"\",\"quality\":4}]"}}]}`))
+	}))
+	defer server.Close()
+	client := NewClient("test-key", "new-model", 1, WithBaseURL(server.URL))
+	params := []inference.GradeSentenceRequest{{Word: "break the ice", Meaning: "to make people feel relaxed", Sentence: "She broke the ice."}}
+
+	got, err := client.GradeSentences(context.Background(), params)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.True(t, got[0].Correct)
+	assert.Equal(t, []seen{{temperature: true}, {temperature: false}}, requests, "rejected once, then resent without temperature")
+
+	requests = nil
+	_, err = client.GradeSentences(context.Background(), params)
+	require.NoError(t, err)
+	assert.Equal(t, []seen{{temperature: false}}, requests, "later requests leave temperature out")
+}
+
+func TestClient_DoesNotRetryOtherBadRequests(t *testing.T) {
+	var calls int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"message":"The model 'no-such-model' does not exist","type":"invalid_request_error","code":"model_not_found"}}`))
+	}))
+	defer server.Close()
+	client := NewClient("test-key", "no-such-model", 1, WithBaseURL(server.URL))
+
+	_, err := client.GradeSentences(context.Background(), []inference.GradeSentenceRequest{{Word: "w", Meaning: "m", Sentence: "s"}})
+	var pe *inference.ProviderError
+	require.ErrorAs(t, err, &pe)
+	assert.Equal(t, http.StatusBadRequest, pe.StatusCode)
+	assert.Equal(t, "model_not_found", pe.Code)
+	assert.Equal(t, 1, calls, "a 400 that isn't about temperature is not resent")
+}
