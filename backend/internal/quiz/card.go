@@ -90,6 +90,9 @@ type NotebookSummary struct {
 	EtymologyReviewCount        int
 	EtymologyReverseReviewCount int
 	GrammarReviewCount          int
+	// SentenceReviewCounts are the Word → Sentence counts (see
+	// SentenceReviewCounts).
+	SentenceReviewCounts SentenceReviewCounts
 	// CombinedReviewCount is how many distinct words a Standard + Reverse
 	// session asks: words due in either direction, a word due both ways
 	// counted once (it is asked in one direction only — see
@@ -125,6 +128,7 @@ type NotebookSectionSummary struct {
 	EtymologyReverseReviewCount int
 	GrammarReviewCount          int
 	CombinedReviewCount         int
+	SentenceReviewCounts        SentenceReviewCounts
 }
 
 // GradeResult holds the outcome of grading a user's answer.
@@ -133,6 +137,11 @@ type GradeResult struct {
 	Reason         string
 	Quality        int
 	Classification string // inference classification (e.g., "same_word", "synonym", "wrong")
+	// CorrectedSentence and GrammarNote are the grammar corrections of a
+	// Word → Sentence answer (Correct is its usage verdict); empty for every
+	// other quiz type.
+	CorrectedSentence string
+	GrammarNote       string
 }
 
 // NotFoundError is returned when a requested notebook does not exist.

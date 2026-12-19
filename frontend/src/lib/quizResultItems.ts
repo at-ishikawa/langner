@@ -2,6 +2,7 @@ import type {
   QuizResult,
   ReverseQuizResult,
   FreeformResult,
+  SentenceResult,
   WordDetail,
 } from "@/store/quizStore";
 import type { OriginPartDisplay, ResultItem } from "@/components/QuizResultCard";
@@ -92,5 +93,37 @@ export function freeformResultToItem(r: FreeformResult, index: number): ResultIt
     partOfSpeech: r.wordDetail?.partOfSpeech,
     originBreakdown: buildOriginBreakdown(r.wordDetail),
     wordDetail: r.wordDetail,
+  };
+}
+
+// sentenceResultToItem shows a Word → Sentence answer: its first notebook
+// example is the model sentence (the card shows no other contexts).
+export function sentenceResultToItem(r: SentenceResult, index: number): ResultItem {
+  const model = r.examples[0];
+  return {
+    index,
+    key: `sentence-${r.noteId.toString()}`,
+    quizType: "sentence",
+    entry: r.entry,
+    originalEntry: r.originalEntry,
+    meaning: r.meaning,
+    correct: r.correct,
+    noteId: r.noteId,
+    senseId: r.senseId,
+    learnedAt: r.learnedAt,
+    attemptId: r.attemptId,
+    isOverridden: r.isOverridden,
+    isSkipped: r.isSkipped,
+    originalCorrect: r.isOverridden ? !r.correct : r.correct,
+    userAnswer: r.answer,
+    reason: r.reason,
+    correctedSentence: r.correctedSentence,
+    grammarNote: r.grammarNote,
+    modelSentence: model ? { text: model.text, speaker: model.speaker, highlight: model.highlight } : undefined,
+    pronunciation: r.wordDetail?.pronunciation,
+    partOfSpeech: r.wordDetail?.partOfSpeech,
+    originBreakdown: buildOriginBreakdown(r.wordDetail),
+    wordDetail: r.wordDetail,
+    saveError: r.saveError,
   };
 }

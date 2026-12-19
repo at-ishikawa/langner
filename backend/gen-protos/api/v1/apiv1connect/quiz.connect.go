@@ -59,6 +59,12 @@ const (
 	// QuizServiceSubmitFreeformAnswerProcedure is the fully-qualified name of the QuizService's
 	// SubmitFreeformAnswer RPC.
 	QuizServiceSubmitFreeformAnswerProcedure = "/api.v1.QuizService/SubmitFreeformAnswer"
+	// QuizServiceStartSentenceQuizProcedure is the fully-qualified name of the QuizService's
+	// StartSentenceQuiz RPC.
+	QuizServiceStartSentenceQuizProcedure = "/api.v1.QuizService/StartSentenceQuiz"
+	// QuizServiceBatchSubmitSentenceAnswersProcedure is the fully-qualified name of the QuizService's
+	// BatchSubmitSentenceAnswers RPC.
+	QuizServiceBatchSubmitSentenceAnswersProcedure = "/api.v1.QuizService/BatchSubmitSentenceAnswers"
 	// QuizServiceOverrideAnswerProcedure is the fully-qualified name of the QuizService's
 	// OverrideAnswer RPC.
 	QuizServiceOverrideAnswerProcedure = "/api.v1.QuizService/OverrideAnswer"
@@ -145,6 +151,13 @@ type QuizServiceClient interface {
 	BatchSubmitReverseAnswers(context.Context, *connect.Request[v1.BatchSubmitReverseAnswersRequest]) (*connect.Response[v1.BatchSubmitReverseAnswersResponse], error)
 	StartFreeformQuiz(context.Context, *connect.Request[v1.StartFreeformQuizRequest]) (*connect.Response[v1.StartFreeformQuizResponse], error)
 	SubmitFreeformAnswer(context.Context, *connect.Request[v1.SubmitFreeformAnswerRequest]) (*connect.Response[v1.SubmitFreeformAnswerResponse], error)
+	// Word → Sentence — write a sentence that uses a word. StartSentenceQuiz
+	// returns the words due in this mode (only words answered correctly at least
+	// once in Word → Meaning). BatchSubmitSentenceAnswers grades a batch of
+	// sentences with ONE model request and saves each under the word's
+	// "sentence" series. Every failure is a coded error ("... (Error SNT-1xx)").
+	StartSentenceQuiz(context.Context, *connect.Request[v1.StartSentenceQuizRequest]) (*connect.Response[v1.StartSentenceQuizResponse], error)
+	BatchSubmitSentenceAnswers(context.Context, *connect.Request[v1.BatchSubmitSentenceAnswersRequest]) (*connect.Response[v1.BatchSubmitSentenceAnswersResponse], error)
 	OverrideAnswer(context.Context, *connect.Request[v1.OverrideAnswerRequest]) (*connect.Response[v1.OverrideAnswerResponse], error)
 	UndoOverrideAnswer(context.Context, *connect.Request[v1.UndoOverrideAnswerRequest]) (*connect.Response[v1.UndoOverrideAnswerResponse], error)
 	SkipWord(context.Context, *connect.Request[v1.SkipWordRequest]) (*connect.Response[v1.SkipWordResponse], error)
@@ -292,6 +305,18 @@ func NewQuizServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+QuizServiceSubmitFreeformAnswerProcedure,
 			connect.WithSchema(quizServiceMethods.ByName("SubmitFreeformAnswer")),
+			connect.WithClientOptions(opts...),
+		),
+		startSentenceQuiz: connect.NewClient[v1.StartSentenceQuizRequest, v1.StartSentenceQuizResponse](
+			httpClient,
+			baseURL+QuizServiceStartSentenceQuizProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("StartSentenceQuiz")),
+			connect.WithClientOptions(opts...),
+		),
+		batchSubmitSentenceAnswers: connect.NewClient[v1.BatchSubmitSentenceAnswersRequest, v1.BatchSubmitSentenceAnswersResponse](
+			httpClient,
+			baseURL+QuizServiceBatchSubmitSentenceAnswersProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("BatchSubmitSentenceAnswers")),
 			connect.WithClientOptions(opts...),
 		),
 		overrideAnswer: connect.NewClient[v1.OverrideAnswerRequest, v1.OverrideAnswerResponse](
@@ -458,6 +483,8 @@ type quizServiceClient struct {
 	batchSubmitReverseAnswers    *connect.Client[v1.BatchSubmitReverseAnswersRequest, v1.BatchSubmitReverseAnswersResponse]
 	startFreeformQuiz            *connect.Client[v1.StartFreeformQuizRequest, v1.StartFreeformQuizResponse]
 	submitFreeformAnswer         *connect.Client[v1.SubmitFreeformAnswerRequest, v1.SubmitFreeformAnswerResponse]
+	startSentenceQuiz            *connect.Client[v1.StartSentenceQuizRequest, v1.StartSentenceQuizResponse]
+	batchSubmitSentenceAnswers   *connect.Client[v1.BatchSubmitSentenceAnswersRequest, v1.BatchSubmitSentenceAnswersResponse]
 	overrideAnswer               *connect.Client[v1.OverrideAnswerRequest, v1.OverrideAnswerResponse]
 	undoOverrideAnswer           *connect.Client[v1.UndoOverrideAnswerRequest, v1.UndoOverrideAnswerResponse]
 	skipWord                     *connect.Client[v1.SkipWordRequest, v1.SkipWordResponse]
@@ -528,6 +555,16 @@ func (c *quizServiceClient) StartFreeformQuiz(ctx context.Context, req *connect.
 // SubmitFreeformAnswer calls api.v1.QuizService.SubmitFreeformAnswer.
 func (c *quizServiceClient) SubmitFreeformAnswer(ctx context.Context, req *connect.Request[v1.SubmitFreeformAnswerRequest]) (*connect.Response[v1.SubmitFreeformAnswerResponse], error) {
 	return c.submitFreeformAnswer.CallUnary(ctx, req)
+}
+
+// StartSentenceQuiz calls api.v1.QuizService.StartSentenceQuiz.
+func (c *quizServiceClient) StartSentenceQuiz(ctx context.Context, req *connect.Request[v1.StartSentenceQuizRequest]) (*connect.Response[v1.StartSentenceQuizResponse], error) {
+	return c.startSentenceQuiz.CallUnary(ctx, req)
+}
+
+// BatchSubmitSentenceAnswers calls api.v1.QuizService.BatchSubmitSentenceAnswers.
+func (c *quizServiceClient) BatchSubmitSentenceAnswers(ctx context.Context, req *connect.Request[v1.BatchSubmitSentenceAnswersRequest]) (*connect.Response[v1.BatchSubmitSentenceAnswersResponse], error) {
+	return c.batchSubmitSentenceAnswers.CallUnary(ctx, req)
 }
 
 // OverrideAnswer calls api.v1.QuizService.OverrideAnswer.
@@ -666,6 +703,13 @@ type QuizServiceHandler interface {
 	BatchSubmitReverseAnswers(context.Context, *connect.Request[v1.BatchSubmitReverseAnswersRequest]) (*connect.Response[v1.BatchSubmitReverseAnswersResponse], error)
 	StartFreeformQuiz(context.Context, *connect.Request[v1.StartFreeformQuizRequest]) (*connect.Response[v1.StartFreeformQuizResponse], error)
 	SubmitFreeformAnswer(context.Context, *connect.Request[v1.SubmitFreeformAnswerRequest]) (*connect.Response[v1.SubmitFreeformAnswerResponse], error)
+	// Word → Sentence — write a sentence that uses a word. StartSentenceQuiz
+	// returns the words due in this mode (only words answered correctly at least
+	// once in Word → Meaning). BatchSubmitSentenceAnswers grades a batch of
+	// sentences with ONE model request and saves each under the word's
+	// "sentence" series. Every failure is a coded error ("... (Error SNT-1xx)").
+	StartSentenceQuiz(context.Context, *connect.Request[v1.StartSentenceQuizRequest]) (*connect.Response[v1.StartSentenceQuizResponse], error)
+	BatchSubmitSentenceAnswers(context.Context, *connect.Request[v1.BatchSubmitSentenceAnswersRequest]) (*connect.Response[v1.BatchSubmitSentenceAnswersResponse], error)
 	OverrideAnswer(context.Context, *connect.Request[v1.OverrideAnswerRequest]) (*connect.Response[v1.OverrideAnswerResponse], error)
 	UndoOverrideAnswer(context.Context, *connect.Request[v1.UndoOverrideAnswerRequest]) (*connect.Response[v1.UndoOverrideAnswerResponse], error)
 	SkipWord(context.Context, *connect.Request[v1.SkipWordRequest]) (*connect.Response[v1.SkipWordResponse], error)
@@ -809,6 +853,18 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 		QuizServiceSubmitFreeformAnswerProcedure,
 		svc.SubmitFreeformAnswer,
 		connect.WithSchema(quizServiceMethods.ByName("SubmitFreeformAnswer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	quizServiceStartSentenceQuizHandler := connect.NewUnaryHandler(
+		QuizServiceStartSentenceQuizProcedure,
+		svc.StartSentenceQuiz,
+		connect.WithSchema(quizServiceMethods.ByName("StartSentenceQuiz")),
+		connect.WithHandlerOptions(opts...),
+	)
+	quizServiceBatchSubmitSentenceAnswersHandler := connect.NewUnaryHandler(
+		QuizServiceBatchSubmitSentenceAnswersProcedure,
+		svc.BatchSubmitSentenceAnswers,
+		connect.WithSchema(quizServiceMethods.ByName("BatchSubmitSentenceAnswers")),
 		connect.WithHandlerOptions(opts...),
 	)
 	quizServiceOverrideAnswerHandler := connect.NewUnaryHandler(
@@ -981,6 +1037,10 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 			quizServiceStartFreeformQuizHandler.ServeHTTP(w, r)
 		case QuizServiceSubmitFreeformAnswerProcedure:
 			quizServiceSubmitFreeformAnswerHandler.ServeHTTP(w, r)
+		case QuizServiceStartSentenceQuizProcedure:
+			quizServiceStartSentenceQuizHandler.ServeHTTP(w, r)
+		case QuizServiceBatchSubmitSentenceAnswersProcedure:
+			quizServiceBatchSubmitSentenceAnswersHandler.ServeHTTP(w, r)
 		case QuizServiceOverrideAnswerProcedure:
 			quizServiceOverrideAnswerHandler.ServeHTTP(w, r)
 		case QuizServiceUndoOverrideAnswerProcedure:
@@ -1074,6 +1134,14 @@ func (UnimplementedQuizServiceHandler) StartFreeformQuiz(context.Context, *conne
 
 func (UnimplementedQuizServiceHandler) SubmitFreeformAnswer(context.Context, *connect.Request[v1.SubmitFreeformAnswerRequest]) (*connect.Response[v1.SubmitFreeformAnswerResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.SubmitFreeformAnswer is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) StartSentenceQuiz(context.Context, *connect.Request[v1.StartSentenceQuizRequest]) (*connect.Response[v1.StartSentenceQuizResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.StartSentenceQuiz is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) BatchSubmitSentenceAnswers(context.Context, *connect.Request[v1.BatchSubmitSentenceAnswersRequest]) (*connect.Response[v1.BatchSubmitSentenceAnswersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.BatchSubmitSentenceAnswers is not implemented"))
 }
 
 func (UnimplementedQuizServiceHandler) OverrideAnswer(context.Context, *connect.Request[v1.OverrideAnswerRequest]) (*connect.Response[v1.OverrideAnswerResponse], error) {

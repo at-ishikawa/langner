@@ -1,0 +1,39 @@
+# Idioms for the Word → Sentence quiz (see README). A word is asked there only
+# after you answered it correctly once in Word → Meaning; you then write your
+# own sentence that uses it. The examples below are the model sentences the
+# feedback shows. "lose one's temper" has a placeholder ("one's") a sentence
+# fills with a real person, and "make do" has no example sentence and no id
+# (an older entry the database has no stable id for).
+- title: "At work"
+  description: "Idioms for the office"
+  date: 2025-05-01T00:00:00Z
+  cards:
+    - expression: "get the ball rolling"
+      id: ball-rolling-sp
+      meaning: "to start an activity or a process"
+      examples:
+        - text: "Let's get the ball rolling with a quick round of introductions."
+          highlight: "get the ball rolling"
+    - expression: "lose one's temper"
+      id: lose-temper-sp
+      meaning: "to suddenly become angry"
+      examples:
+        - text: "He lost his temper when the printer jammed again."
+          highlight: "lost his temper"
+    - expression: "cut corners"
+      id: cut-corners-sp
+      meaning: "to do something badly or cheaply to save time or money"
+      examples:
+        - "If you cut corners on safety, someone could get hurt."
+
+- title: "At home"
+  description: "Idioms for everyday life"
+  date: 2025-05-08T00:00:00Z
+  cards:
+    - expression: "sleep on it"
+      id: sleep-on-it-sp
+      meaning: "to wait until the next day before making a decision"
+      examples:
+        - "Don't answer the offer tonight; sleep on it."
+    - expression: "make do"
+      meaning: "to manage with what you have, even though it is not enough"

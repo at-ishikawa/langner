@@ -285,7 +285,7 @@ func (h *QuizHandler) SubmitRelearnAnswer(ctx context.Context, req *connect.Requ
 
 	grade, err := h.gradeRelearn(ctx, userID, card, req.Msg.GetAnswer(), req.Msg.GetResponseTimeMs(), req.Msg.GetIsSkipped())
 	if err != nil {
-		return nil, mapGradeError(err)
+		return nil, relearnGradeError(ctx, err, "note_id", req.Msg.GetNoteId())
 	}
 
 	return connect.NewResponse(h.buildRelearnResponse(ctx, card, grade)), nil
@@ -315,7 +315,7 @@ func (h *QuizHandler) BatchSubmitRelearnAnswers(ctx context.Context, req *connec
 		return h.gradeRelearn(ctx, userID, cards[i], answers[i].GetAnswer(), answers[i].GetResponseTimeMs(), answers[i].GetIsSkipped())
 	})
 	if err != nil {
-		return nil, mapGradeError(err)
+		return nil, relearnGradeError(ctx, err)
 	}
 
 	responses := make([]*apiv1.SubmitRelearnAnswerResponse, len(answers))
@@ -342,6 +342,14 @@ func (h *QuizHandler) gradeRelearn(ctx context.Context, userID int64, card quiz.
 		return h.svc.GradeReverseAnswer(ctx, userID, card.ReverseCard(), answer, responseTimeMs)
 	case notebook.QuizTypeGrammar:
 		return h.svc.GradeGrammarBlank(ctx, userID, card.Content, card.GrammarCard(), answer, responseTimeMs)
+	case notebook.QuizTypeSentence:
+		// A Word → Sentence miss is graded by the same grader as the quiz; a
+		// failure carries its SNT code (relearnGradeError).
+		grade, err := h.svc.GradeSentenceAnswer(ctx, userID, card.VocabCard(), answer, responseTimeMs)
+		if err != nil {
+			return quiz.GradeResult{}, apperr.Errorf(sentenceGradeErrorCode(err), "grade relearn sentence: %w", err)
+		}
+		return grade, nil
 	case notebook.QuizTypeEtymologyOrigin:
 		// An origin family word is graded in the direction it was missed: a
 		// reverse word produces the word (reverseCard), a recognition word types
@@ -374,6 +382,10 @@ func (h *QuizHandler) buildRelearnResponse(ctx context.Context, card quiz.Relear
 		// already give the learner the etymology feedback; the origin header of
 		// the family card is rendered on the frontend from origin_text/meaning.
 		resp.Literal = card.Literal
+	}
+	if card.IsSentence() {
+		resp.CorrectedSentence = grade.CorrectedSentence
+		resp.GrammarNote = grade.GrammarNote
 	}
 	if card.IsGrammar() {
 		gc := card.GrammarCard()
@@ -416,6 +428,8 @@ func notebookQuizTypeToProto(qt notebook.QuizType) apiv1.QuizType {
 		return apiv1.QuizType_QUIZ_TYPE_ETYMOLOGY_ORIGIN
 	case notebook.QuizTypeGrammar:
 		return apiv1.QuizType_QUIZ_TYPE_GRAMMAR
+	case notebook.QuizTypeSentence:
+		return apiv1.QuizType_QUIZ_TYPE_SENTENCE
 	default:
 		return apiv1.QuizType_QUIZ_TYPE_STANDARD
 	}

@@ -1219,3 +1219,112 @@ func TestValidateWordForm_PromptsShareRulesAndSendAcceptedForms(t *testing.T) {
 		assert.Equal(t, params.AcceptedForms, items[0].AcceptedForms)
 	})
 }
+
+// sentenceServer is a fake Chat Completions endpoint that answers every request
+// with content, records each request body, and counts calls.
+func sentenceServer(t *testing.T, status int, content string) (*httptest.Server, *[]ChatCompletionRequest) {
+	t.Helper()
+	var requests []ChatCompletionRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req ChatCompletionRequest
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
+		requests = append(requests, req)
+		w.Header().Set("Content-Type", "application/json")
+		if status != http.StatusOK {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(content))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(ChatCompletionResponse{
+			Choices: []Choice{{Message: ChoiceMessage{Role: RoleAssistant, Content: content}}},
+		})
+	}))
+	t.Cleanup(server.Close)
+	return server, &requests
+}
+
+func TestClient_GradeSentences(t *testing.T) {
+	params := []inference.GradeSentenceRequest{
+		{Word: "break the ice", Meaning: "to make people feel relaxed", Sentence: "she told a joke to break the ice at the meeting", ResponseTimeMs: 9000},
+		{Word: "lose one's temper", Meaning: "to become angry", Sentence: "I learned the word lose one's temper today."},
+	}
+
+	t.Run("one request; results mapped back by index", func(t *testing.T) {
+		// Out of order and fenced, as Gemini returns it.
+		content := "```json\n[" +
+			`{"index":1,"correct":false,"reason":"You talk about the expression instead of using it.","corrected_sentence":"I learned the word lose one's temper today.","grammar_note":"","quality":1},` +
+			`{"index":0,"correct":true,"reason":"You use it for easing tension at a meeting.","corrected_sentence":"She told a joke to break the ice at the meeting.","grammar_note":"Start a sentence with a capital letter and end it with a period.","quality":4}` +
+			"]\n```"
+		server, requests := sentenceServer(t, http.StatusOK, content)
+		client := &Client{httpClient: resty.New().SetBaseURL(server.URL), model: "gpt-4"}
+
+		got, err := client.GradeSentences(context.Background(), params)
+		require.NoError(t, err)
+		require.Len(t, *requests, 1, "the whole batch is graded in ONE request")
+		require.Len(t, got, 2)
+		assert.True(t, got[0].Correct)
+		assert.Equal(t, "She told a joke to break the ice at the meeting.", got[0].CorrectedSentence)
+		assert.Equal(t, "Start a sentence with a capital letter and end it with a period.", got[0].GrammarNote)
+		assert.Equal(t, 4, got[0].Quality)
+		assert.False(t, got[1].Correct)
+		assert.Equal(t, 1, got[1].Quality)
+
+		// The prompt: the usage rules in the system message, every item with its
+		// index, word, meaning and sentence in the user message.
+		req := (*requests)[0]
+		require.Len(t, req.Messages, 2)
+		assert.Equal(t, RoleSystem, req.Messages[0].Role)
+		for _, rule := range []string{"You decide.", "talks ABOUT the expression as words", "explains what it means", "DIFFERENT sense", "filled placeholders", "GRAMMAR CORRECTIONS", "never affect \"correct\"", "corrected_sentence", "grammar_note", "WORKED EXAMPLES"} {
+			assert.Contains(t, req.Messages[0].Content, rule)
+		}
+		// A small slip in the expression's own form (article, particle,
+		// agreement) is a grammar correction, not a usage error.
+		// The model reasons before deciding, treats wording slips and filled
+		// placeholders as correct, and never writes a placeholder back.
+		prompt := req.Messages[0].Content
+		assert.Less(t, strings.Index(prompt, `"analysis"`), strings.Index(prompt, `"correct": true | false`))
+		assert.Contains(t, prompt, "wording slips inside the expression")
+		assert.Contains(t, prompt, "NEVER write \"one's\", \"someone\", \"something\" or \"oneself\" back")
+		assert.Contains(t, prompt, "is NEVER this, however short or simple it is")
+		assert.NotContains(t, prompt, "wrong grammar pattern that breaks its meaning")
+		var items []gradeSentenceItem
+		require.NoError(t, json.Unmarshal([]byte(req.Messages[1].Content), &items))
+		assert.Equal(t, []gradeSentenceItem{
+			{Index: 0, Word: "break the ice", Meaning: "to make people feel relaxed", Sentence: "she told a joke to break the ice at the meeting", ResponseTimeMs: 9000},
+			{Index: 1, Word: "lose one's temper", Meaning: "to become angry", Sentence: "I learned the word lose one's temper today."},
+		}, items)
+	})
+
+	malformed := map[string]string{
+		"wrong length":    `[{"index":0,"correct":true,"reason":"a","corrected_sentence":"a","grammar_note":"","quality":4}]`,
+		"repeated index":  `[{"index":0,"correct":true},{"index":0,"correct":false}]`,
+		"index too large": `[{"index":0,"correct":true},{"index":2,"correct":false}]`,
+		"not JSON":        `I think both sentences are fine.`,
+	}
+	for name, content := range malformed {
+		t.Run(name+" is a malformed response", func(t *testing.T) {
+			server, _ := sentenceServer(t, http.StatusOK, content)
+			client := &Client{httpClient: resty.New().SetBaseURL(server.URL), model: "gpt-4"}
+			_, err := client.GradeSentences(context.Background(), params)
+			require.Error(t, err)
+			assert.ErrorIs(t, err, inference.ErrMalformedResponse)
+		})
+	}
+
+	t.Run("quota failure is typed and not retried", func(t *testing.T) {
+		server, requests := sentenceServer(t, http.StatusTooManyRequests,
+			`{"error":{"message":"You exceeded your current quota","type":"insufficient_quota","code":"insufficient_quota"}}`)
+		client := &Client{httpClient: resty.New().SetBaseURL(server.URL), model: "gpt-4", maxRetryAttempts: 3}
+		_, err := client.GradeSentences(context.Background(), params)
+		var pe *inference.ProviderError
+		require.True(t, errors.As(err, &pe))
+		assert.True(t, pe.IsQuota())
+		assert.Len(t, *requests, 1)
+	})
+
+	t.Run("empty input makes no request", func(t *testing.T) {
+		got, err := (&Client{model: "gpt-4"}).GradeSentences(context.Background(), nil)
+		require.NoError(t, err)
+		assert.Nil(t, got)
+	})
+}

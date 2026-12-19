@@ -13,7 +13,7 @@ function seededRng(seed: number): () => number {
   };
 }
 
-const counts = { standard: 6, reverse: 5, roots: 3 };
+const counts = { standard: 6, reverse: 5, sentence: 0, roots: 3 };
 
 // runs is how many blocks of one kind the order has (3 for a block order).
 const runs = (plan: SessionStep[]) => plan.filter((s, i) => i === 0 || s.kind !== plan[i - 1].kind).length;
@@ -47,9 +47,34 @@ describe("mixSession", () => {
   });
 
   it("keeps the order of a session of one quiz type", () => {
-    expect(mixSession({ standard: 3, reverse: 0, roots: 0 }, seededRng(1))).toEqual(
-      blockSession({ standard: 3, reverse: 0, roots: 0 }),
+    expect(mixSession({ standard: 3, reverse: 0, sentence: 0, roots: 0 }, seededRng(1))).toEqual(
+      blockSession({ standard: 3, reverse: 0, sentence: 0, roots: 0 }),
     );
+  });
+});
+
+describe("Word → Sentence in a session", () => {
+  const withSentences = { standard: 2, reverse: 2, sentence: 3, roots: 1 };
+
+  it("asks every sentence card once, shuffled in with the other kinds", () => {
+    const kinds = new Set<string>();
+    for (let seed = 1; seed <= 100; seed++) {
+      const plan = mixSession(withSentences, seededRng(seed));
+      expect(sorted(plan)).toEqual(sorted(blockSession(withSentences)));
+      kinds.add(plan[0].kind);
+    }
+    expect(kinds).toEqual(new Set(["standard", "reverse", "sentence", "roots"]));
+  });
+
+  it("puts the sentence cards after the two directions without mixing", () => {
+    expect(blockSession(withSentences).map((s) => s.kind)).toEqual([
+      "reverse", "reverse", "standard", "standard", "sentence", "sentence", "sentence", "roots",
+    ]);
+  });
+
+  it("keeps the order of a Word → Sentence-only session", () => {
+    const only = { standard: 0, reverse: 0, sentence: 3, roots: 0 };
+    expect(mixSession(only, seededRng(3))).toEqual(blockSession(only));
   });
 });
 

@@ -83,7 +83,7 @@ type yamlAttempt struct {
 	IntervalDays int
 	// Seq is the attempt's stable encounter order across the whole load
 	// (history files walked in sorted filename order, then each expression's
-	// log slots in fixed order: LearnedLogs, ReverseLogs, EtymologyOriginLogs).
+	// log slots in fixed order: LearnedLogs, ReverseLogs, EtymologyOriginLogs, SentenceLogs).
 	// It is the deterministic final tiebreak for the Day Detail card list so a
 	// word that was wrong in two quiz modes on the same instant always sorts
 	// the same way regardless of Go's map-iteration order — each card still
@@ -233,6 +233,7 @@ func appendExpressionAttempts(
 		{string(notebook.QuizTypeNotebook), exp.LearnedLogs},
 		{string(notebook.QuizTypeReverse), exp.ReverseLogs},
 		{string(notebook.QuizTypeEtymologyOrigin), exp.EtymologyOriginLogs},
+		{string(notebook.QuizTypeSentence), exp.SentenceLogs},
 	}
 	for _, slot := range slots {
 		for _, rec := range slot.records {

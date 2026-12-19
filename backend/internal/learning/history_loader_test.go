@@ -329,3 +329,20 @@ func TestBuildExpressionFromDBOrder_SortsNewestFirstByDate(t *testing.T) {
 	assert.Equal(t, notebook.LearnedStatusUnderstood, exp.LearnedLogs[0].Status,
 		"the newest recognition attempt must be LearnedLogs[0], not the older miss")
 }
+
+// TestBuildExpressionFromDBOrder_SentenceSeries pins the DB read side of the
+// Word → Sentence series: a "sentence" row lands in SentenceLogs (newest
+// first), never in the Word → Meaning LearnedLogs.
+func TestBuildExpressionFromDBOrder_SentenceSeries(t *testing.T) {
+	base := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	exp := buildExpressionFromDBOrder("lose one's temper", []LearningLog{
+		{Status: "understood", QuizType: "notebook", LearnedAt: base.AddDate(0, 0, -3)},
+		{Status: "misunderstood", QuizType: "sentence", LearnedAt: base.AddDate(0, 0, -1)},
+		{Status: "understood", QuizType: "sentence", LearnedAt: base},
+	})
+	require.Len(t, exp.LearnedLogs, 1)
+	assert.Equal(t, "notebook", exp.LearnedLogs[0].QuizType)
+	require.Len(t, exp.SentenceLogs, 2)
+	assert.Equal(t, notebook.LearnedStatusUnderstood, exp.SentenceLogs[0].Status)
+	assert.Equal(t, notebook.LearnedStatusMisunderstood, exp.SentenceLogs[1].Status)
+}

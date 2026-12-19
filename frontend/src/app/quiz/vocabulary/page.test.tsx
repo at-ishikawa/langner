@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
@@ -6,7 +6,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import VocabularyQuizPage from "./page";
 import SessionCompletePage from "../complete/page";
 import * as client from "@/lib/client";
-import { useQuizStore, type Flashcard, type ReverseFlashcard } from "@/store/quizStore";
+import { useQuizStore, type Flashcard, type ReverseFlashcard, type SentenceFlashcard } from "@/store/quizStore";
 import { useRootFamilyStore } from "@/store/rootFamilyStore";
 
 // The real messageForRpcError / messageForActionError / QuizType, a mocked RPC
@@ -16,6 +16,7 @@ vi.mock("@/lib/client", async (importOriginal) => ({
   quizClient: {
     batchSubmitAnswers: vi.fn(),
     batchSubmitReverseAnswers: vi.fn(),
+    batchSubmitSentenceAnswers: vi.fn(),
     overrideAnswer: vi.fn(),
     undoOverrideAnswer: vi.fn(),
     skipWord: vi.fn(),
@@ -852,5 +853,178 @@ describe("VocabularyQuizPage Roots companions", () => {
     expect(screen.getByText("Correct: 1")).toBeInTheDocument();
     expect(screen.getAllByTestId("root-family-feedback")).toHaveLength(2);
     expect(screen.getByTestId("root-family-companion")).toBeInTheDocument();
+  });
+});
+
+function sentenceCard(noteId: bigint, entry: string, meaning: string, example?: { text: string; highlight?: string }): SentenceFlashcard {
+  return {
+    noteId,
+    entry,
+    originalEntry: "",
+    meaning,
+    notebookName: "idioms",
+    examples: example ? [{ speaker: "", ...example }] : [],
+  };
+}
+
+function sentenceResponse(entry: string, meaning: string, overrides: Record<string, unknown> = {}) {
+  return {
+    correct: true, entry, meaning, reason: "", correctedSentence: "", grammarNote: "", examples: [],
+    learnedAt: "2026-12-01", nextReviewDate: "", senseId: "", error: "", attemptId: BigInt(0), ...overrides,
+  };
+}
+
+const asSen = (responses: unknown[]) =>
+  ({ responses }) as unknown as Resolved<typeof quizClient.batchSubmitSentenceAnswers>;
+
+// before reports whether a comes before b in the document.
+const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+describe("VocabularyQuizPage Word → Sentence", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    useRootFamilyStore.getState().reset();
+    vi.stubGlobal("speechSynthesis", {
+      speak: vi.fn(), cancel: vi.fn(), getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function seedSentences(cards: SentenceFlashcard[], standard: Flashcard[] = [], interval = 5) {
+    const store = useQuizStore.getState();
+    store.reset();
+    store.setFeedbackInterval(interval);
+    store.setQuizType(standard.length > 0 ? "standard" : "sentence");
+    store.setFlashcards(standard);
+    store.setSentenceFlashcards(cards);
+  }
+
+  it("prompts with only the word and its pronunciation, and keeps the meaning and model sentence for feedback", async () => {
+    seedSentences([
+      sentenceCard(BigInt(11), "break the ice", "to make people feel relaxed", { text: "He told a joke to break the ice." }),
+    ]);
+    renderPage();
+
+    expect(screen.getByTestId("sentence-prompt-word")).toHaveTextContent("break the ice");
+    expect(screen.queryByText("to make people feel relaxed")).not.toBeInTheDocument();
+    expect(await screen.findByLabelText("Play pronunciation of break the ice")).toBeInTheDocument();
+    expect(screen.getByText("Your sentence")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Write a sentence that uses the word")).toBeInTheDocument();
+    // One quiz type: no label, and the model sentence is not a hint.
+    expect(screen.queryByTestId("quiz-direction")).not.toBeInTheDocument();
+    expect(screen.queryByText("He told a joke to break the ice.")).not.toBeInTheDocument();
+  });
+
+  it("grades the batch in one request and shows feedback in order: mark, word and meaning, your sentence, model sentence", async () => {
+    seedSentences([
+      sentenceCard(BigInt(11), "break the ice", "to make people feel relaxed", { text: "He told a joke to break the ice.", highlight: "break the ice" }),
+      sentenceCard(BigInt(12), "lose one's temper", "to suddenly become angry"),
+    ]);
+    quizClient.batchSubmitSentenceAnswers.mockResolvedValue(asSen([
+      sentenceResponse("break the ice", "to make people feel relaxed", {
+        reason: "You use it for easing tension at a party.",
+        correctedSentence: "She told a story to break the ice at the party.",
+        grammarNote: "Start with a capital letter and end with a period.",
+        examples: [{ text: "He told a joke to break the ice.", speaker: "", highlight: "break the ice" }],
+        attemptId: BigInt(81),
+      }),
+      sentenceResponse("lose one's temper", "to suddenly become angry", { correct: false, reason: "skipped by user", attemptId: BigInt(82) }),
+    ]));
+    quizClient.overrideAnswer.mockResolvedValue(overrideReply());
+    const user = userEvent.setup();
+    renderPage();
+
+    await answer(user, "she told a story to break the ice at the party");
+    await user.click(screen.getByRole("button", { name: "Don't Know" }));
+    await screen.findByRole("heading", { name: "Feedback" });
+
+    expect(quizClient.batchSubmitSentenceAnswers).toHaveBeenCalledTimes(1);
+    expect(quizClient.batchSubmitSentenceAnswers).toHaveBeenCalledWith({
+      answers: [
+        expect.objectContaining({ noteId: BigInt(11), sentence: "she told a story to break the ice at the party", isSkipped: false, notebookName: "idioms" }),
+        expect.objectContaining({ noteId: BigInt(12), sentence: "", isSkipped: true }),
+      ],
+    });
+
+    const card = screen.getAllByTestId("quiz-result-card").find((c) => c.textContent?.includes("break the ice"))!;
+    const mark = within(card).getByTestId("result-status");
+    const word = within(card).getByTestId("sentence-word");
+    const yours = within(card).getByTestId("sentence-yours");
+    const model = within(card).getByTestId("sentence-model");
+    expect(mark).toHaveTextContent("Correct");
+    expect(before(mark, word) && before(word, yours) && before(yours, model)).toBe(true);
+    // The word is the one bold line of the word block; its meaning follows.
+    expect(within(word).getByText("break the ice")).toHaveStyle({ fontWeight: "var(--chakra-font-weights-bold)" });
+    expect(within(word).getByTestId("sentence-meaning")).toHaveTextContent("to make people feel relaxed");
+    // The learner's sentence with its grammar correction (the grammar quiz's
+    // diff rendering), the grammar note and the usage reason.
+    expect(within(yours).getByText("You wrote")).toBeInTheDocument();
+    expect(within(yours).getByText("Corrected")).toBeInTheDocument();
+    expect(within(yours).getByText("Start with a capital letter and end with a period.")).toBeInTheDocument();
+    expect(within(yours).getByTestId("sentence-reason")).toHaveTextContent("You use it for easing tension at a party.");
+    // The model sentence bolds the word.
+    expect(within(model).getByText("break the ice")).toHaveStyle({ fontWeight: "var(--chakra-font-weights-bold)" });
+
+    // Don't know is a plain miss: no correction to show, not "Excluded".
+    const missed = screen.getAllByTestId("quiz-result-card").find((c) => c.textContent?.includes("lose one's temper"))!;
+    expect(within(missed).getByTestId("result-status")).toHaveTextContent("Incorrect");
+    expect(within(missed).getByText("(skipped)")).toBeInTheDocument();
+    expect(within(missed).queryByText("Corrected")).not.toBeInTheDocument();
+    expect(within(missed).queryByTestId("sentence-model")).not.toBeInTheDocument();
+
+    // Mark as correct rewrites exactly that attempt, as Word → Sentence.
+    await user.click(within(missed).getByRole("button", { name: "Mark as correct" }));
+    await waitFor(() => expect(useQuizStore.getState().sentenceResults[1].correct).toBe(true));
+    expect(quizClient.overrideAnswer).toHaveBeenCalledWith(expect.objectContaining({
+      noteId: BigInt(12), quizType: client.QuizType.SENTENCE, attemptId: BigInt(82), markCorrect: true,
+    }));
+  }, 20000);
+
+  it("mixes Word → Sentence with Word → Meaning, each answer to its own RPC and labeled", async () => {
+    seedSentences(
+      [sentenceCard(BigInt(21), "call it a day", "to stop working")],
+      [standardCard(BigInt(22), "hit the road")],
+      10,
+    );
+    useQuizStore.getState().setSessionPlan([{ kind: "sentence", index: 0 }, { kind: "standard", index: 0 }]);
+    quizClient.batchSubmitSentenceAnswers.mockResolvedValue(asSen([sentenceResponse("call it a day", "to stop working")]));
+    quizClient.batchSubmitAnswers.mockResolvedValue(asStd([standardResponse("to leave")]));
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Word → Sentence · write a sentence");
+    await answer(user, "We were tired, so we called it a day.");
+    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Word → Meaning · type the meaning");
+    await answer(user, "to leave");
+    await screen.findByRole("heading", { name: "Feedback" });
+
+    expect(quizClient.batchSubmitSentenceAnswers).toHaveBeenCalledWith({
+      answers: [expect.objectContaining({ noteId: BigInt(21), sentence: "We were tired, so we called it a day." })],
+    });
+    expect(quizClient.batchSubmitAnswers).toHaveBeenCalledWith({
+      answers: [expect.objectContaining({ noteId: BigInt(22), answer: "to leave" })],
+    });
+    const labels = screen.getAllByTestId("result-quiz-type").map((el) => el.textContent);
+    expect(labels.sort()).toEqual(["Word → Meaning", "Word → Sentence"]);
+  });
+
+  it("shows a grading failure with its error code and saves nothing until a retry succeeds", async () => {
+    seedSentences([sentenceCard(BigInt(31), "break the ice", "to make people feel relaxed")]);
+    const failure = "Couldn't check your sentences. Add an LLM API key in Settings to grade answers. (Error SNT-103)";
+    quizClient.batchSubmitSentenceAnswers
+      .mockRejectedValueOnce(new ConnectError(failure, Code.FailedPrecondition))
+      .mockResolvedValueOnce(asSen([sentenceResponse("break the ice", "to make people feel relaxed")]));
+    const user = userEvent.setup();
+    renderPage();
+
+    await answer(user, "He tried to break the ice with a smile.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(failure);
+    expect(useQuizStore.getState().sentenceResults).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "Retry grading" }));
+    await screen.findByRole("heading", { name: "Feedback" });
+    expect(useQuizStore.getState().sentenceResults).toHaveLength(1);
   });
 });

@@ -34,9 +34,12 @@ type QuizHandler struct {
 	mu             sync.Mutex
 	noteStore      map[int64]quiz.Card
 	reverseStore   map[int64]quiz.ReverseCard
-	freeformCards  []quiz.FreeformCard
-	freeformStore  map[int64]quiz.FreeformCard
-	relearnStore   map[int64]quiz.RelearnCard
+	// sentenceStore holds the Word → Sentence cards without a database note
+	// id, keyed by ids from sentenceSessionIDBase (see StartSentenceQuiz).
+	sentenceStore map[int64]quiz.Card
+	freeformCards []quiz.FreeformCard
+	freeformStore map[int64]quiz.FreeformCard
+	relearnStore  map[int64]quiz.RelearnCard
 	// grammarStore holds the in-flight grammar blanks for the current session,
 	// keyed by the ephemeral note_id (same id scheme as noteStore) so Submit,
 	// Override, and Skip all resolve a blank the same way vocab cards do.
@@ -63,6 +66,7 @@ func NewQuizHandler(svc *quiz.Service) *QuizHandler {
 		svc:           svc,
 		noteStore:     make(map[int64]quiz.Card),
 		reverseStore:  make(map[int64]quiz.ReverseCard),
+		sentenceStore: make(map[int64]quiz.Card),
 		freeformStore: make(map[int64]quiz.FreeformCard),
 		relearnStore:  make(map[int64]quiz.RelearnCard),
 		grammarStore:  make(map[int64]grammarBlankCtx),
@@ -95,6 +99,7 @@ func (h *QuizHandler) GetQuizOptions(ctx context.Context, req *connect.Request[a
 				Title:                       sec.Title,
 				ReviewCount:                 int32(sec.ReviewCount),
 				CombinedReviewCount:         int32(sec.CombinedReviewCount),
+				SentenceReviewCounts:        sentenceReviewCountsToProto(sec.SentenceReviewCounts),
 				ReverseReviewCount:          int32(sec.ReverseReviewCount),
 				EtymologyReviewCount:        int32(sec.EtymologyReviewCount),
 				EtymologyReverseReviewCount: int32(sec.EtymologyReverseReviewCount),
@@ -109,6 +114,7 @@ func (h *QuizHandler) GetQuizOptions(ctx context.Context, req *connect.Request[a
 			GrammarReviewCount:          int32(s.GrammarReviewCount),
 			VocabularyCount:             int32(s.VocabularyCount),
 			CombinedReviewCount:         int32(s.CombinedReviewCount),
+			SentenceReviewCounts:        sentenceReviewCountsToProto(s.SentenceReviewCounts),
 			HasContent:                  s.HasContent,
 			Sections:                    sections,
 		})
@@ -564,6 +570,11 @@ func (h *QuizHandler) resolveCardInfo(ctx context.Context, noteID int64) (*quiz.
 		info := quiz.CardInfoFromReverseCard(card)
 		return &info, nil
 	}
+	if card, ok := h.sentenceStore[noteID]; ok {
+		h.mu.Unlock()
+		info := quiz.CardInfoFromCard(card)
+		return &info, nil
+	}
 	if fcard, ok := h.freeformStore[noteID]; ok {
 		h.mu.Unlock()
 		info := quiz.CardInfoFromFreeformCard(fcard)
@@ -683,6 +694,8 @@ func protoQuizTypeToNotebook(qt apiv1.QuizType) notebook.QuizType {
 		return notebook.QuizTypeEtymologyOrigin
 	case apiv1.QuizType_QUIZ_TYPE_GRAMMAR:
 		return notebook.QuizTypeGrammar
+	case apiv1.QuizType_QUIZ_TYPE_SENTENCE:
+		return notebook.QuizTypeSentence
 	default:
 		return notebook.QuizTypeNotebook
 	}

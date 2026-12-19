@@ -28,6 +28,11 @@ enum QuizType {
   // QUIZ_TYPE_GRAMMAR drills grammar mistakes annotated in journal notebooks:
   // the user is shown a sentence with an incorrect span and types the fix.
   QUIZ_TYPE_GRAMMAR = 8;
+  // QUIZ_TYPE_SENTENCE is Word → Sentence: the learner is shown a word they
+  // already answered correctly in Word → Meaning, with its meaning, and writes
+  // their own sentence that uses it. Logged as quiz_type "sentence", a series
+  // of its own per word.
+  QUIZ_TYPE_SENTENCE = 9;
 }
 
 service QuizService {
@@ -40,6 +45,13 @@ service QuizService {
   rpc BatchSubmitReverseAnswers(BatchSubmitReverseAnswersRequest) returns (BatchSubmitReverseAnswersResponse);
   rpc StartFreeformQuiz(StartFreeformQuizRequest) returns (StartFreeformQuizResponse);
   rpc SubmitFreeformAnswer(SubmitFreeformAnswerRequest) returns (SubmitFreeformAnswerResponse);
+  // Word → Sentence — write a sentence that uses a word. StartSentenceQuiz
+  // returns the words due in this mode (only words answered correctly at least
+  // once in Word → Meaning). BatchSubmitSentenceAnswers grades a batch of
+  // sentences with ONE model request and saves each under the word's
+  // "sentence" series. Every failure is a coded error ("... (Error SNT-1xx)").
+  rpc StartSentenceQuiz(StartSentenceQuizRequest) returns (StartSentenceQuizResponse);
+  rpc BatchSubmitSentenceAnswers(BatchSubmitSentenceAnswersRequest) returns (BatchSubmitSentenceAnswersResponse);
   rpc OverrideAnswer(OverrideAnswerRequest) returns (OverrideAnswerResponse);
   rpc UndoOverrideAnswer(UndoOverrideAnswerRequest) returns (UndoOverrideAnswerResponse);
   rpc SkipWord(SkipWordRequest) returns (SkipWordResponse);
@@ -177,6 +189,25 @@ message NotebookSummary {
   // session asks for this notebook: words due in either direction, each counted
   // once (a word due both ways is asked in ONE direction per session).
   int32 combined_review_count = 12;
+  // sentence_review_counts are the Word → Sentence counts (see
+  // SentenceReviewCounts).
+  SentenceReviewCounts sentence_review_counts = 13;
+}
+
+// SentenceReviewCounts counts the words due in Word → Sentence. A session
+// asks a word in one mode only: a word the session's Word → Meaning or
+// Meaning → Word part asks is not asked in Word → Sentence too (the sentence
+// prompt shows both the word and its meaning). So the start screen needs how
+// many sentence words are left once each of those parts has taken its words.
+message SentenceReviewCounts {
+  // due is every word due in Word → Sentence.
+  int32 due = 1;
+  // without_standard is due minus the words Word → Meaning asks.
+  int32 without_standard = 2;
+  // without_reverse is due minus the words Meaning → Word asks.
+  int32 without_reverse = 3;
+  // without_both is due minus the words either direction asks.
+  int32 without_both = 4;
 }
 
 // NotebookSectionSummary holds the display title and per-mode review counts
@@ -190,6 +221,8 @@ message NotebookSectionSummary {
   int32 grammar_review_count = 6;
   // combined_review_count: see NotebookSummary.combined_review_count.
   int32 combined_review_count = 7;
+  // sentence_review_counts: see NotebookSummary.sentence_review_counts.
+  SentenceReviewCounts sentence_review_counts = 8;
 }
 
 // NotebookSection narrows a quiz request to specific sections within a single
@@ -457,6 +490,93 @@ message SubmitFreeformAnswerResponse {
   int64 attempt_id = 13;
 }
 
+message StartSentenceQuizRequest {
+  repeated string notebook_ids = 1;
+  // notebook_sections, when non-empty, replaces notebook_ids (see
+  // StartQuizRequest.notebook_sections).
+  repeated NotebookSection notebook_sections = 2;
+  // exclude_standard_due / exclude_reverse_due leave out every word the
+  // session's Word → Meaning / Meaning → Word part asks (loaded with
+  // include_unstudied over the same selection), so a word is asked in one
+  // mode per session.
+  bool exclude_standard_due = 3;
+  bool exclude_reverse_due = 4;
+  // include_unstudied is the session's toggle. It only shapes the excluded
+  // Word → Meaning / Meaning → Word words: Word → Sentence itself never asks
+  // a word without a correct Word → Meaning answer.
+  bool include_unstudied = 5;
+}
+
+message StartSentenceQuizResponse {
+  repeated SentenceCard cards = 1;
+}
+
+// SentenceCard is one Word → Sentence prompt: the word, its notebook meaning
+// and the notebook's example sentences (shown as model sentences in feedback).
+message SentenceCard {
+  int64 note_id = 1;
+  string entry = 2;
+  string original_entry = 3;
+  string meaning = 4;
+  repeated Example examples = 5;
+  // notebook_name — see Flashcard.notebook_name.
+  string notebook_name = 6;
+  string concept_head = 7;
+  repeated string concept_members = 8;
+}
+
+message SubmitSentenceAnswerRequest {
+  int64 note_id = 1 [
+    (buf.validate.field).int64.gt = 0
+  ];
+  // sentence is the learner's sentence. Ignored when is_skipped is true: the
+  // answer is saved as a miss without grading ("Don't know").
+  string sentence = 2 [
+    (buf.validate.field).string.max_len = 1000
+  ];
+  int64 response_time_ms = 3;
+  bool is_skipped = 4;
+  // notebook_name — see SubmitAnswerRequest.notebook_name.
+  string notebook_name = 5;
+}
+
+message SubmitSentenceAnswerResponse {
+  // correct is the usage verdict: the word is used in the sense of its
+  // notebook meaning, in a meaningful sentence. Grammar mistakes elsewhere in
+  // the sentence don't make it incorrect.
+  bool correct = 1;
+  string entry = 2;
+  string meaning = 3;
+  // reason explains the usage verdict.
+  string reason = 4;
+  // corrected_sentence is the learner's sentence with its grammar and
+  // spelling corrected; equal to the sentence when nothing needed fixing.
+  string corrected_sentence = 5;
+  // grammar_note explains the corrections; empty when there are none.
+  string grammar_note = 6;
+  // examples are the notebook's example sentences for the word.
+  repeated Example examples = 7;
+  WordDetail word_detail = 8;
+  string next_review_date = 9;
+  string learned_at = 10;
+  string sense_id = 11;
+  // attempt_id — see SubmitAnswerResponse.attempt_id.
+  int64 attempt_id = 12;
+  // error — see SubmitAnswerResponse.error.
+  string error = 13;
+}
+
+message BatchSubmitSentenceAnswersRequest {
+  repeated SubmitSentenceAnswerRequest answers = 1 [
+    (buf.validate.field).repeated.min_items = 1,
+    (buf.validate.field).repeated.max_items = 100
+  ];
+}
+
+message BatchSubmitSentenceAnswersResponse {
+  repeated SubmitSentenceAnswerResponse responses = 1;
+}
+
 // Override Answer
 message OverrideAnswerRequest {
   int64 note_id = 1 [
@@ -702,7 +822,9 @@ message RelearnCard {
   // etymology origin: it is a recognition card (entry=word, ask its meaning),
   // but also carries origin_text / origin_meaning so the frontend groups every
   // such card sharing an origin into ONE origin-family card (origin + meaning +
-  // the missed words). Never persisted. See quiz-ui-invariants.
+  // the missed words). QUIZ_TYPE_SENTENCE re-drills a Word → Sentence miss:
+  // show entry + meaning, ask for a sentence that uses the word (examples hold
+  // the model sentences). Never persisted. See quiz-ui-invariants.
   QuizType source_quiz_type = 3;
   // meaning is the prompt for reverse cards and the expected answer otherwise —
   // for an etymology card it is the WORD's own meaning. Always sent so feedback
@@ -811,6 +933,12 @@ message SubmitRelearnAnswerResponse {
   // words and an error code (see SubmitAnswerResponse.error). Empty for every
   // graded answer.
   string error = 13;
+
+  // corrected_sentence is set for a Word → Sentence card: the learner's
+  // sentence with its grammar corrected (see
+  // SubmitSentenceAnswerResponse.corrected_sentence). grammar_note then
+  // explains those corrections.
+  string corrected_sentence = 14;
 
   // NOTE: intentionally NO next_review_date and NO learned_at. The Relearn
   // Quiz writes no learning history, so there is no schedule to show and no

@@ -50,6 +50,9 @@ type RelearnContextScene struct {
 //	QuizTypeGrammar           correction: show Content with Incorrect struck
 //	                          through, ask for the fix — the live grammar
 //	                          quiz's own inline-correction card, reused as-is.
+//	QuizTypeSentence          usage: show Entry + Meaning, ask for a sentence
+//	                          that uses the word (Examples are the model
+//	                          sentences), graded like Word → Sentence.
 //
 // A word failed in several quiz types yields one card per type. Nothing about a
 // RelearnCard is ever persisted — the Relearn Quiz writes no learning history
@@ -118,7 +121,8 @@ type RelearnCard struct {
 }
 
 // VocabCard, ReverseCard, GrammarCard return the card the matching pure grader
-// consumes for this Format.
+// consumes for this Format (VocabCard for recognition, etymology-origin and
+// sentence cards).
 func (c RelearnCard) VocabCard() Card           { return c.vocabCard }
 func (c RelearnCard) ReverseCard() ReverseCard  { return c.reverseCard }
 func (c RelearnCard) GrammarCard() GrammarBlank { return c.grammarCard }
@@ -126,6 +130,11 @@ func (c RelearnCard) GrammarCard() GrammarBlank { return c.grammarCard }
 // IsEtymology reports whether the card's Format is the etymology mode.
 func (c RelearnCard) IsEtymology() bool {
 	return c.Format == notebook.QuizTypeEtymologyOrigin
+}
+
+// IsSentence reports whether the card's Format is Word → Sentence.
+func (c RelearnCard) IsSentence() bool {
+	return c.Format == notebook.QuizTypeSentence
 }
 
 // IsGrammar reports whether the card's Format is the grammar mode.
@@ -560,7 +569,7 @@ type relearnSeriesSpec struct {
 // relearnSeries returns the independent log series an expression can carry,
 // each mapped to the relearn card format that mirrors it. Notebook and freeform
 // share LearnedLogs and both replay as recognition; ReverseLogs replay as a
-// reverse card. Etymology is no longer a separate series — an etymology word is
+// reverse card; SentenceLogs replay as a Word → Sentence card. Etymology is no longer a separate series — an etymology word is
 // a normal vocabulary word, so a missed word that carries an origin surfaces
 // through its recognition series and is regrouped by origin at pool-build time.
 //
@@ -580,11 +589,14 @@ func relearnSeries(metadataType string, expr notebook.LearningHistoryExpression)
 	return []relearnSeriesSpec{
 		{logs: expr.LearnedLogs, format: notebook.QuizTypeNotebook},
 		{logs: expr.ReverseLogs, format: notebook.QuizTypeReverse},
+		{logs: expr.SentenceLogs, format: notebook.QuizTypeSentence},
 	}
 }
 
 // collapseVocabDirections folds the recognition (notebook) and reverse candidates
 // of the SAME word (keyed by notebook + id + expression) into a single candidate,
+// while a Word → Sentence miss stays a card of its own (it drills using the word,
+// not recalling it),
 // so one failed word is re-asked once rather than once per learning-history track.
 // When a word was missed in both directions it is drilled in REVERSE — producing
 // the word is the stronger recall test, the same both-directions rule the origin
@@ -595,7 +607,7 @@ func relearnSeries(metadataType string, expr notebook.LearningHistoryExpression)
 func collapseVocabDirections(candidates map[string]relearnCandidate) map[string]relearnCandidate {
 	out := make(map[string]relearnCandidate, len(candidates))
 	for _, c := range candidates {
-		if c.format == notebook.QuizTypeGrammar {
+		if c.format == notebook.QuizTypeGrammar || c.format == notebook.QuizTypeSentence {
 			out[string(c.format)+relearnKeySep+c.notebookName+relearnKeySep+strings.ToLower(strings.TrimSpace(c.expression))+relearnKeySep+c.id] = c
 			continue
 		}

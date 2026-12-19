@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useQuizStore } from "./quizStore";
-import type { Flashcard, QuizResult } from "./quizStore";
+import type { Flashcard, QuizResult, SentenceResult } from "./quizStore";
 
 const mockFlashcards: Flashcard[] = [
   {
@@ -158,5 +158,32 @@ describe("useQuizStore", () => {
     expect(state.flashcards).toEqual([]);
     expect(state.currentIndex).toBe(0);
     expect(state.results).toEqual([]);
+  });
+
+  it("keeps Word → Sentence results in their own list and acts on them by quiz type", () => {
+    const sentence: SentenceResult = {
+      noteId: BigInt(1), entry: "break the ice", originalEntry: "", meaning: "to make people feel relaxed",
+      answer: "I learned the word break the ice today.", correct: false, reason: "You talk about the idiom.",
+      correctedSentence: "I learned the word break the ice today.", grammarNote: "", examples: [],
+    };
+    const store = useQuizStore.getState();
+    store.submitResult(mockResult);
+    store.submitSentenceResult(sentence);
+
+    store.overrideResult(0, "sentence", "2027-01-01", { quality: 1, status: "misunderstood", intervalDays: 0 });
+    let state = useQuizStore.getState();
+    expect(state.sentenceResults[0]).toMatchObject({ correct: true, isOverridden: true, nextReviewDate: "2027-01-01" });
+    expect(state.results[0].correct).toBe(true);
+    expect(state.results[0].isOverridden).toBeUndefined();
+
+    store.undoOverrideResult(0, "sentence", false, "");
+    store.skipResult(0, "sentence");
+    state = useQuizStore.getState();
+    expect(state.sentenceResults[0]).toMatchObject({ correct: false, isOverridden: false, isSkipped: true });
+    expect(state.results[0].isSkipped).toBeUndefined();
+
+    store.reset();
+    expect(useQuizStore.getState().sentenceResults).toEqual([]);
+    expect(useQuizStore.getState().sentenceFlashcards).toEqual([]);
   });
 });

@@ -87,6 +87,13 @@ and the origin card's review sheet all show, top to bottom:
 4. **the learner's answer** (`data-testid="result-your-answer"`), without a
    second mark.
 
+Word → Sentence (`SentenceFeedback`, used by `QuizResultCard` and the Relearn
+single card) keeps the same shape: the mark first, then what the learner was
+asked to use — the **word** (bold) and its meaning — then the learner's
+sentence with its grammar corrections (`GrammarCorrectionBody` without a
+Mistake line) and the usage reason, then a model sentence from the notebook
+(`highlightExpression`).
+
 So the rule is "expected answer first", not "word first": the two directions
 put the word and the meaning in opposite places on purpose, so the learner
 compares what they typed with the right answer straight away. The mark judges

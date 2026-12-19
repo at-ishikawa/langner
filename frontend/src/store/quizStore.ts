@@ -2,9 +2,10 @@ import { create } from "zustand";
 import type { SessionStep } from "@/lib/sessionMix";
 
 // ResultQuizType is the quiz type one answer is graded and logged under.
-export type ResultQuizType = "standard" | "reverse" | "freeform";
+export type ResultQuizType = "standard" | "reverse" | "freeform" | "sentence";
 // QuizType is the session kind; "combined" asks Standard and Reverse cards in
-// one session, each answer keeping its own ResultQuizType.
+// one session, each answer keeping its own ResultQuizType. A Notebook words
+// session asks its Word → Sentence cards (sentenceFlashcards) whatever its kind.
 export type QuizType = ResultQuizType | "combined";
 
 export interface WordDetail {
@@ -26,7 +27,7 @@ export interface WordDetail {
   }[];
 }
 
-interface Example {
+export interface Example {
   text: string;
   speaker: string;
   // highlight is the exact surface word/phrase to bold in this sentence
@@ -63,6 +64,19 @@ export interface ReverseFlashcard {
   conceptHead?: string;
   conceptMembers?: string[];
   conceptMeaning?: string;
+}
+
+// SentenceFlashcard is one Word → Sentence prompt: the word and its meaning;
+// examples are the notebook's model sentences, shown in feedback.
+export interface SentenceFlashcard {
+  noteId: bigint;
+  entry: string;
+  originalEntry: string;
+  meaning: string;
+  examples: Example[];
+  notebookName: string;
+  conceptHead?: string;
+  conceptMembers?: string[];
 }
 
 export interface OriginalValues {
@@ -121,6 +135,33 @@ export interface ReverseQuizResult {
   saveError?: string;
 }
 
+// SentenceResult is one graded Word → Sentence answer. correct is the usage
+// verdict; correctedSentence and grammarNote are the grammar corrections, which
+// never decide it. answer is the learner's sentence ("" for Don't know).
+export interface SentenceResult {
+  noteId: bigint;
+  entry: string;
+  originalEntry: string;
+  meaning: string;
+  answer: string;
+  correct: boolean;
+  reason: string;
+  correctedSentence: string;
+  grammarNote: string;
+  examples: Example[];
+  wordDetail?: WordDetail;
+  nextReviewDate?: string;
+  learnedAt?: string;
+  attemptId?: bigint;
+  senseId?: string;
+  isOverridden?: boolean;
+  // isSkipped is "excluded from Word → Sentence" (Exclude), never Don't know.
+  isSkipped?: boolean;
+  originalValues?: OriginalValues;
+  // saveError — see QuizResult.saveError.
+  saveError?: string;
+}
+
 export interface FreeformResult {
   word: string;
   answer: string;
@@ -151,10 +192,12 @@ interface QuizState {
   quizType: QuizType;
   flashcards: Flashcard[];
   reverseFlashcards: ReverseFlashcard[];
+  sentenceFlashcards: SentenceFlashcard[];
   currentIndex: number;
   results: QuizResult[];
   reverseResults: ReverseQuizResult[];
   freeformResults: FreeformResult[];
+  sentenceResults: SentenceResult[];
   wordCount: number;
   freeformExpressions: string[];
   freeformNextReviewDates: Record<string, string>;
@@ -167,6 +210,7 @@ interface QuizState {
   setQuizType: (type: QuizType) => void;
   setFlashcards: (flashcards: Flashcard[]) => void;
   setReverseFlashcards: (flashcards: ReverseFlashcard[]) => void;
+  setSentenceFlashcards: (flashcards: SentenceFlashcard[]) => void;
   setWordCount: (count: number) => void;
   setFreeformExpressions: (expressions: string[]) => void;
   setFreeformNextReviewDates: (dates: Record<string, string>) => void;
@@ -174,6 +218,7 @@ interface QuizState {
   submitResult: (result: QuizResult) => void;
   submitReverseResult: (result: ReverseQuizResult) => void;
   submitFreeformResult: (result: FreeformResult) => void;
+  submitSentenceResult: (result: SentenceResult) => void;
   nextCard: () => void;
   reset: () => void;
   overrideResult: (index: number, quizType: ResultQuizType, nextReviewDate: string, originalValues: OriginalValues) => void;
@@ -187,10 +232,12 @@ const initialState = {
   quizType: "standard" as QuizType,
   flashcards: [] as Flashcard[],
   reverseFlashcards: [] as ReverseFlashcard[],
+  sentenceFlashcards: [] as SentenceFlashcard[],
   currentIndex: 0,
   results: [] as QuizResult[],
   reverseResults: [] as ReverseQuizResult[],
   freeformResults: [] as FreeformResult[],
+  sentenceResults: [] as SentenceResult[],
   wordCount: 0,
   freeformExpressions: [] as string[],
   freeformNextReviewDates: {} as Record<string, string>,
@@ -202,6 +249,30 @@ function updateArrayItem<T>(arr: T[], index: number, patch: Partial<T>): T[] {
   return arr.map((item, i) => (i === index ? { ...item, ...patch } : item));
 }
 
+// resultLists names the store list that holds each quiz type's results.
+const resultLists = {
+  standard: "results",
+  reverse: "reverseResults",
+  freeform: "freeformResults",
+  sentence: "sentenceResults",
+} as const satisfies Record<ResultQuizType, keyof QuizState>;
+
+type ResultPatch = Partial<QuizResult & ReverseQuizResult & FreeformResult & SentenceResult>;
+
+// patchResult applies patch (or patch computed from the current result) to
+// result index of quizType's list.
+function patchResult(
+  state: QuizState,
+  quizType: ResultQuizType,
+  index: number,
+  patch: ResultPatch | ((current: { correct: boolean }) => ResultPatch),
+): Partial<QuizState> {
+  const key = resultLists[quizType];
+  const list = state[key] as { correct: boolean }[];
+  const p = typeof patch === "function" ? patch(list[index]) : patch;
+  return { [key]: updateArrayItem(list, index, p) } as Partial<QuizState>;
+}
+
 export const useQuizStore = create<QuizState>((set) => ({
   ...initialState,
   setFeedbackInterval: (feedbackInterval) => set({ feedbackInterval }),
@@ -209,6 +280,7 @@ export const useQuizStore = create<QuizState>((set) => ({
   setQuizType: (quizType) => set({ quizType }),
   setFlashcards: (flashcards) => set({ flashcards }),
   setReverseFlashcards: (reverseFlashcards) => set({ reverseFlashcards }),
+  setSentenceFlashcards: (sentenceFlashcards) => set({ sentenceFlashcards }),
   setWordCount: (wordCount) => set({ wordCount }),
   setFreeformExpressions: (freeformExpressions) => set({ freeformExpressions }),
   setFreeformNextReviewDates: (freeformNextReviewDates) => set({ freeformNextReviewDates }),
@@ -225,63 +297,33 @@ export const useQuizStore = create<QuizState>((set) => ({
     set((state) => ({ reverseResults: [...state.reverseResults, result] })),
   submitFreeformResult: (result) =>
     set((state) => ({ freeformResults: [...state.freeformResults, result] })),
+  submitSentenceResult: (result) =>
+    set((state) => ({ sentenceResults: [...state.sentenceResults, result] })),
   nextCard: () =>
     set((state) => ({ currentIndex: state.currentIndex + 1 })),
   reset: () => set(initialState),
 
   overrideResult: (index, quizType, nextReviewDate, originalValues) =>
-    set((state) => {
-      if (quizType === "standard") {
-        return { results: updateArrayItem(state.results, index, { correct: !state.results[index].correct, isOverridden: true, nextReviewDate, originalValues }) };
-      }
-      if (quizType === "reverse") {
-        return { reverseResults: updateArrayItem(state.reverseResults, index, { correct: !state.reverseResults[index].correct, isOverridden: true, nextReviewDate, originalValues }) };
-      }
-      return { freeformResults: updateArrayItem(state.freeformResults, index, { correct: !state.freeformResults[index].correct, isOverridden: true, nextReviewDate, originalValues }) };
-    }),
+    set((state) =>
+      patchResult(state, quizType, index, (current) => ({
+        correct: !current.correct,
+        isOverridden: true,
+        nextReviewDate,
+        originalValues,
+      })),
+    ),
 
   undoOverrideResult: (index, quizType, correct, nextReviewDate) =>
-    set((state) => {
-      if (quizType === "standard") {
-        return { results: updateArrayItem(state.results, index, { correct, isOverridden: false, nextReviewDate, originalValues: undefined }) };
-      }
-      if (quizType === "reverse") {
-        return { reverseResults: updateArrayItem(state.reverseResults, index, { correct, isOverridden: false, nextReviewDate, originalValues: undefined }) };
-      }
-      return { freeformResults: updateArrayItem(state.freeformResults, index, { correct, isOverridden: false, nextReviewDate, originalValues: undefined }) };
-    }),
+    set((state) =>
+      patchResult(state, quizType, index, { correct, isOverridden: false, nextReviewDate, originalValues: undefined }),
+    ),
 
   skipResult: (index, quizType) =>
-    set((state) => {
-      if (quizType === "standard") {
-        return { results: updateArrayItem(state.results, index, { isSkipped: true }) };
-      }
-      if (quizType === "reverse") {
-        return { reverseResults: updateArrayItem(state.reverseResults, index, { isSkipped: true }) };
-      }
-      return { freeformResults: updateArrayItem(state.freeformResults, index, { isSkipped: true }) };
-    }),
+    set((state) => patchResult(state, quizType, index, { isSkipped: true })),
 
   resumeResult: (index, quizType) =>
-    set((state) => {
-      if (quizType === "standard") {
-        return { results: updateArrayItem(state.results, index, { isSkipped: false }) };
-      }
-      if (quizType === "reverse") {
-        return { reverseResults: updateArrayItem(state.reverseResults, index, { isSkipped: false }) };
-      }
-      return { freeformResults: updateArrayItem(state.freeformResults, index, { isSkipped: false }) };
-    }),
+    set((state) => patchResult(state, quizType, index, { isSkipped: false })),
 
   updateResultReviewDate: (index, quizType, newDate) =>
-    set((state) => {
-      if (quizType === "standard") {
-        return { results: updateArrayItem(state.results, index, { nextReviewDate: newDate }) };
-      }
-      if (quizType === "reverse") {
-        return { reverseResults: updateArrayItem(state.reverseResults, index, { nextReviewDate: newDate }) };
-      }
-      return { freeformResults: updateArrayItem(state.freeformResults, index, { nextReviewDate: newDate }) };
-    }),
-
+    set((state) => patchResult(state, quizType, index, { nextReviewDate: newDate })),
 }));
