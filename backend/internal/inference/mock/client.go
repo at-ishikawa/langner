@@ -6,6 +6,7 @@ package mock
 import (
 	"context"
 	"strings"
+	"unicode"
 
 	"github.com/at-ishikawa/langner/internal/inference"
 )
@@ -93,6 +94,121 @@ func (c *Client) GradeCorrection(_ context.Context, params inference.GradeCorrec
 		Reason:  reason,
 		Quality: quality,
 	}, nil
+}
+
+// sentenceMinWords is the fewest words a sentence needs for the mock grader to
+// accept it.
+const sentenceMinWords = 4
+
+// sentencePlaceholders are the placeholder words of an expression ("lose
+// one's temper") that a sentence fills with a real person or thing.
+var sentencePlaceholders = map[string]bool{
+	"someone": true, "somebody": true, "something": true, "one's": true,
+	"someone's": true, "oneself": true, "sb": true, "sth": true,
+}
+
+// sentenceMetaMarkers mark a sentence that talks about the word instead of
+// using it ("I learned the word ... today", "... means ...").
+var sentenceMetaMarkers = []string{"the word ", "the phrase ", "the idiom ", "the expression ", " means "}
+
+// GradeSentences deterministically grades each sentence. The usage is correct
+// when the sentence has at least sentenceMinWords words, isn't a wrong-answer
+// sentinel or a meta-sentence (sentenceMetaMarkers), and contains every word of
+// the expression other than its placeholders, as written or with a regular
+// inflection. The grammar correction capitalizes the first letter and ends the
+// sentence with a period, so feedback always has a correction to show for a
+// sentence written without them.
+func (c *Client) GradeSentences(_ context.Context, params []inference.GradeSentenceRequest) ([]inference.GradeSentenceResponse, error) {
+	results := make([]inference.GradeSentenceResponse, len(params))
+	for i, p := range params {
+		correct, reason := mockSentenceUsage(p.Word, p.Sentence)
+		quality := 3
+		if !correct {
+			quality = 1
+		}
+		corrected := mockCorrectSentence(p.Sentence)
+		note := ""
+		if corrected != strings.TrimSpace(p.Sentence) {
+			note = "mock grader: start the sentence with a capital letter and end it with a period."
+		}
+		results[i] = inference.GradeSentenceResponse{
+			Index:             i,
+			Correct:           correct,
+			Reason:            reason,
+			CorrectedSentence: corrected,
+			GrammarNote:       note,
+			Quality:           quality,
+		}
+	}
+	return results, nil
+}
+
+func mockSentenceUsage(word, sentence string) (bool, string) {
+	lower := " " + strings.ToLower(strings.TrimSpace(sentence)) + " "
+	if isWrongAnswer(sentence) {
+		return false, "mock grader: answer matches the wrong-answer sentinel"
+	}
+	for _, m := range sentenceMetaMarkers {
+		if strings.Contains(lower, m) {
+			return false, "mock grader: the sentence talks about the word instead of using it"
+		}
+	}
+	tokens := sentenceTokens(sentence)
+	if len(tokens) < sentenceMinWords {
+		return false, "mock grader: the sentence is too short"
+	}
+	for _, w := range sentenceTokens(word) {
+		if sentencePlaceholders[w] {
+			continue
+		}
+		if !containsForm(tokens, w) {
+			return false, "mock grader: the sentence doesn't use " + word
+		}
+	}
+	return true, "mock grader: the sentence uses " + word
+}
+
+// sentenceTokens lowercases text and splits it into words (letters and
+// apostrophes).
+func sentenceTokens(text string) []string {
+	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !unicode.IsLetter(r) && r != '\''
+	})
+}
+
+// containsForm reports whether tokens hold w or a regular inflection of it.
+func containsForm(tokens []string, w string) bool {
+	forms := []string{w, w + "s", w + "es", w + "ed", w + "d", w + "ing"}
+	if stem, ok := strings.CutSuffix(w, "e"); ok {
+		forms = append(forms, stem+"ing")
+	}
+	if stem, ok := strings.CutSuffix(w, "y"); ok {
+		forms = append(forms, stem+"ies", stem+"ied")
+	}
+	for _, t := range tokens {
+		for _, f := range forms {
+			if t == f {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// mockCorrectSentence capitalizes the first letter and adds a final period
+// when the sentence ends without punctuation.
+func mockCorrectSentence(sentence string) string {
+	s := strings.TrimSpace(sentence)
+	if s == "" {
+		return s
+	}
+	r := []rune(s)
+	r[0] = unicode.ToUpper(r[0])
+	s = string(r)
+	if !strings.ContainsAny(s[len(s)-1:], ".!?") {
+		s += "."
+	}
+	return s
 }
 
 func (c *Client) ValidateWordForm(_ context.Context, params inference.ValidateWordFormRequest) (inference.ValidateWordFormResponse, error) {

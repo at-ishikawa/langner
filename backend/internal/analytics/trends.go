@@ -377,16 +377,19 @@ func orderedGroupKeys(by TrendGroupBy, keyLabel map[string]string) []string {
 var quizTypeOrder = []string{
 	string(notebook.QuizTypeNotebook),
 	string(notebook.QuizTypeReverse),
+	string(notebook.QuizTypeSentence),
 	string(notebook.QuizTypeFreeform),
 	string(notebook.QuizTypeEtymologyOrigin),
 	string(notebook.QuizTypeGrammar),
 }
 
 // quizTypeLabels are the user-facing names of the quiz types. The internal
-// "notebook" (Standard) and "reverse" types are named by direction.
+// "notebook" (Standard), "reverse" and "sentence" types are named by what is
+// shown and what is typed.
 var quizTypeLabels = map[string]string{
 	string(notebook.QuizTypeNotebook):        "Word → Meaning",
 	string(notebook.QuizTypeReverse):         "Meaning → Word",
+	string(notebook.QuizTypeSentence):        "Word → Sentence",
 	string(notebook.QuizTypeFreeform):        "Freeform",
 	string(notebook.QuizTypeEtymologyOrigin): "Etymology",
 	string(notebook.QuizTypeGrammar):         "Grammar",

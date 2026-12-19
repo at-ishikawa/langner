@@ -89,6 +89,7 @@ Before shipping a per-word affordance, cover **every** word-display surface belo
 
 - **`QuizResultCard`** — the batch feedback card shared by the standard / reverse / freeform vocab quizzes (via `BatchFeedback`) AND batch relearn. (revealed)
 - **Standard (recognition) quiz prompt** — `app/quiz/vocabulary/page.tsx` (the one vocabulary session: Standard, Reverse, or both), the Standard card's `current.card.entry` heading (word = the question). A Reverse card's prompt shows the meaning — no button.
+- **Word → Sentence** — the sentence card's prompt in the same page (only the word is shown — never its meaning, which appears in feedback — so the word is never a hidden answer) and `SentenceFeedback` (its result card and the Relearn single card).
 - **Relearn single-card screen** — `app/quiz/relearn/session/page.tsx`: the recognition prompt heading AND the post-answer feedback block (`current.entry`).
 - **Relearn etymology ORIGIN family card** — `RelearnOriginPost.tsx`, THREE revealed spots: the review sheet (`selectedWord.entry`), the recognition per-word prompt (`word.entry`), and the "Related words from this origin" reference (`m.word`). NOT the reverse per-word question state (the word is the hidden answer).
 - **`WordLookupPopup`** (the reader's tap-a-word lookup) and **`WordDetailView`**.

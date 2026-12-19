@@ -1073,3 +1073,42 @@ func TestLearningHistoryUpdater_IDRouting(t *testing.T) {
 		assert.Len(t, got[0].LearnedLogs, 2, "the new log is appended onto the existing series")
 	})
 }
+
+// TestExpressionIndex_FindsLikeFindExpressionInHistories pins that the index
+// resolves every lookup to the very entry FindExpressionInHistories does: id
+// first, then each name in turn, case-insensitively, the first entry in history
+// order (flat expressions before scenes, earlier histories first) winning.
+func TestExpressionIndex_FindsLikeFindExpressionInHistories(t *testing.T) {
+	histories := []LearningHistory{
+		{
+			Metadata:    LearningHistoryMetadata{Title: "flashcards", Type: "flashcard"},
+			Expressions: []LearningHistoryExpression{{Expression: "Break the Ice", ID: "ice-1"}, {Expression: "call it a day"}},
+		},
+		{
+			Metadata: LearningHistoryMetadata{Title: "Episode 1"},
+			Scenes: []LearningScene{
+				{Expressions: []LearningHistoryExpression{{Expression: "break the ice", ID: "ice-2"}, {Expression: "lose one's temper", ID: "temper"}}},
+				{Expressions: []LearningHistoryExpression{{Expression: "call it a day", ID: "day-2"}}},
+			},
+		},
+	}
+	idx := NewExpressionIndex(histories)
+	lookups := []struct {
+		id    string
+		names []string
+	}{
+		{"ice-2", []string{"break the ice"}},
+		{"ice-1", nil},
+		{"", []string{"BREAK THE ICE"}},
+		{"unknown", []string{"", "call it a day"}},
+		{"day-2", []string{"call it a day"}},
+		{"", []string{"hit the road", "lose one's temper"}},
+		{"", []string{"hit the road"}},
+		{"", nil},
+	}
+	for _, l := range lookups {
+		want := FindExpressionInHistories(histories, l.id, l.names...)
+		got := idx.Find(l.id, l.names...)
+		assert.Same(t, want, got, "id %q names %v", l.id, l.names)
+	}
+}

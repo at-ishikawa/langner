@@ -237,6 +237,11 @@ type LearningHistoryExpression struct {
 	EtymologyOriginLogs           []LearningRecord `yaml:"etymology_origin_logs,omitempty"`
 	EtymologyOriginEasinessFactor float64          `yaml:"-"` // derived on the fly from logs
 
+	// SentenceLogs is the Word → Sentence series: one per word (invariants
+	// L1/L4), separate from LearnedLogs so a usage miss leaves the word's
+	// Word → Meaning schedule untouched.
+	SentenceLogs []LearningRecord `yaml:"sentence_logs,omitempty"`
+
 	// SkippedAt records, per quiz type, when the user excluded this expression
 	// from that quiz mode. A word skipped only from `reverse` will still appear
 	// in `notebook` (standard) and `freeform`. Legacy plain-string YAML values
@@ -297,6 +302,7 @@ func allQuizTypeKeys() []string {
 		string(QuizTypeFreeform),
 		string(QuizTypeEtymologyOrigin),
 		string(QuizTypeGrammar),
+		string(QuizTypeSentence),
 	}
 }
 
@@ -402,14 +408,14 @@ func (exp LearningHistoryExpression) GetLatestStatus() LearnedStatus {
 }
 
 // LogSlot returns the quiz type naming the log list (and so the schedule)
-// quizType's logs belong to: reverse and etymology_origin have their own
-// lists; every other quiz type (notebook, freeform, grammar, legacy empty)
+// quizType's logs belong to: reverse, etymology_origin and sentence have their
+// own lists; every other quiz type (notebook, freeform, grammar, legacy empty)
 // shares LearnedLogs and maps to notebook. GetLogsForQuizType,
 // SetLogsForQuizType, the DB history reconstruction and the interval repair
 // all route through it, so they agree on which logs form one series.
 func LogSlot(quizType QuizType) QuizType {
 	switch quizType {
-	case QuizTypeReverse, QuizTypeEtymologyOrigin:
+	case QuizTypeReverse, QuizTypeEtymologyOrigin, QuizTypeSentence:
 		return quizType
 	default:
 		return QuizTypeNotebook
@@ -423,6 +429,8 @@ func (exp LearningHistoryExpression) GetLogsForQuizType(quizType QuizType) []Lea
 		return exp.ReverseLogs
 	case QuizTypeEtymologyOrigin:
 		return exp.EtymologyOriginLogs
+	case QuizTypeSentence:
+		return exp.SentenceLogs
 	default:
 		return exp.LearnedLogs
 	}
@@ -435,6 +443,8 @@ func (exp *LearningHistoryExpression) SetLogsForQuizType(quizType QuizType, logs
 		exp.ReverseLogs = logs
 	case QuizTypeEtymologyOrigin:
 		exp.EtymologyOriginLogs = logs
+	case QuizTypeSentence:
+		exp.SentenceLogs = logs
 	default:
 		exp.LearnedLogs = logs
 	}
@@ -526,8 +536,10 @@ func (exp *LearningHistoryExpression) AddRecordWithQualityForReverse(
 	exp.ReverseLogs = append([]LearningRecord{tentative}, exp.ReverseLogs...)
 }
 
-// NeedsEtymologyReview returns true if the expression needs etymology quiz review
-func (exp LearningHistoryExpression) NeedsEtymologyReview(quizType QuizType) bool {
+// NeedsReview reports whether quizType's series (GetLogsForQuizType) is due:
+// it has no logs, its newest log is a miss, or the newest log's interval has
+// elapsed.
+func (exp LearningHistoryExpression) NeedsReview(quizType QuizType) bool {
 	logs := exp.GetLogsForQuizType(quizType)
 	if len(logs) == 0 {
 		return true
@@ -560,6 +572,25 @@ func (exp LearningHistoryExpression) NeedsEtymologyReview(quizType QuizType) boo
 // for reverse quiz - words should be learned in forward direction first.
 func (exp LearningHistoryExpression) HasAnyCorrectAnswer() bool {
 	for _, log := range exp.LearnedLogs {
+		if log.Status == LearnedStatusUnderstood ||
+			log.Status == LearnedStatusCanBeUsed ||
+			log.Status == learnedStatusIntuitivelyUsed {
+			return true
+		}
+	}
+	return false
+}
+
+// HasCorrectStandardAnswer reports whether the word was answered correctly at
+// least once in Word → Meaning: a correct LearnedLogs record of quiz type
+// notebook (or a legacy record without a quiz type). Freeform and grammar
+// records share LearnedLogs but don't count. It is what makes a word eligible
+// for Word → Sentence: learn the meaning first, practise using it after.
+func (exp LearningHistoryExpression) HasCorrectStandardAnswer() bool {
+	for _, log := range exp.LearnedLogs {
+		if log.QuizType != "" && log.QuizType != string(QuizTypeNotebook) {
+			continue
+		}
 		if log.Status == LearnedStatusUnderstood ||
 			log.Status == LearnedStatusCanBeUsed ||
 			log.Status == learnedStatusIntuitivelyUsed {
@@ -655,7 +686,9 @@ func (exp LearningHistoryExpression) NeedsReverseReview() bool {
 	return elapsedDays >= threshold
 }
 
-// AddRecordWithQuality adds a new learning record with quality data.
+// AddRecordWithQuality adds a new learning record with quality data to
+// quizType's series (LogSlot): LearnedLogs for notebook / freeform / grammar,
+// SentenceLogs for sentence.
 func (exp *LearningHistoryExpression) AddRecordWithQuality(
 	calculator IntervalCalculator,
 	isCorrect, isKnownWord bool,
@@ -679,9 +712,10 @@ func (exp *LearningHistoryExpression) AddRecordWithQuality(
 		ResponseTimeMs: responseTimeMs,
 		QuizType:       string(quizType),
 	}
-	tentative.IntervalDays, _ = calculator.NextIntervalForWrite(exp.LearnedLogs, tentative)
+	logs := exp.GetLogsForQuizType(quizType)
+	tentative.IntervalDays, _ = calculator.NextIntervalForWrite(logs, tentative)
 
-	exp.LearnedLogs = append([]LearningRecord{tentative}, exp.LearnedLogs...)
+	exp.SetLogsForQuizType(quizType, append([]LearningRecord{tentative}, logs...))
 }
 
 // IsExpressionSkipped checks whether a note is excluded from the given quiz

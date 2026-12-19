@@ -209,7 +209,7 @@ func (v *Validator) Fix() (*ValidationResult, error) {
 	// reflects the actual chain of answers (each log's interval threaded
 	// into the next via RecalculateAll, with the early-review guard
 	// preventing growth on too-soon correct answers). Touches all four
-	// slots: LearnedLogs / ReverseLogs / EtymologyOriginLogs. Reports each
+	// slots: LearnedLogs / ReverseLogs / EtymologyOriginLogs / SentenceLogs. Reports each
 	// interval drift as a warning so
 	// the run shows which logs got corrected; logs whose recalculated
 	// value matches stored stay untouched in the output.
@@ -849,6 +849,10 @@ func (v *Validator) mergeDuplicateScenes(
 						base.Expressions[idx].EtymologyOriginLogs = append(base.Expressions[idx].EtymologyOriginLogs, e.EtymologyOriginLogs...)
 						_, base.Expressions[idx].EtymologyOriginLogs, _ = recalculateLearningLogs(base.Expressions[idx].EtymologyOriginLogs, v.calculator)
 					}
+					if len(e.SentenceLogs) > 0 {
+						base.Expressions[idx].SentenceLogs = append(base.Expressions[idx].SentenceLogs, e.SentenceLogs...)
+						_, base.Expressions[idx].SentenceLogs, _ = recalculateLearningLogs(base.Expressions[idx].SentenceLogs, v.calculator)
+					}
 					// Merge skip state: a skip recorded on either copy must
 					// survive the merge. Without this, a word skipped in the
 					// "__index_N" copy but logged in the human-title copy (or
@@ -999,6 +1003,7 @@ func latestLogTime(e *LearningHistoryExpression) time.Time {
 	consider(e.LearnedLogs)
 	consider(e.ReverseLogs)
 	consider(e.EtymologyOriginLogs)
+	consider(e.SentenceLogs)
 	return latest
 }
 
@@ -1020,6 +1025,10 @@ func (v *Validator) mergeOriginExpressionInto(base, other *LearningHistoryExpres
 	if len(other.EtymologyOriginLogs) > 0 {
 		base.EtymologyOriginLogs = append(base.EtymologyOriginLogs, other.EtymologyOriginLogs...)
 		_, base.EtymologyOriginLogs, _ = recalculateLearningLogs(base.EtymologyOriginLogs, v.calculator)
+	}
+	if len(other.SentenceLogs) > 0 {
+		base.SentenceLogs = append(base.SentenceLogs, other.SentenceLogs...)
+		_, base.SentenceLogs, _ = recalculateLearningLogs(base.SentenceLogs, v.calculator)
 	}
 	base.SkippedAt = mergeSkippedAt(base.SkippedAt, other.SkippedAt)
 }
@@ -1407,7 +1416,7 @@ func (v *Validator) fixConsistency(
 					// 3. Are skipped from at least one quiz mode — the
 					//    notebook detail page seeds skip-only stubs that
 					//    would otherwise be dropped on the next --fix.
-					hasLogs := len(expr.LearnedLogs) > 0 || len(expr.ReverseLogs) > 0 || len(expr.EtymologyOriginLogs) > 0
+					hasLogs := len(expr.LearnedLogs) > 0 || len(expr.ReverseLogs) > 0 || len(expr.EtymologyOriginLogs) > 0 || len(expr.SentenceLogs) > 0
 					hasSkip := expr.SkippedAt.IsSkippedAny()
 					if hasLogs || existsInStory || hasSkip {
 						validExpressions = append(validExpressions, expr)
@@ -1480,6 +1489,7 @@ func (v *Validator) recalculateAllIntervals(files []learningHistoryFile, result 
 				expr.ReverseLogs = recalcSlice(expr.ReverseLogs, file.path, label, "reverse_logs")
 				expr.EtymologyOriginLogs = recalcSlice(
 					expr.EtymologyOriginLogs, file.path, label, "etymology_origin_logs")
+				expr.SentenceLogs = recalcSlice(expr.SentenceLogs, file.path, label, "sentence_logs")
 			}
 			// Flashcard shape: top-level expressions.
 			for eIdx := range history.Expressions {
@@ -2192,6 +2202,7 @@ func (v *Validator) migrateEtymologyShape(files []learningHistoryFile, result *V
 					existing.LearnedLogs = append(existing.LearnedLogs, expr.LearnedLogs...)
 					existing.ReverseLogs = append(existing.ReverseLogs, expr.ReverseLogs...)
 					existing.EtymologyOriginLogs = append(existing.EtymologyOriginLogs, expr.EtymologyOriginLogs...)
+					existing.SentenceLogs = append(existing.SentenceLogs, expr.SentenceLogs...)
 					for k, val := range expr.SkippedAt {
 						if existing.SkippedAt == nil {
 							existing.SkippedAt = make(SkippedAtMap)

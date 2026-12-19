@@ -1,0 +1,4 @@
+id: sentence-practice
+name: "Sentence Practice"
+notebooks:
+  - ./cards.yml

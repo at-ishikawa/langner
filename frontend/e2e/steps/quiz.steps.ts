@@ -25,6 +25,7 @@ function checkboxLabel(page: Page, text: string): Locator {
 const DIRECTION_DESCRIPTIONS: Record<string, string> = {
   Standard: "See a word, type its meaning",
   Reverse: "See a meaning, type the word",
+  Sentence: "See a word and its meaning, write a sentence that uses it",
   Roots: "Sort words by their root and name it",
 };
 

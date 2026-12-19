@@ -489,6 +489,7 @@ func (s *Service) LoadNotebookSummaries(userID int64, includeUnstudied bool) ([]
 			ReviewCount:          len(standardKeys),
 			ReverseReviewCount:   len(reverseKeys),
 			CombinedReviewCount:  countUnion(standardKeys, reverseKeys),
+			SentenceReviewCounts: sentenceReviewCounts(storySentenceKeys(stories, learningHistories[id]), standardKeys, reverseKeys),
 			EtymologyReviewCount: etymCount,
 			VocabularyCount:      countStoryDefinitions(stories),
 			LatestDate:           latestDate,
@@ -535,6 +536,7 @@ func (s *Service) LoadNotebookSummaries(userID int64, includeUnstudied bool) ([]
 			ReviewCount:          len(standardKeys),
 			ReverseReviewCount:   len(reverseKeys),
 			CombinedReviewCount:  countUnion(standardKeys, reverseKeys),
+			SentenceReviewCounts: sentenceReviewCounts(flashcardSentenceKeys(notebooks, learningHistories[id]), standardKeys, reverseKeys),
 			EtymologyReviewCount: etymCount,
 			VocabularyCount:      countFlashcardCards(notebooks),
 			LatestDate:           latestDate,
@@ -577,14 +579,15 @@ func (s *Service) LoadNotebookSummaries(userID int64, includeUnstudied bool) ([]
 			// resolve it from a sibling family index (a composite notebook shares
 			// its id across families and its name often lives on the etymology/
 			// story side); fall back to the id only when no name exists anywhere.
-			Name:                notebookDisplayName(reader, nbID),
-			ReviewCount:         len(standardKeys),
-			ReverseReviewCount:  len(reverseKeys),
-			CombinedReviewCount: countUnion(standardKeys, reverseKeys),
-			VocabularyCount:     vocabularyCount,
-			Kind:                "Books",
-			LatestDate:          reader.GetDefinitionsLatestDate(nbID),
-			Sections:            definitionsSectionSummaries(defs, order, learningHistories[nbID], includeUnstudied, conceptHeads),
+			Name:                 notebookDisplayName(reader, nbID),
+			ReviewCount:          len(standardKeys),
+			ReverseReviewCount:   len(reverseKeys),
+			CombinedReviewCount:  countUnion(standardKeys, reverseKeys),
+			SentenceReviewCounts: sentenceReviewCounts(definitionSentenceKeys(defs, learningHistories[nbID], conceptHeads), standardKeys, reverseKeys),
+			VocabularyCount:      vocabularyCount,
+			Kind:                 "Books",
+			LatestDate:           reader.GetDefinitionsLatestDate(nbID),
+			Sections:             definitionsSectionSummaries(defs, order, learningHistories[nbID], includeUnstudied, conceptHeads),
 		})
 	}
 
@@ -860,12 +863,23 @@ func (s *Service) loadCards(userID int64, notebookIDs []string, includeUnstudied
 		return nil, nil, fmt.Errorf("failed to load learning histories: %w", err)
 	}
 
+	cards, err := s.buildCards(reader, userID, notebookIDs, learningHistories, includeUnstudied, sectionTitlesByID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return cards, learningHistories, nil
+}
+
+// buildCards builds the Word → Meaning cards of notebookIDs that are due under
+// learningHistories. With no histories and includeUnstudied every word of the
+// notebooks is a card — the Word → Sentence loader starts from those.
+func (s *Service) buildCards(reader *notebook.Reader, userID int64, notebookIDs []string, learningHistories map[string][]notebook.LearningHistory, includeUnstudied bool, sectionTitlesByID map[string][]string) ([]Card, error) {
 	visible, err := s.visibleNotebooks(userID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("resolve notebook visibility: %w", err)
+		return nil, fmt.Errorf("resolve notebook visibility: %w", err)
 	}
 	if err := reader.Preload(visibleIDs(notebookIDs, visible)...); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	storyIndexes := reader.GetStoryIndexes()
@@ -879,7 +893,7 @@ func (s *Service) loadCards(userID int64, notebookIDs []string, includeUnstudied
 		// non-existent one (NotFound) so quizzing it by id can't leak its words
 		// and existence isn't disclosed (auth Phase 3).
 		if !visible(notebookID) {
-			return nil, nil, &NotFoundError{NotebookID: notebookID}
+			return nil, &NotFoundError{NotebookID: notebookID}
 		}
 		_, isStory := storyIndexes[notebookID]
 		_, isFlashcard := flashcardIndexes[notebookID]
@@ -896,13 +910,13 @@ func (s *Service) loadCards(userID int64, notebookIDs []string, includeUnstudied
 				cards = append(cards, defCards...)
 				continue
 			}
-			return nil, nil, &NotFoundError{NotebookID: notebookID}
+			return nil, &NotFoundError{NotebookID: notebookID}
 		}
 
 		if isStory {
 			storyCards, err := s.loadStoryCards(reader, userID, notebookID, learningHistories, includeUnstudied, originMap, sectionFilter)
 			if err != nil {
-				return nil, nil, fmt.Errorf("failed to load story cards for notebook %q: %w", notebookID, err)
+				return nil, fmt.Errorf("failed to load story cards for notebook %q: %w", notebookID, err)
 			}
 			cards = append(cards, storyCards...)
 		}
@@ -910,7 +924,7 @@ func (s *Service) loadCards(userID int64, notebookIDs []string, includeUnstudied
 		if isFlashcard {
 			flashCards, err := s.loadFlashcardCards(reader, notebookID, learningHistories, includeUnstudied, originMap, sectionFilter)
 			if err != nil {
-				return nil, nil, fmt.Errorf("failed to load flashcard cards for notebook %q: %w", notebookID, err)
+				return nil, fmt.Errorf("failed to load flashcard cards for notebook %q: %w", notebookID, err)
 			}
 			cards = append(cards, flashCards...)
 		}
@@ -927,7 +941,7 @@ func (s *Service) loadCards(userID int64, notebookIDs []string, includeUnstudied
 			cards[i], cards[j] = cards[j], cards[i]
 		})
 	}
-	return cards, learningHistories, nil
+	return cards, nil
 }
 
 // inSectionFilter reports whether title is allowed by filter. An empty
@@ -1272,30 +1286,42 @@ func savedAttempt(log *learning.LearningLog) SavedAttempt {
 // read (the just-written log IS the latest attempt, so the values are
 // identical). See SaveResult for the concept-head redirection notes.
 func (s *Service) SaveResultInfo(ctx context.Context, userID int64, card Card, result GradeResult, responseTimeMs int64) (SavedAttempt, error) {
+	return s.saveCardResult(ctx, userID, card, result, responseTimeMs, notebook.QuizTypeNotebook)
+}
+
+// cardSeriesKey is the key a Card's learning-log series is written and read
+// under: the card's sense id and its (usage, entry) names. A concept card is
+// redirected to the head's expression; the member card's id no longer
+// identifies the target series, so it is dropped and the head resolves by
+// expression (legacy routing). Word → Meaning and Word → Sentence writes
+// (saveCardResult) and the Word → Sentence reads (sentenceSeries) all use it
+// (learning-history invariant L2).
+func cardSeriesKey(card Card) (senseID, expression, originalExpression string) {
+	if card.ConceptHead != "" {
+		return "", card.ConceptHead, ""
+	}
+	expression, originalExpression = canonicalNoteSurface(card.Entry, card.OriginalEntry)
+	return card.ID, expression, originalExpression
+}
+
+// saveCardResult writes one attempt at card under quizType's series, keyed by
+// cardSeriesKey, and returns it.
+func (s *Service) saveCardResult(ctx context.Context, userID int64, card Card, result GradeResult, responseTimeMs int64, quizType notebook.QuizType) (SavedAttempt, error) {
 	status := "misunderstood"
 	if result.Correct {
 		status = "understood"
 	}
-	expression, originalExpression := canonicalNoteSurface(card.Entry, card.OriginalEntry)
-	senseID := card.ID
-	if card.ConceptHead != "" {
-		expression = card.ConceptHead
-		originalExpression = ""
-		// A concept write is redirected to the head's expression; the
-		// member card's id no longer identifies the target series, so drop
-		// it and let the head resolve by expression (legacy routing).
-		senseID = ""
-	}
+	senseID, expression, originalExpression := cardSeriesKey(card)
 	log := &learning.LearningLog{
 		UserID: userID,
 		Status: status, LearnedAt: time.Now(), Quality: result.Quality,
-		ResponseTimeMs: int(responseTimeMs), QuizType: string(notebook.QuizTypeNotebook),
+		ResponseTimeMs: int(responseTimeMs), QuizType: string(quizType),
 		SourceNotebookID: card.NotebookName, NotebookName: card.NotebookName,
 		StoryTitle: card.StoryTitle, SceneTitle: card.SceneTitle,
 		Expression: expression, OriginalExpression: originalExpression, SenseID: senseID,
 		IsCorrect: result.Correct, LearningNotesDir: s.notebooksConfig.LearningNotesDirectory,
 	}
-	log.IntervalDays = s.nextIntervalDays(ctx, userID, card.NotebookName, senseID, notebook.QuizTypeNotebook, result.Correct, result.Quality, responseTimeMs, log.LearnedAt, expression, originalExpression)
+	log.IntervalDays = s.nextIntervalDays(ctx, userID, card.NotebookName, senseID, quizType, result.Correct, result.Quality, responseTimeMs, log.LearnedAt, expression, originalExpression)
 	if err := s.learningRepository.Create(ctx, log); err != nil {
 		return SavedAttempt{}, fmt.Errorf("save learning log for %q: %w", card.NotebookName, err)
 	}
@@ -1339,6 +1365,7 @@ func storySectionSummaries(
 			ReviewCount:          len(standardKeys),
 			ReverseReviewCount:   len(reverseKeys),
 			CombinedReviewCount:  countUnion(standardKeys, reverseKeys),
+			SentenceReviewCounts: sentenceReviewCounts(storySentenceKeys(one, histories), standardKeys, reverseKeys),
 			EtymologyReviewCount: countStoryEtymologyDefinitions(one),
 		})
 	}
@@ -1376,6 +1403,7 @@ func flashcardSectionSummaries(
 			ReviewCount:          len(standardKeys),
 			ReverseReviewCount:   len(reverseKeys),
 			CombinedReviewCount:  countUnion(standardKeys, reverseKeys),
+			SentenceReviewCounts: sentenceReviewCounts(flashcardSentenceKeys(one, histories), standardKeys, reverseKeys),
 			EtymologyReviewCount: countFlashcardEtymologyCards(one),
 		})
 	}
@@ -3303,10 +3331,11 @@ func definitionsSectionSummaries(
 		standardKeys := definitionNoteKeys(one, histories, false, includeUnstudied, conceptHeads)
 		reverseKeys := definitionNoteKeys(one, histories, true, includeUnstudied, conceptHeads)
 		sections = append(sections, NotebookSectionSummary{
-			Title:               title,
-			ReviewCount:         len(standardKeys),
-			ReverseReviewCount:  len(reverseKeys),
-			CombinedReviewCount: countUnion(standardKeys, reverseKeys),
+			Title:                title,
+			ReviewCount:          len(standardKeys),
+			ReverseReviewCount:   len(reverseKeys),
+			CombinedReviewCount:  countUnion(standardKeys, reverseKeys),
+			SentenceReviewCounts: sentenceReviewCounts(definitionSentenceKeys(one, histories, conceptHeads), standardKeys, reverseKeys),
 		})
 	}
 	return sections

@@ -56,21 +56,6 @@ func (mr *MockClientMockRecorder) AnswerMeanings(ctx, params any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AnswerMeanings", reflect.TypeOf((*MockClient)(nil).AnswerMeanings), ctx, params)
 }
 
-// LookupWord mocks base method.
-func (m *MockClient) LookupWord(ctx context.Context, params inference.LookupWordRequest) (inference.LookupWordResponse, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LookupWord", ctx, params)
-	ret0, _ := ret[0].(inference.LookupWordResponse)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// LookupWord indicates an expected call of LookupWord.
-func (mr *MockClientMockRecorder) LookupWord(ctx, params any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LookupWord", reflect.TypeOf((*MockClient)(nil).LookupWord), ctx, params)
-}
-
 // GradeCorrection mocks base method.
 func (m *MockClient) GradeCorrection(ctx context.Context, params inference.GradeCorrectionRequest) (inference.GradeCorrectionResponse, error) {
 	m.ctrl.T.Helper()
@@ -84,6 +69,36 @@ func (m *MockClient) GradeCorrection(ctx context.Context, params inference.Grade
 func (mr *MockClientMockRecorder) GradeCorrection(ctx, params any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GradeCorrection", reflect.TypeOf((*MockClient)(nil).GradeCorrection), ctx, params)
+}
+
+// GradeSentences mocks base method.
+func (m *MockClient) GradeSentences(ctx context.Context, params []inference.GradeSentenceRequest) ([]inference.GradeSentenceResponse, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GradeSentences", ctx, params)
+	ret0, _ := ret[0].([]inference.GradeSentenceResponse)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GradeSentences indicates an expected call of GradeSentences.
+func (mr *MockClientMockRecorder) GradeSentences(ctx, params any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GradeSentences", reflect.TypeOf((*MockClient)(nil).GradeSentences), ctx, params)
+}
+
+// LookupWord mocks base method.
+func (m *MockClient) LookupWord(ctx context.Context, params inference.LookupWordRequest) (inference.LookupWordResponse, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LookupWord", ctx, params)
+	ret0, _ := ret[0].(inference.LookupWordResponse)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LookupWord indicates an expected call of LookupWord.
+func (mr *MockClientMockRecorder) LookupWord(ctx, params any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LookupWord", reflect.TypeOf((*MockClient)(nil).LookupWord), ctx, params)
 }
 
 // ValidateWordForm mocks base method.

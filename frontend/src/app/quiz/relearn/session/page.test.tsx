@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, within, fireEvent, waitFor } from "@testing-library/react";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import RelearnSessionPage from "./page";
 import { useRelearnStore } from "@/store/relearnStore";
@@ -12,8 +12,10 @@ vi.mock("@/lib/client", () => ({
     submitRelearnAnswer: (...args: unknown[]) => submitRelearnAnswer(...args),
     skipWord: (...args: unknown[]) => skipWord(...args),
   },
-  QuizType: { QUIZ_TYPE_UNSPECIFIED: 0, STANDARD: 1, REVERSE: 2, FREEFORM: 3, ETYMOLOGY_ORIGIN: 4, RELEARN: 7, GRAMMAR: 8 },
+  QuizType: { QUIZ_TYPE_UNSPECIFIED: 0, STANDARD: 1, REVERSE: 2, FREEFORM: 3, ETYMOLOGY_ORIGIN: 4, RELEARN: 7, GRAMMAR: 8, SENTENCE: 9 },
   messageForRpcError: (_err: unknown, fallback: string) => fallback,
+  messageForActionError: (err: unknown, fallback: string) =>
+    err instanceof Error && /\(Error [A-Z]+-\d+\)$/.test(err.message) ? err.message : fallback,
 }));
 
 const pushMock = vi.fn();
@@ -251,6 +253,54 @@ describe("RelearnSessionPage", () => {
       expect(word).toHaveTextContent("nimble");
       expect(word.compareDocumentPosition(meaning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(meaning.compareDocumentPosition(screen.getByTestId("result-your-answer")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // A Word → Sentence miss is re-drilled on the single card: the word (with its
+  // pronunciation) and its meaning, a sentence to write, then the sentence
+  // feedback in the quiz's order. Wrong re-queues it; the override is local.
+  it("re-drills a Word → Sentence miss with the quiz's prompt and feedback", async () => {
+    vi.stubGlobal("speechSynthesis", {
+      speak: vi.fn(), cancel: vi.fn(), getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    });
+    try {
+      const sentence = {
+        entry: "break the ice", noteId: BigInt(77), sourceQuizType: 9, meaning: "to make people feel relaxed",
+        examples: [{ text: "He told a joke to break the ice.", speaker: "", highlight: "break the ice" }], contexts: [],
+      } as unknown as RelearnCard;
+      useRelearnStore.getState().seedQueue([sentence]);
+      submitRelearnAnswer.mockResolvedValue({
+        correct: false, meaning: "to make people feel relaxed", reason: "You only quote the idiom.",
+        correctedSentence: "\"Break the ice\" is fun.", grammarNote: "Capitalize the first word.",
+      });
+      renderPage();
+
+      expect(screen.getByText("Word → Sentence — use the word in a sentence")).toBeInTheDocument();
+      expect(screen.getByTestId("relearn-prompt")).toHaveTextContent("break the ice");
+      // The meaning stays hidden while the learner writes.
+      expect(screen.queryByText("to make people feel relaxed")).not.toBeInTheDocument();
+      expect(await screen.findByLabelText("Play pronunciation of break the ice")).toBeInTheDocument();
+      expect(screen.queryByText("He told a joke to break the ice.")).not.toBeInTheDocument();
+
+      fireEvent.change(screen.getByPlaceholderText("Write a sentence that uses the word"), { target: { value: "\"break the ice\" is fun" } });
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      const banner = await screen.findByText("✗ Incorrect");
+      expect(submitRelearnAnswer).toHaveBeenCalledWith(expect.objectContaining({ noteId: BigInt(77), answer: "\"break the ice\" is fun" }));
+
+      const word = screen.getByTestId("sentence-word");
+      const yours = screen.getByTestId("sentence-yours");
+      const model = screen.getByTestId("sentence-model");
+      const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(follows(banner, word) && follows(word, yours) && follows(yours, model)).toBe(true);
+      expect(within(yours).getByText("Corrected")).toBeInTheDocument();
+      expect(within(yours).getByTestId("sentence-reason")).toHaveTextContent("You only quote the idiom.");
+      expect(model).toHaveTextContent("He told a joke to break the ice.");
+      // No Exclude in Relearn; the override only reshapes this session.
+      expect(screen.queryByRole("button", { name: /Exclude/ })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(useRelearnStore.getState().queue).toHaveLength(1);
     } finally {
       vi.unstubAllGlobals();
     }

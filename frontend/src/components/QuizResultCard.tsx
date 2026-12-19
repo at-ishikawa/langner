@@ -6,7 +6,8 @@ import { WordDetailView } from "./WordDetailView";
 import { OriginBreakdown, type OriginPartDisplay } from "./OriginBreakdown";
 import { PronounceButton } from "./PronounceButton";
 import { ResultCardActions, type ResultAction } from "./ResultCardActions";
-import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
+import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTypeLabels";
+import { SentenceFeedback, type ModelSentence } from "./SentenceFeedback";
 import { StatusChip, YourAnswer, type AnswerStatus } from "./YourAnswer";
 import { highlightExpression } from "@/lib/highlight";
 
@@ -56,12 +57,21 @@ export interface ResultItem {
    * graded: it is shown as "Not saved" with the message, never as
    * correct/incorrect, and has nothing to override or exclude. */
   saveError?: string;
+  /** Word → Sentence only: the word as written in its examples, the
+   * learner's sentence with its grammar corrected, the note explaining the
+   * corrections, and a model sentence from the notebook (see
+   * SentenceFeedback). userAnswer is the learner's sentence. */
+  originalEntry?: string;
+  correctedSentence?: string;
+  grammarNote?: string;
+  modelSentence?: ModelSentence;
 }
 
 const QUIZ_TYPE_LABEL: Record<ResultQuizType, string> = {
   standard: WORD_TO_MEANING,
   reverse: MEANING_TO_WORD,
   freeform: "Freeform",
+  sentence: WORD_TO_SENTENCE,
 };
 
 interface QuizResultCardProps {
@@ -169,18 +179,45 @@ export function QuizResultCard({
           </Text>
         )}
       </Box>
-      {/* Then the same order in every direction: (1) the expected answer —
-          the meaning for Word → Meaning, the word for Meaning → Word and
-          freeform — (2) the other side of the card, (3) the learner's
-          answer. */}
-      <Box display="flex" flexDirection="column" gap={1} mb={2}>
-        {meaningFirst ? meaningRow : wordRow}
-        {meaningFirst ? wordRow : meaningRow}
-      </Box>
+      {item.quizType === "sentence" ? (
+        // Word → Sentence: the word and its meaning (what the learner was
+        // asked to use), their sentence with its grammar corrections and the
+        // usage reason, then a model sentence.
+        <Box mb={2}>
+          <SentenceFeedback
+            entry={item.entry}
+            originalEntry={item.originalEntry}
+            meaning={item.meaning}
+            pronunciation={item.pronunciation}
+            sentence={item.userAnswer ?? ""}
+            correctedSentence={item.correctedSentence}
+            grammarNote={item.grammarNote}
+            reason={item.reason}
+            correct={item.correct}
+            modelSentence={item.modelSentence}
+          />
+          {item.isOverridden && (
+            <Text fontSize="xs" color="fg.muted" fontStyle="italic">
+              (overridden)
+            </Text>
+          )}
+        </Box>
+      ) : (
+        <>
+          {/* Then the same order in every direction: (1) the expected answer —
+              the meaning for Word → Meaning, the word for Meaning → Word and
+              freeform — (2) the other side of the card, (3) the learner's
+              answer. */}
+          <Box display="flex" flexDirection="column" gap={1} mb={2}>
+            {meaningFirst ? meaningRow : wordRow}
+            {meaningFirst ? wordRow : meaningRow}
+          </Box>
 
-      <Box mb={2}>
-        <YourAnswer answer={item.userAnswer ?? ""} overridden={item.isOverridden} />
-      </Box>
+          <Box mb={2}>
+            <YourAnswer answer={item.userAnswer ?? ""} overridden={item.isOverridden} />
+          </Box>
+        </>
+      )}
 
       {/* Context: italic with a left-accent border */}
       {item.contexts && item.contexts.length > 0 && (

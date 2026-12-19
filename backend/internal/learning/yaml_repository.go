@@ -373,13 +373,15 @@ func buildExpression(
 	// information on round-trip: a word's etymology_origin_logs came back
 	// merged into learned_logs. Match each YAML slot to the quiz_type
 	// values that get stored there at import time.
-	var learnedLogs, reverseLogs, originLogs []LearningLog
+	var learnedLogs, reverseLogs, originLogs, sentenceLogs []LearningLog
 	for _, log := range logs {
 		switch log.QuizType {
 		case string(notebook.QuizTypeReverse):
 			reverseLogs = append(reverseLogs, log)
 		case string(notebook.QuizTypeEtymologyOrigin):
 			originLogs = append(originLogs, log)
+		case string(notebook.QuizTypeSentence):
+			sentenceLogs = append(sentenceLogs, log)
 		default:
 			// notebook (standard) and freeform (vocabulary, not
 			// etymology) land in learned_logs in the YAML convention.
@@ -396,12 +398,14 @@ func buildExpression(
 	sortDescByLearnedAt(learnedLogs)
 	sortDescByLearnedAt(reverseLogs)
 	sortDescByLearnedAt(originLogs)
+	sortDescByLearnedAt(sentenceLogs)
 
 	return notebook.LearningHistoryExpression{
 		Expression:          entry,
 		LearnedLogs:         convertToRecords(learnedLogs),
 		ReverseLogs:         convertToRecords(reverseLogs),
 		EtymologyOriginLogs: convertToRecords(originLogs),
+		SentenceLogs:        convertToRecords(sentenceLogs),
 	}
 }
 

@@ -16,6 +16,7 @@ vi.mock("@/lib/client", async (importOriginal) => ({
     getRootFamilyOptions: vi.fn(),
     startQuiz: vi.fn(),
     startReverseQuiz: vi.fn(),
+    startSentenceQuiz: vi.fn(),
     startRootFamilyQuiz: vi.fn(),
     startFreeformQuiz: vi.fn(),
     resumeRootFamily: vi.fn(),
@@ -207,7 +208,7 @@ describe("QuizHubPage notebook-words start", () => {
     const user = await openWords();
     await user.click(screen.getByRole("checkbox", { name: /^Word → Meaning/ }));
 
-    expect(screen.getByText("Choose at least one: Word → Meaning, Meaning → Word or Roots.")).toBeInTheDocument();
+    expect(screen.getByText("Choose at least one: Word → Meaning, Meaning → Word, Word → Sentence or Roots.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
     expect(screen.queryByText("English Phrases")).not.toBeInTheDocument();
   });
@@ -572,4 +573,142 @@ describe("QuizHubPage Roots count is what the session saves", () => {
       expect(families).toBeGreaterThan(targets);
     });
   }
+});
+
+describe("QuizHubPage Word → Sentence part", () => {
+  // Sentence counts per notebook: all words due, and those left once the
+  // ticked directions took theirs (a word is asked in one part per session).
+  const notebooks = [
+    { ...mockNotebooks[0], sentenceReviewCounts: { due: 2, withoutStandard: 1, withoutReverse: 2, withoutBoth: 1 } },
+    { ...mockNotebooks[1], sentenceReviewCounts: { due: 3, withoutStandard: 3, withoutReverse: 1, withoutBoth: 1 } },
+  ];
+  const sentenceCards = [
+    {
+      noteId: BigInt(3), entry: "lose one's temper", originalEntry: "", meaning: "to become angry", notebookName: "english-phrases",
+      examples: [{ text: "He lost his temper.", speaker: "", highlight: "lost his temper" }], conceptHead: "", conceptMembers: [],
+    },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useQuizStore.getState().reset();
+    useRootFamilyStore.getState().reset();
+    pushMock.mockReset();
+    window.history.pushState({}, "", "/quiz");
+    vi.mocked(client.quizClient.getQuizOptions).mockResolvedValue({ notebooks } as unknown as Resolved<typeof client.quizClient.getQuizOptions>);
+    vi.mocked(client.quizClient.getRootFamilyOptions).mockResolvedValue({
+      notebooks: rootNotebooks,
+    } as unknown as Resolved<typeof client.quizClient.getRootFamilyOptions>);
+    vi.mocked(client.quizClient.startQuiz).mockResolvedValue({
+      flashcards: standardCards,
+    } as unknown as Resolved<typeof client.quizClient.startQuiz>);
+    vi.mocked(client.quizClient.startReverseQuiz).mockResolvedValue({
+      flashcards: reverseCards,
+    } as unknown as Resolved<typeof client.quizClient.startReverseQuiz>);
+    vi.mocked(client.quizClient.startSentenceQuiz).mockResolvedValue({
+      cards: sentenceCards,
+    } as unknown as Resolved<typeof client.quizClient.startSentenceQuiz>);
+  });
+
+  // openParts opens Notebook words with exactly the named parts ticked.
+  async function openParts(ticked: RegExp[]) {
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Notebook words")).toBeInTheDocument());
+    await user.click(screen.getByText("Notebook words"));
+    for (const name of [/^Word → Meaning/, /^Meaning → Word/, /^Word → Sentence/, /^Roots/]) {
+      const box = screen.getByRole("checkbox", { name }) as HTMLInputElement;
+      if (box.checked !== ticked.some((t) => t.source === name.source)) await user.click(box);
+    }
+    return user;
+  }
+
+  it("is a fourth part, not ticked by default, after the two directions", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Notebook words")).toBeInTheDocument());
+    await user.click(screen.getByText("Notebook words"));
+    const sentence = screen.getByRole("checkbox", { name: /^Word → Sentence/ });
+    expect(sentence).not.toBeChecked();
+    expect(screen.getByText("See a word and its meaning, write a sentence that uses it")).toBeInTheDocument();
+    const names = screen.getAllByRole("checkbox").map((b) => b.closest("label")!.textContent ?? "");
+    const at = (prefix: string) => names.findIndex((n) => n.startsWith(prefix));
+    expect(at("Meaning → Word")).toBeLessThan(at("Word → Sentence"));
+    expect(at("Word → Sentence")).toBeLessThan(at("Roots"));
+  });
+
+  it("asks 5 questions per feedback screen by default when it is the only part", async () => {
+    const user = await openParts([/^Word → Sentence/]);
+    expect(screen.getByRole("spinbutton")).toHaveValue(5);
+    expect(screen.queryByText("Include unstudied words")).not.toBeInTheDocument();
+    await toggle(user, /^Word → Meaning/);
+    expect(screen.getByRole("spinbutton")).toHaveValue(10);
+    await toggle(user, /^Word → Meaning/);
+    expect(screen.getByRole("spinbutton")).toHaveValue(5);
+    // A typed value wins over the default.
+    await user.clear(screen.getByRole("spinbutton"));
+    await user.type(screen.getByRole("spinbutton"), "3");
+    await toggle(user, /^Word → Meaning/);
+    expect(screen.getByRole("spinbutton")).toHaveValue(3);
+  });
+
+  for (const [parts, phrases, idioms] of [
+    [[/^Word → Sentence/], 2, 3],
+    [[/^Word → Meaning/, /^Word → Sentence/], 3, 7],
+    [[/^Meaning → Word/, /^Word → Sentence/], 3, 4],
+    [[/^Word → Meaning/, /^Meaning → Word/, /^Word → Sentence/], 3, 6],
+  ] as const) {
+    it(`counts each word once: ${parts.map((p) => p.source.slice(1)).join(" + ")}`, async () => {
+      await openParts([...parts]);
+      expect(countOf("English Phrases")).toMatch(new RegExp(`${phrases}$`));
+      expect(countOf("Idioms")).toMatch(new RegExp(`${idioms}$`));
+    });
+  }
+
+  it("starts a Word → Sentence-only session with 5 questions per feedback screen", async () => {
+    const user = await openParts([/^Word → Sentence/]);
+    await user.click(screen.getByRole("checkbox", { name: /English Phrases/ }));
+    await user.click(screen.getByRole("button", { name: "Start" }));
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/quiz/vocabulary"));
+    expect(client.quizClient.startQuiz).not.toHaveBeenCalled();
+    expect(client.quizClient.startReverseQuiz).not.toHaveBeenCalled();
+    expect(client.quizClient.startSentenceQuiz).toHaveBeenCalledWith({
+      notebookSections: [{ notebookId: "english-phrases", sectionTitles: [] }],
+      includeUnstudied: false,
+      excludeStandardDue: false,
+      excludeReverseDue: false,
+    });
+    const state = useQuizStore.getState();
+    expect(state.quizType).toBe("sentence");
+    expect(state.feedbackInterval).toBe(5);
+    expect(state.sentenceFlashcards.map((c) => c.entry)).toEqual(["lose one's temper"]);
+    expect(state.sessionPlan).toEqual([{ kind: "sentence", index: 0 }]);
+  });
+
+  it("mixes Word → Sentence into a session, leaving out the words the directions ask", async () => {
+    const user = await openParts([/^Word → Meaning/, /^Word → Sentence/]);
+    await user.click(screen.getByRole("checkbox", { name: /English Phrases/ }));
+    await user.click(screen.getByRole("button", { name: "Start" }));
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/quiz/vocabulary"));
+    expect(client.quizClient.startSentenceQuiz).toHaveBeenCalledWith(
+      expect.objectContaining({ excludeStandardDue: true, excludeReverseDue: false }),
+    );
+    const state = useQuizStore.getState();
+    expect(state.quizType).toBe("standard");
+    expect(state.feedbackInterval).toBe(10);
+    expect(state.sessionPlan.map((s) => `${s.kind}:${s.index}`).sort()).toEqual(["sentence:0", "standard:0"]);
+  });
+
+  it("shows a failed Word → Sentence start with its error code and starts nothing", async () => {
+    const failure = "Couldn't load the words for Word → Sentence. (Error SNT-101)";
+    vi.mocked(client.quizClient.startSentenceQuiz).mockRejectedValue(new ConnectError(failure, Code.Internal));
+    const user = await openParts([/^Word → Meaning/, /^Word → Sentence/]);
+    await user.click(screen.getByRole("checkbox", { name: /English Phrases/ }));
+    await user.click(screen.getByRole("button", { name: "Start" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(`Couldn't start the Word → Sentence part: ${failure}`);
+    expect(pushMock).not.toHaveBeenCalled();
+  });
 });

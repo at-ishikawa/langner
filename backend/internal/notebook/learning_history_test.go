@@ -813,6 +813,51 @@ func TestLearningHistoryExpression_AddRecordWithQuality(t *testing.T) {
 	}
 }
 
+// TestLearningHistoryExpression_SentenceSeries pins that Word → Sentence is a
+// series of its own: a sentence attempt lands in SentenceLogs, is scheduled from
+// the sentence attempts only, and leaves the Word → Meaning logs (and so their
+// schedule) untouched; a correct Word → Meaning answer, not a freeform one,
+// makes the word eligible.
+func TestLearningHistoryExpression_SentenceSeries(t *testing.T) {
+	standardDone := LearningRecord{Status: LearnedStatusUnderstood, LearnedAt: NewDate(time.Now().Add(-48 * time.Hour)), Quality: 4, QuizType: string(QuizTypeNotebook), IntervalDays: 7}
+	exp := LearningHistoryExpression{Expression: "lose one's temper", LearnedLogs: []LearningRecord{standardDone}}
+	assert.True(t, exp.HasCorrectStandardAnswer())
+	assert.False(t, exp.NeedsReview(QuizTypeNotebook), "Word → Meaning is inside its interval")
+	assert.True(t, exp.NeedsReview(QuizTypeSentence), "no sentence attempt yet: due")
+
+	exp.AddRecordWithQuality(&SM2Calculator{}, false, true, int(QualityWrong), 9000, QuizTypeSentence)
+	require.Len(t, exp.SentenceLogs, 1)
+	assert.Equal(t, LearnedStatusMisunderstood, exp.SentenceLogs[0].Status)
+	assert.Equal(t, string(QuizTypeSentence), exp.SentenceLogs[0].QuizType)
+	assert.Equal(t, []LearningRecord{standardDone}, exp.LearnedLogs, "a usage miss leaves Word → Meaning alone")
+	assert.False(t, exp.NeedsReview(QuizTypeNotebook))
+	assert.True(t, exp.NeedsReview(QuizTypeSentence))
+
+	exp.AddRecordWithQuality(&SM2Calculator{}, true, true, int(QualityCorrect), 9000, QuizTypeSentence)
+	require.Len(t, exp.SentenceLogs, 2)
+	assert.Equal(t, LearnedStatusUnderstood, exp.SentenceLogs[0].Status, "newest first")
+	assert.False(t, exp.NeedsReview(QuizTypeSentence))
+	assert.Equal(t, exp.SentenceLogs, exp.GetLogsForQuizType(QuizTypeSentence))
+	assert.Equal(t, QuizTypeSentence, LogSlot(QuizTypeSentence))
+
+	tests := []struct {
+		name string
+		logs []LearningRecord
+		want bool
+	}{
+		{"no logs", nil, false},
+		{"only a miss", []LearningRecord{{Status: LearnedStatusMisunderstood, QuizType: string(QuizTypeNotebook)}}, false},
+		{"only a freeform success", []LearningRecord{{Status: LearnedStatusCanBeUsed, QuizType: string(QuizTypeFreeform)}}, false},
+		{"a legacy success without a quiz type", []LearningRecord{{Status: LearnedStatusUnderstood}}, true},
+		{"an older success before a miss", []LearningRecord{{Status: LearnedStatusMisunderstood, QuizType: string(QuizTypeNotebook)}, {Status: LearnedStatusUnderstood, QuizType: string(QuizTypeNotebook)}}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, LearningHistoryExpression{LearnedLogs: tt.logs}.HasCorrectStandardAnswer())
+		})
+	}
+}
+
 func TestLearningHistoryExpression_Validate(t *testing.T) {
 	fixedTime := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
 	olderTime := time.Date(2025, 5, 1, 0, 0, 0, 0, time.UTC)
@@ -1053,7 +1098,7 @@ func containsStr(s, substr string) bool {
 	return len(s) >= len(substr) && (s == substr || len(s) > 0 && strings.Contains(s, substr))
 }
 
-func TestLearningHistoryExpression_NeedsEtymologyReview(t *testing.T) {
+func TestLearningHistoryExpression_NeedsReview(t *testing.T) {
 	now := time.Now()
 	oneHourAgo := now.Add(-1 * time.Hour)
 	oneDayAgo := now.Add(-25 * time.Hour)
@@ -1107,7 +1152,7 @@ func TestLearningHistoryExpression_NeedsEtymologyReview(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := tt.expr.NeedsEtymologyReview(tt.quizType)
+			got := tt.expr.NeedsReview(tt.quizType)
 			assert.Equal(t, tt.want, got)
 		})
 	}

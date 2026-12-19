@@ -6,6 +6,7 @@ import type { ResultItem } from "@/components/QuizResultCard";
 function toProtoQuizType(qt: ResultQuizType): ProtoQuizType {
   if (qt === "reverse") return ProtoQuizType.REVERSE;
   if (qt === "freeform") return ProtoQuizType.FREEFORM;
+  if (qt === "sentence") return ProtoQuizType.SENTENCE;
   return ProtoQuizType.STANDARD;
 }
 
@@ -37,6 +38,7 @@ export function useQuizResultActions(): QuizResultActions {
   const results = useQuizStore((s) => s.results);
   const reverseResults = useQuizStore((s) => s.reverseResults);
   const freeformResults = useQuizStore((s) => s.freeformResults);
+  const sentenceResults = useQuizStore((s) => s.sentenceResults);
   const overrideResult = useQuizStore((s) => s.overrideResult);
   const undoOverrideResult = useQuizStore((s) => s.undoOverrideResult);
   const skipResult = useQuizStore((s) => s.skipResult);
@@ -66,6 +68,7 @@ export function useQuizResultActions(): QuizResultActions {
     const storeResults =
       quizType === "standard" ? results
       : quizType === "reverse" ? reverseResults
+      : quizType === "sentence" ? sentenceResults
       : freeformResults;
     const original = storeResults[item.index];
     if (!original?.originalValues) throw new Error("no original answer to restore");
@@ -80,7 +83,7 @@ export function useQuizResultActions(): QuizResultActions {
       originalIntervalDays: original.originalValues.intervalDays,
     });
     undoOverrideResult(item.index, quizType, res.correct, res.nextReviewDate || "");
-  }, [results, reverseResults, freeformResults, undoOverrideResult]);
+  }, [results, reverseResults, freeformResults, sentenceResults, undoOverrideResult]);
 
   const handleSkip = useCallback(async (item: ResultItem) => {
     if (!item.noteId) return;

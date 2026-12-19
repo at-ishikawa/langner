@@ -6,8 +6,9 @@ import { wordDiff, type DiffToken } from "@/lib/wordDiff";
 // GrammarCorrectionBody is the labelled-lines + diff body the live grammar
 // quiz's feedback card shows (Mistake / You wrote / Suggested / Why you
 // missed it / Grammar note) — extracted so the Relearn Quiz's grammar card
-// can show identical feedback without forking a second copy of the diff
-// rendering. GrammarFeedbackCard wraps this with its status header and
+// and the Word → Sentence feedback (SentenceFeedback: the learner's sentence
+// and its grammar corrections, without a Mistake line) can show identical
+// feedback without forking a second copy of the diff rendering. GrammarFeedbackCard wraps this with its status header and
 // override/skip footer (real learning-history actions); Relearn wraps it
 // with FeedbackActions instead (session-only, since Relearn persists
 // nothing — see RelearnCard's doc comment in relearn.go).
@@ -50,7 +51,9 @@ function DiffLine({
 }
 
 export interface GrammarCorrectionBodyProps {
-  incorrect: string;
+  // incorrect is the mistaken span shown struck through; the Mistake line is
+  // left out when it is undefined.
+  incorrect?: string;
   answer: string;
   correctAnswer: string;
   correct: boolean;
@@ -68,6 +71,13 @@ export interface GrammarCorrectionBodyProps {
   // relearn-answer), letting the generic relearn e2e loop drive a grammar
   // card exactly like any other.
   correctAnswerTestId?: string;
+  // suggestedLabel names the corrected line (default "Suggested");
+  // showSuggested: false leaves it out (nothing was corrected).
+  suggestedLabel?: string;
+  showSuggested?: boolean;
+  // grammarNoteLabel names the grammar note (default: "Grammar note" after a
+  // critique, else "Why").
+  grammarNoteLabel?: string;
 }
 
 export function GrammarCorrectionBody({
@@ -79,19 +89,24 @@ export function GrammarCorrectionBody({
   assessment,
   grammarNote,
   correctAnswerTestId,
+  suggestedLabel = "Suggested",
+  showSuggested = true,
+  grammarNoteLabel,
 }: GrammarCorrectionBodyProps) {
   const diff = wordDiff(answer, correctAnswer);
   return (
     <>
       {/* Mistake (original), muted — also the anchor for the wrong span. */}
-      <Box display="flex" gap={2} mb={1}>
-        <Text fontSize="xs" color="fg.muted" flexShrink={0} w="4.5rem">
-          Mistake
-        </Text>
-        <Text fontSize="sm" color="fg.muted" textDecoration="line-through" wordBreak="break-word">
-          {incorrect}
-        </Text>
-      </Box>
+      {incorrect !== undefined && (
+        <Box display="flex" gap={2} mb={1}>
+          <Text fontSize="xs" color="fg.muted" flexShrink={0} w="4.5rem">
+            Mistake
+          </Text>
+          <Text fontSize="sm" color="fg.muted" textDecoration="line-through" wordBreak="break-word">
+            {incorrect}
+          </Text>
+        </Box>
+      )}
 
       {/* You wrote — changed words vs the correction highlighted. */}
       <Box display="flex" gap={2} mb={1}>
@@ -108,12 +123,14 @@ export function GrammarCorrectionBody({
       </Box>
 
       {/* Suggested — the words you still needed highlighted. */}
-      <Box display="flex" gap={2} mb={2}>
-        <Text fontSize="xs" color="fg.muted" flexShrink={0} w="4.5rem">
-          Suggested
-        </Text>
-        <DiffLine tokens={diff.right} tone="correct" testId={correctAnswerTestId} />
-      </Box>
+      {showSuggested && (
+        <Box display="flex" gap={2} mb={2}>
+          <Text fontSize="xs" color="fg.muted" flexShrink={0} w="4.5rem">
+            {suggestedLabel}
+          </Text>
+          <DiffLine tokens={diff.right} tone="correct" testId={correctAnswerTestId} />
+        </Box>
+      )}
 
       {/* Why you missed it — the grader's critique of THIS answer (wrong only). */}
       {!correct && assessment && (
@@ -129,7 +146,7 @@ export function GrammarCorrectionBody({
       {grammarNote && (
         <Box mb={3}>
           <Text fontSize="xs" color="fg.muted">
-            {!correct && assessment ? "Grammar note" : "Why"}
+            {grammarNoteLabel ?? (!correct && assessment ? "Grammar note" : "Why")}
           </Text>
           <Text fontSize="sm" color="fg.muted" fontStyle="italic">
             {grammarNote}

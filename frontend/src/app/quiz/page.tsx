@@ -23,21 +23,24 @@ import {
   type RootFamilyRound,
   type Flashcard as ProtoFlashcard,
   type ReverseFlashcard as ProtoReverseFlashcard,
+  type SentenceCard as ProtoSentenceCard,
+  type SentenceReviewCounts,
 } from "@/lib/client";
 import { useQuizStore } from "@/store/quizStore";
 import { useRootFamilyStore } from "@/store/rootFamilyStore";
 import RelearnStart from "@/components/RelearnStart";
 import GrammarStart from "@/components/GrammarStart";
 import { useSession } from "@/components/SessionProvider";
-import { MEANING_TO_WORD, WORD_TO_MEANING } from "@/lib/quizTypeLabels";
+import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTypeLabels";
 import { mixSession } from "@/lib/sessionMix";
 
 type Tab = "vocabulary" | "relearn" | "grammar";
-// "words" is the Notebook words session: Standard cards, Reverse cards and
-// Roots rounds over the same notebooks, any mix of them in one session.
+// "words" is the Notebook words session: Standard cards, Reverse cards,
+// Sentence cards and Roots rounds over the same notebooks, any mix of them in
+// one session.
 type VocabMode = "words" | "freeform";
 // Part is one kind of question a Notebook words session can ask.
-type Part = "standard" | "reverse" | "roots";
+type Part = "standard" | "reverse" | "sentence" | "roots";
 // SessionKind is the word part of a session: one direction, or both.
 type SessionKind = "standard" | "reverse" | "combined";
 
@@ -84,13 +87,28 @@ const vocabularyModes: { key: VocabMode; title: string; description: string }[] 
 const partOptions: { key: Part; title: string; description: string }[] = [
   { key: "standard", title: WORD_TO_MEANING, description: "See a word, type its meaning" },
   { key: "reverse", title: MEANING_TO_WORD, description: "See a meaning, type the word" },
+  {
+    key: "sentence",
+    title: WORD_TO_SENTENCE,
+    description: "See a word and its meaning, write a sentence that uses it",
+  },
   { key: "roots", title: "Roots", description: "Sort words by their root and name it" },
 ];
 
 // partOrder is the order the parts are named in; a session mixes their items
 // in a random order (lib/sessionMix).
-const partOrder: Part[] = ["standard", "reverse", "roots"];
-const partTitle: Record<Part, string> = { standard: WORD_TO_MEANING, reverse: MEANING_TO_WORD, roots: "Roots" };
+const partOrder: Part[] = ["standard", "reverse", "sentence", "roots"];
+const partTitle: Record<Part, string> = {
+  standard: WORD_TO_MEANING,
+  reverse: MEANING_TO_WORD,
+  sentence: WORD_TO_SENTENCE,
+  roots: "Roots",
+};
+
+// The questions per feedback screen a session starts with: writing sentences
+// takes longer, so a Word → Sentence-only session shows feedback sooner.
+const DEFAULT_FEEDBACK_INTERVAL = 10;
+const SENTENCE_FEEDBACK_INTERVAL = 5;
 
 // countText is a picker row's count: one total of what the ticked parts ask
 // (words for the directions plus root families for Roots). The line above
@@ -116,11 +134,13 @@ function selectionText(words: number, roots: number, wordsOn: boolean, rootsOn: 
 // partsHint says what the ticked parts ask, in session order.
 function partsHint(parts: Record<Part, boolean>): string {
   const ticked = partOrder.filter((p) => parts[p]).map((p) => partTitle[p]);
-  if (ticked.length === 0) return `Choose at least one: ${WORD_TO_MEANING}, ${MEANING_TO_WORD} or Roots.`;
+  if (ticked.length === 0) return `Choose at least one: ${WORD_TO_MEANING}, ${MEANING_TO_WORD}, ${WORD_TO_SENTENCE} or Roots.`;
   if (ticked.length === 1) return "Tick more to ask them in one session.";
   const both = parts.standard && parts.reverse ? ` A word due both ways is asked once, as ${WORD_TO_MEANING}.` : "";
+  const sentence =
+    parts.sentence && (parts.standard || parts.reverse) ? ` ${WORD_TO_SENTENCE} asks only the words no other part asks.` : "";
   const names = `${ticked.slice(0, -1).join(", ")} and ${ticked[ticked.length - 1]}`;
-  return `One session mixes ${names} in a random order.${both}`;
+  return `One session mixes ${names} in a random order.${both}${sentence}`;
 }
 
 function toFlashcard(f: ProtoFlashcard) {
@@ -128,6 +148,13 @@ function toFlashcard(f: ProtoFlashcard) {
     noteId: f.noteId, entry: f.entry, originalEntry: f.originalEntry, examples: f.examples,
     conceptHead: f.conceptHead, conceptMembers: f.conceptMembers, conceptMeaning: f.conceptMeaning,
     notebookName: f.notebookName,
+  };
+}
+
+function toSentenceFlashcard(c: ProtoSentenceCard) {
+  return {
+    noteId: c.noteId, entry: c.entry, originalEntry: c.originalEntry, meaning: c.meaning, examples: c.examples,
+    notebookName: c.notebookName, conceptHead: c.conceptHead, conceptMembers: c.conceptMembers,
   };
 }
 
@@ -145,10 +172,13 @@ export default function QuizHubPage() {
   const [tab, setTab] = useState<Tab>("vocabulary");
   const [selectedVocabMode, setSelectedVocabMode] = useState<VocabMode | null>(null);
   // parts picks what a "words" session asks; at least one is needed. A
-  // session asks all three unless the learner unticks some.
+  // session asks Word → Meaning, Meaning → Word and Roots unless the learner
+  // unticks some; Word → Sentence (slower: a whole sentence per word) is
+  // ticked when wanted.
   const [parts, setParts] = useState<Record<Part, boolean>>({
     standard: true,
     reverse: true,
+    sentence: false,
     roots: true,
   });
   // rootOptions is GetRootFamilyOptions, loaded once Roots is ticked;
@@ -172,6 +202,7 @@ export default function QuizHubPage() {
 
   const setFlashcards = useQuizStore((s) => s.setFlashcards);
   const setReverseFlashcards = useQuizStore((s) => s.setReverseFlashcards);
+  const setSentenceFlashcards = useQuizStore((s) => s.setSentenceFlashcards);
   const setWordCount = useQuizStore((s) => s.setWordCount);
   const setFreeformExpressions = useQuizStore((s) => s.setFreeformExpressions);
   const setFreeformNextReviewDates = useQuizStore((s) => s.setFreeformNextReviewDates);
@@ -182,9 +213,8 @@ export default function QuizHubPage() {
   const feedbackInterval = useQuizStore((s) => s.feedbackInterval);
   const setFeedbackInterval = useQuizStore((s) => s.setFeedbackInterval);
   const setSessionPlan = useQuizStore((s) => s.setSessionPlan);
-  const [feedbackIntervalText, setFeedbackIntervalText] = useState(
-    feedbackInterval.toString(),
-  );
+  // feedbackIntervalText is what the learner typed; null shows the default.
+  const [feedbackIntervalText, setFeedbackIntervalText] = useState<string | null>(null);
 
   // Fetch the root families once, while Roots is ticked: a learner who
   // unticks Roots before it loads never needs them.
@@ -207,7 +237,7 @@ export default function QuizHubPage() {
       setTab(t);
     } else if (t === "roots") {
       setSelectedVocabMode("words");
-      setParts({ standard: false, reverse: false, roots: true });
+      setParts({ standard: false, reverse: false, sentence: false, roots: true });
     }
   }, []);
 
@@ -247,7 +277,7 @@ export default function QuizHubPage() {
     if (nb && notebooks.some((n) => n.notebookId === nb)) {
       setTab("vocabulary");
       setSelectedVocabMode("words");
-      setParts({ standard: true, reverse: false, roots: false });
+      setParts({ standard: true, reverse: false, sentence: false, roots: false });
       setSelectedIds(new Set([nb]));
       setExpandedIds(new Set([nb]));
     }
@@ -264,23 +294,49 @@ export default function QuizHubPage() {
         : parts.reverse
           ? "reverse"
           : null;
-  const wordsOn = sessionKind !== null;
+  const sentenceOn = parts.sentence;
+  const wordsOn = sessionKind !== null || sentenceOn;
   const rootsOn = parts.roots;
   const anyPart = wordsOn || rootsOn;
+  const sentenceOnly = sentenceOn && sessionKind === null && !rootsOn;
+  const defaultFeedbackInterval = sentenceOnly ? SENTENCE_FEEDBACK_INTERVAL : feedbackInterval;
+  const feedbackIntervalValue = feedbackIntervalText ?? String(defaultFeedbackInterval);
 
   // pickModeCount maps a section/notebook count source to the selected
-  // directions. Standard and Reverse are counted separately because a word can
+  // word parts. Standard and Reverse are counted separately because a word can
   // be due in one direction and not the other (each tracks its own SR interval
   // and skip flag). With both selected it is the combined count: a word due
-  // both ways is asked once, so it counts once — the count is what the session
-  // asks.
+  // both ways is asked once, so it counts once. Word → Sentence adds the words
+  // due there that the ticked directions don't ask — the count is what the
+  // session asks.
   const pickModeCount = useCallback(
-    (counts: { reviewCount: number; reverseReviewCount: number; combinedReviewCount: number }): number => {
-      if (sessionKind === "combined") return counts.combinedReviewCount;
-      if (sessionKind === "reverse") return counts.reverseReviewCount;
-      return counts.reviewCount;
+    (counts: {
+      reviewCount: number;
+      reverseReviewCount: number;
+      combinedReviewCount: number;
+      sentenceReviewCounts?: SentenceReviewCounts;
+    }): number => {
+      const directions =
+        sessionKind === "combined"
+          ? counts.combinedReviewCount
+          : sessionKind === "reverse"
+            ? counts.reverseReviewCount
+            : sessionKind === "standard"
+              ? counts.reviewCount
+              : 0;
+      const sc = counts.sentenceReviewCounts;
+      if (!sentenceOn || !sc) return directions;
+      const sentences =
+        sessionKind === "combined"
+          ? sc.withoutBoth
+          : sessionKind === "reverse"
+            ? sc.withoutReverse
+            : sessionKind === "standard"
+              ? sc.withoutStandard
+              : sc.due;
+      return directions + sentences;
     },
-    [sessionKind],
+    [sessionKind, sentenceOn],
   );
 
   // The picker's rows. Words: a notebook is listed iff it STRUCTURALLY has
@@ -528,7 +584,8 @@ export default function QuizHubPage() {
     const roots = rootsOn ? partSelection("roots") : [];
     const askStandard = (sessionKind === "standard" || sessionKind === "combined") && words.length > 0;
     const askReverse = (sessionKind === "reverse" || sessionKind === "combined") && words.length > 0;
-    const [standardRes, reverseRes, rootsRes] = await Promise.allSettled([
+    const askSentence = sentenceOn && words.length > 0;
+    const [standardRes, reverseRes, sentenceRes, rootsRes] = await Promise.allSettled([
       askStandard
         ? quizClient.startQuiz({ notebookSections: words, includeUnstudied })
         : Promise.resolve({ flashcards: [] as ProtoFlashcard[] }),
@@ -540,6 +597,15 @@ export default function QuizHubPage() {
             excludeStandardDue: sessionKind === "combined",
           })
         : Promise.resolve({ flashcards: [] as ProtoReverseFlashcard[] }),
+      // Word → Sentence leaves out the words the other word parts ask.
+      askSentence
+        ? quizClient.startSentenceQuiz({
+            notebookSections: words,
+            includeUnstudied,
+            excludeStandardDue: askStandard,
+            excludeReverseDue: askReverse,
+          })
+        : Promise.resolve({ cards: [] as ProtoSentenceCard[] }),
       roots.length > 0
         ? quizClient.startRootFamilyQuiz({
             notebookIds: roots.map((r) => r.notebookId),
@@ -547,11 +613,12 @@ export default function QuizHubPage() {
           })
         : Promise.resolve({ rounds: [] as RootFamilyRound[] }),
     ]);
-    const multiPart = Number(parts.standard) + Number(parts.reverse) + Number(parts.roots) > 1;
+    const multiPart = Number(parts.standard) + Number(parts.reverse) + Number(parts.sentence) + Number(parts.roots) > 1;
     const failures: string[] = [];
     const results = [
       [WORD_TO_MEANING, standardRes],
       [MEANING_TO_WORD, reverseRes],
+      [WORD_TO_SENTENCE, sentenceRes],
       ["Roots", rootsRes],
     ] as const;
     for (const [label, res] of results) {
@@ -559,16 +626,24 @@ export default function QuizHubPage() {
         const message =
           label === "Roots"
             ? messageForActionError(res.reason, "Couldn't start the root family quiz.")
-            : messageForRpcError(res.reason, "Couldn't load the words. Try again.");
+            : label === WORD_TO_SENTENCE
+              ? messageForActionError(res.reason, "Couldn't load the words. Try again.")
+              : messageForRpcError(res.reason, "Couldn't load the words. Try again.");
         failures.push(multiPart ? `Couldn't start the ${label} part: ${message}` : message);
       }
     }
-    if (standardRes.status === "rejected" || reverseRes.status === "rejected" || rootsRes.status === "rejected") {
+    if (
+      standardRes.status === "rejected" ||
+      reverseRes.status === "rejected" ||
+      sentenceRes.status === "rejected" ||
+      rootsRes.status === "rejected"
+    ) {
       setError(failures.join(" "));
       return;
     }
     const standardCards = standardRes.value.flashcards ?? [];
     const reverseCards = reverseRes.value.flashcards ?? [];
+    const sentenceCards = sentenceRes.value.cards ?? [];
     const rounds = rootsRes.value.rounds ?? [];
     // Every Roots round has a target (a due family it saves); a round without
     // one comes from a server older than this app, which would save and
@@ -579,7 +654,7 @@ export default function QuizHubPage() {
       );
       return;
     }
-    if (standardCards.length + reverseCards.length + rounds.length === 0) {
+    if (standardCards.length + reverseCards.length + sentenceCards.length + rounds.length === 0) {
       setError(rootsOn ? "Nothing is due in this selection." : "No words are due in this selection.");
       return;
     }
@@ -587,11 +662,20 @@ export default function QuizHubPage() {
     setFeedbackInterval(feedbackEvery);
     // A Roots-only session has no word cards; its word part stays the default.
     if (sessionKind !== null) setQuizType(sessionKind);
+    else if (sentenceOn) setQuizType("sentence");
     setFlashcards(standardCards.map(toFlashcard));
     setReverseFlashcards(reverseCards.map(toReverseFlashcard));
+    setSentenceFlashcards(sentenceCards.map(toSentenceFlashcard));
     setRootRounds(rounds);
     // The parts are asked mixed, not one block after another.
-    setSessionPlan(mixSession({ standard: standardCards.length, reverse: reverseCards.length, roots: rounds.length }));
+    setSessionPlan(
+      mixSession({
+        standard: standardCards.length,
+        reverse: reverseCards.length,
+        sentence: sentenceCards.length,
+        roots: rounds.length,
+      }),
+    );
     router.push("/quiz/vocabulary");
   };
 
@@ -619,7 +703,7 @@ export default function QuizHubPage() {
       return;
     }
     if (!anyPart) return;
-    const parsed = parseInt(feedbackIntervalText, 10);
+    const parsed = parseInt(feedbackIntervalValue, 10);
     if (!Number.isFinite(parsed) || parsed < 1) {
       setError("Feedback interval must be a positive number");
       return;
@@ -793,7 +877,7 @@ export default function QuizHubPage() {
         {/* Quiz options (shown above the notebook picker so filters apply) */}
         {selectedMode !== null && (
           <VStack align="stretch" gap={3} mt={1}>
-            {showNotebookSelection && wordsOn && (
+            {showNotebookSelection && sessionKind !== null && (
               <Switch.Root
                 checked={includeUnstudied}
                 onCheckedChange={(e) => setIncludeUnstudied(e.checked)}
@@ -823,12 +907,14 @@ export default function QuizHubPage() {
                 <Input
                   type="number"
                   min={1}
-                  value={feedbackIntervalText}
+                  value={feedbackIntervalValue}
                   onChange={(e) => setFeedbackIntervalText(e.target.value)}
-                  placeholder="10"
+                  placeholder={String(defaultFeedbackInterval)}
                 />
                 <Text fontSize="xs" color="fg.muted" mt={1}>
-                  See feedback for multiple answers at once. Default: 10.
+                  See feedback for multiple answers at once. Default:{" "}
+                  {sentenceOnly ? `${SENTENCE_FEEDBACK_INTERVAL} for ${WORD_TO_SENTENCE} alone, else ` : ""}
+                  {DEFAULT_FEEDBACK_INTERVAL}.
                 </Text>
               </Box>
             )}
@@ -846,6 +932,8 @@ export default function QuizHubPage() {
               <Text fontSize="sm" color="fg.muted" mt={2}>
                 {isFreeformMode ? (
                   "No notebooks available for this mode."
+                ) : sentenceOn && sessionKind === null && !rootsOn ? (
+                  `No notebooks have words due in ${WORD_TO_SENTENCE}. A word comes here once you answer it correctly in ${WORD_TO_MEANING}.`
                 ) : wordsOn ? (
                   <>
                     No notebooks have words due for this mode. Turn on{" "}

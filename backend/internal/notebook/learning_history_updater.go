@@ -260,7 +260,7 @@ func (u *LearningHistoryUpdater) createNewExpressionWithQuality(
 	}
 	newExpression.AddRecordWithQuality(u.calculator, isCorrect, isKnownWord, quality, responseTimeMs, quizType)
 
-	if len(newExpression.LearnedLogs) == 0 {
+	if len(newExpression.GetLogsForQuizType(quizType)) == 0 {
 		return
 	}
 
@@ -345,6 +345,58 @@ func FindExpressionInHistories(histories []LearningHistory, id string, names ...
 					}
 				}
 			}
+		}
+	}
+	return nil
+}
+
+// ExpressionIndex looks learning-history entries up exactly like
+// FindExpressionInHistories — by stable id first, then by each name in turn,
+// case-insensitively, the first entry in history order winning — but in
+// constant time. Build it once to look up many entries (e.g. every word of a
+// notebook).
+type ExpressionIndex struct {
+	byID   map[string]*LearningHistoryExpression
+	byName map[string]*LearningHistoryExpression
+}
+
+// NewExpressionIndex indexes the entries of histories (pointers into them).
+func NewExpressionIndex(histories []LearningHistory) ExpressionIndex {
+	idx := ExpressionIndex{byID: map[string]*LearningHistoryExpression{}, byName: map[string]*LearningHistoryExpression{}}
+	add := func(e *LearningHistoryExpression) {
+		if _, ok := idx.byID[e.ID]; e.ID != "" && !ok {
+			idx.byID[e.ID] = e
+		}
+		name := strings.ToLower(e.Expression)
+		if _, ok := idx.byName[name]; !ok {
+			idx.byName[name] = e
+		}
+	}
+	for hi := range histories {
+		h := &histories[hi]
+		for ei := range h.Expressions {
+			add(&h.Expressions[ei])
+		}
+		for si := range h.Scenes {
+			for ei := range h.Scenes[si].Expressions {
+				add(&h.Scenes[si].Expressions[ei])
+			}
+		}
+	}
+	return idx
+}
+
+// Find returns the entry for id (preferred) or the first of names, or nil.
+func (idx ExpressionIndex) Find(id string, names ...string) *LearningHistoryExpression {
+	if e, ok := idx.byID[id]; id != "" && ok {
+		return e
+	}
+	for _, name := range names {
+		if name == "" {
+			continue
+		}
+		if e, ok := idx.byName[strings.ToLower(name)]; ok {
+			return e
 		}
 	}
 	return nil
@@ -509,6 +561,7 @@ const (
 	listLearned logList = iota
 	listReverse
 	listEtymologyOrigin
+	listSentence
 )
 
 // PrimaryLogList returns the log list a single SetLogValues call mutates
@@ -521,6 +574,8 @@ func (qt QuizType) PrimaryLogList() logList {
 		return listReverse
 	case QuizTypeEtymologyOrigin:
 		return listEtymologyOrigin
+	case QuizTypeSentence:
+		return listSentence
 	default:
 		return listLearned
 	}
@@ -532,6 +587,8 @@ func getLogsByList(expr *LearningHistoryExpression, list logList) []LearningReco
 		return expr.ReverseLogs
 	case listEtymologyOrigin:
 		return expr.EtymologyOriginLogs
+	case listSentence:
+		return expr.SentenceLogs
 	default:
 		return expr.LearnedLogs
 	}
@@ -543,6 +600,8 @@ func setLogsByList(expr *LearningHistoryExpression, list logList, logs []Learnin
 		expr.ReverseLogs = logs
 	case listEtymologyOrigin:
 		expr.EtymologyOriginLogs = logs
+	case listSentence:
+		expr.SentenceLogs = logs
 	default:
 		expr.LearnedLogs = logs
 	}

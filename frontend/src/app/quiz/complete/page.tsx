@@ -23,6 +23,7 @@ import {
   standardResultToItem,
   reverseResultToItem,
   freeformResultToItem,
+  sentenceResultToItem,
 } from "@/lib/quizResultItems";
 import { useQuizResultActions } from "@/lib/useQuizResultActions";
 import { useRootFamilyStore } from "@/store/rootFamilyStore";
@@ -33,21 +34,23 @@ export default function SessionCompletePage() {
   const results = useQuizStore((s) => s.results);
   const reverseResults = useQuizStore((s) => s.reverseResults);
   const freeformResults = useQuizStore((s) => s.freeformResults);
+  const sentenceResults = useQuizStore((s) => s.sentenceResults);
   const quizType = useQuizStore((s) => s.quizType);
   const reset = useQuizStore((s) => s.reset);
   const rootResults = useRootFamilyStore((s) => s.results);
   const updateRootResult = useRootFamilyStore((s) => s.updateResult);
   const resetRoots = useRootFamilyStore((s) => s.reset);
 
-  // A combined session holds both Standard and Reverse results; list them in
-  // the order they were asked (every Reverse card comes first).
+  // A Notebook words session can hold Standard, Reverse and Sentence results;
+  // list them by kind, in the block order (lib/sessionMix blockSession).
   const allResults = useMemo(
     (): ResultItem[] => [
       ...reverseResults.map(reverseResultToItem),
       ...results.map(standardResultToItem),
+      ...sentenceResults.map(sentenceResultToItem),
       ...freeformResults.map(freeformResultToItem),
     ],
-    [results, reverseResults, freeformResults],
+    [results, reverseResults, sentenceResults, freeformResults],
   );
 
   // When the page loads with no results (e.g. navigated here directly), bounce
@@ -82,7 +85,8 @@ export default function SessionCompletePage() {
     allResults.filter((r) => !r.saveError && !r.correct && !r.isSkipped).length +
     rootFamilies.filter((f) => !f.correct).length;
   // Results are labeled with their kind when the session mixed kinds.
-  const labelKinds = quizType === "combined" || (allResults.length > 0 && rootFamilies.length > 0);
+  const kindCount = new Set([...allResults.map((r) => r.quizType), ...(rootFamilies.length > 0 ? ["roots"] : [])]).size;
+  const labelKinds = quizType === "combined" || kindCount > 1;
 
   const handleBackToStart = () => {
     leavingToQuiz.current = true;

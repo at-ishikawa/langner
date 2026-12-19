@@ -70,6 +70,7 @@ func mergeIDLessInList(list *[]LearningHistoryExpression, calculator IntervalCal
 			target.LearnedLogs = mergeSeries(target.LearnedLogs, src.LearnedLogs, calculator)
 			target.ReverseLogs = mergeSeries(target.ReverseLogs, src.ReverseLogs, calculator)
 			target.EtymologyOriginLogs = mergeSeries(target.EtymologyOriginLogs, src.EtymologyOriginLogs, calculator)
+			target.SentenceLogs = mergeSeries(target.SentenceLogs, src.SentenceLogs, calculator)
 			for qt, at := range src.SkippedAt {
 				if at == "" {
 					continue
