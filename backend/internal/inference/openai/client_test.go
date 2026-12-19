@@ -1274,14 +1274,19 @@ func TestClient_GradeSentences(t *testing.T) {
 		req := (*requests)[0]
 		require.Len(t, req.Messages, 2)
 		assert.Equal(t, RoleSystem, req.Messages[0].Role)
-		for _, rule := range []string{"USAGE VERDICT", "meta-sentence", "restates or defines", "DIFFERENT sense", "Filled placeholders", "GRAMMAR CORRECTIONS", "never affect \"correct\"", "corrected_sentence", "grammar_note"} {
+		for _, rule := range []string{"You decide.", "talks ABOUT the expression as words", "explains what it means", "DIFFERENT sense", "filled placeholders", "GRAMMAR CORRECTIONS", "never affect \"correct\"", "corrected_sentence", "grammar_note", "WORKED EXAMPLES"} {
 			assert.Contains(t, req.Messages[0].Content, rule)
 		}
 		// A small slip in the expression's own form (article, particle,
 		// agreement) is a grammar correction, not a usage error.
-		assert.Contains(t, req.Messages[0].Content, "Small slips in the FORM of the expression itself")
-		assert.Contains(t, req.Messages[0].Content, "When in doubt between a form slip and a usage error, judge the usage")
-		assert.NotContains(t, req.Messages[0].Content, "wrong grammar pattern that breaks its meaning")
+		// The model reasons before deciding, treats wording slips and filled
+		// placeholders as correct, and never writes a placeholder back.
+		prompt := req.Messages[0].Content
+		assert.Less(t, strings.Index(prompt, `"analysis"`), strings.Index(prompt, `"correct": true | false`))
+		assert.Contains(t, prompt, "wording slips inside the expression")
+		assert.Contains(t, prompt, "NEVER write \"one's\", \"someone\", \"something\" or \"oneself\" back")
+		assert.Contains(t, prompt, "is NEVER this, however short or simple it is")
+		assert.NotContains(t, prompt, "wrong grammar pattern that breaks its meaning")
 		var items []gradeSentenceItem
 		require.NoError(t, json.Unmarshal([]byte(req.Messages[1].Content), &items))
 		assert.Equal(t, []gradeSentenceItem{

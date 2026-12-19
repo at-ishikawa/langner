@@ -58,9 +58,12 @@ type GradeSentenceRequest struct {
 // never decide Correct.
 type GradeSentenceResponse struct {
 	// Index echoes the input item's index (0..len(params)-1).
-	Index   int    `json:"index"`
-	Correct bool   `json:"correct"`
-	Reason  string `json:"reason"`
+	Index int `json:"index"`
+	// Analysis is the model's reasoning, written before its verdict so the
+	// verdict follows from it. It is not shown to the learner.
+	Analysis string `json:"analysis"`
+	Correct  bool   `json:"correct"`
+	Reason   string `json:"reason"`
 	// CorrectedSentence is the sentence with its grammar and spelling fixed;
 	// the sentence itself when nothing needs fixing.
 	CorrectedSentence string `json:"corrected_sentence"`
