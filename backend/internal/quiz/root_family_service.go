@@ -538,7 +538,6 @@ func rootFamilyCanonicals(keys []learning.RootFamilyKey) []string {
 type rootFamilyMeaningGrade struct {
 	correct bool
 	reason  string
-	quality int
 }
 
 // gradeRootFamilyMeanings grades the meaning typed for each family's matched
@@ -550,7 +549,7 @@ func (s *Service) gradeRootFamilyMeanings(ctx context.Context, userID int64, fam
 	var asks []inference.Expression
 	var askFamily []int
 	for f, g := range matched {
-		grades[f] = rootFamilyMeaningGrade{reason: "No meaning was given for this group.", quality: int(notebook.QualityWrong)}
+		grades[f] = rootFamilyMeaningGrade{reason: "No meaning was given for this group."}
 		if g < 0 {
 			grades[f].reason = "None of your groups matched this family."
 			continue
@@ -583,8 +582,8 @@ func (s *Service) gradeRootFamilyMeanings(ctx context.Context, userID int64, fam
 		return nil, apperr.Errorf(apperr.RootFamilyGradeFailed, "grader returned %d answers for %d root meanings", len(res.Answers), len(asks))
 	}
 	for i, f := range askFamily {
-		correct, reason, quality := extractAnswerResult(res.Answers[i])
-		grades[f] = rootFamilyMeaningGrade{correct: correct, reason: ensureActionableReason(correct, reason, families[f].Meaning), quality: quality}
+		correct, reason, _ := extractAnswerResult(res.Answers[i])
+		grades[f] = rootFamilyMeaningGrade{correct: correct, reason: ensureActionableReason(correct, reason, families[f].Meaning)}
 	}
 	return grades, nil
 }
@@ -619,9 +618,13 @@ func (s *Service) gradeRootFamilyRound(ctx context.Context, userID int64, catalo
 		}
 		r.Correct = r.SortedCorrectly && r.MeaningCorrect
 		r.Members = rootFamilyMemberResults(family, f, sorting.matched[f], placements)
+		// A correct root moves ONE step up the interval ladder (1 → 7 → 30 → …):
+		// the Roots quiz has no response time, so the grader's "fast" quality
+		// would jump two steps and push a root just learned straight to a
+		// month away. The meaning override uses the same quality.
 		qualities[f] = int(notebook.QualityWrong)
 		if r.Correct {
-			qualities[f] = meanings[f].quality
+			qualities[f] = int(notebook.QualityCorrect)
 		}
 		result.Families[f] = r
 	}
