@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/at-ishikawa/langner/internal/inference"
@@ -31,6 +33,10 @@ type Client struct {
 	httpClient       *resty.Client
 	model            string
 	maxRetryAttempts uint
+	// noTemperature is set once the model rejected the "temperature"
+	// parameter (newer models accept only their default), so later requests
+	// leave it out instead of failing again.
+	noTemperature atomic.Bool
 }
 
 // Option customizes a Client at construction time.
@@ -82,17 +88,17 @@ func NewClient(apiKey, model string, retryAttempts uint, opts ...Option) *Client
 	}
 }
 
-func (client Client) Close() error {
+func (client *Client) Close() error {
 	return client.httpClient.Close()
 }
 
 // GetModel returns the model name configured for this client
-func (client Client) GetModel() string {
+func (client *Client) GetModel() string {
 	return client.model
 }
 
 // BaseURL returns the Chat Completions base URL the client is configured with.
-func (client Client) BaseURL() string {
+func (client *Client) BaseURL() string {
 	return client.httpClient.BaseURL()
 }
 
@@ -199,6 +205,41 @@ func providerError(statusCode int, body string) *inference.ProviderError {
 		}
 	}
 	return pe
+}
+
+// postChat sends a chat completion. Newer models reject any "temperature" other
+// than their default with a 400 naming the parameter; when that happens the
+// request is sent once more without it, and the client leaves it out from then
+// on.
+func (client *Client) postChat(ctx context.Context, body ChatCompletionRequest) (*resty.Response, error) {
+	if client.noTemperature.Load() {
+		body.Temperature = 0
+	}
+	response, err := client.httpClient.R().
+		SetContext(ctx).
+		SetBody(body).
+		SetResult(&ChatCompletionResponse{}).
+		Post("/chat/completions")
+	if err != nil || body.Temperature == 0 || !rejectsTemperature(response) {
+		return response, err
+	}
+	client.noTemperature.Store(true)
+	body.Temperature = 0
+	return client.httpClient.R().
+		SetContext(ctx).
+		SetBody(body).
+		SetResult(&ChatCompletionResponse{}).
+		Post("/chat/completions")
+}
+
+// rejectsTemperature reports whether a response is the provider refusing the
+// "temperature" parameter: a 400 whose error names it.
+func rejectsTemperature(response *resty.Response) bool {
+	if response.StatusCode() != http.StatusBadRequest {
+		return false
+	}
+	pe := providerError(response.StatusCode(), response.String())
+	return strings.Contains(strings.ToLower(pe.Message), "temperature")
 }
 
 // isRetryableError determines if an error should trigger a retry
@@ -958,11 +999,7 @@ func (client *Client) answerMeanings(
 		return inference.AnswerMeaningsResponse{}, fmt.Errorf("getRequestBody > %w", err)
 	}
 
-	response, err := client.httpClient.R().
-		SetContext(ctx).
-		SetBody(requestBody).
-		SetResult(&ChatCompletionResponse{}).
-		Post("/chat/completions")
+	response, err := client.postChat(ctx, requestBody)
 	if err != nil {
 		return inference.AnswerMeaningsResponse{}, fmt.Errorf("httpClient.Post > %w", err)
 	}
@@ -1044,11 +1081,7 @@ func (client *Client) lookupWord(
 		},
 	}
 
-	response, err := client.httpClient.R().
-		SetContext(ctx).
-		SetBody(requestBody).
-		SetResult(&ChatCompletionResponse{}).
-		Post("/chat/completions")
+	response, err := client.postChat(ctx, requestBody)
 	if err != nil {
 		return inference.LookupWordResponse{}, fmt.Errorf("httpClient.Post > %w", err)
 	}
@@ -1214,11 +1247,7 @@ Classify this answer.`, params.Expected, acceptedInfo, params.Meaning, contextIn
 		},
 	}
 
-	response, err := client.httpClient.R().
-		SetContext(ctx).
-		SetBody(requestBody).
-		SetResult(&ChatCompletionResponse{}).
-		Post("/chat/completions")
+	response, err := client.postChat(ctx, requestBody)
 	if err != nil {
 		return inference.ValidateWordFormResponse{}, fmt.Errorf("httpClient.Post > %w", err)
 	}
@@ -1367,11 +1396,7 @@ input "index" appears exactly once). Do NOT include any text outside the JSON ar
 		},
 	}
 
-	response, err := client.httpClient.R().
-		SetContext(ctx).
-		SetBody(requestBody).
-		SetResult(&ChatCompletionResponse{}).
-		Post("/chat/completions")
+	response, err := client.postChat(ctx, requestBody)
 	if err != nil {
 		return "", fmt.Errorf("httpClient.Post > %w", err)
 	}
@@ -1491,11 +1516,7 @@ Grade this correction.`, params.Sentence, params.Incorrect, params.Correct, note
 		},
 	}
 
-	response, err := client.httpClient.R().
-		SetContext(ctx).
-		SetBody(requestBody).
-		SetResult(&ChatCompletionResponse{}).
-		Post("/chat/completions")
+	response, err := client.postChat(ctx, requestBody)
 	if err != nil {
 		return inference.GradeCorrectionResponse{}, fmt.Errorf("httpClient.Post > %w", err)
 	}
@@ -1723,11 +1744,7 @@ func (client *Client) gradeSentences(
 		},
 	}
 
-	response, err := client.httpClient.R().
-		SetContext(ctx).
-		SetBody(requestBody).
-		SetResult(&ChatCompletionResponse{}).
-		Post("/chat/completions")
+	response, err := client.postChat(ctx, requestBody)
 	if err != nil {
 		return "", fmt.Errorf("httpClient.Post > %w", err)
 	}

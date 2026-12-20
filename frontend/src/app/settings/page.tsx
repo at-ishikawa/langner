@@ -7,6 +7,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { useSession } from "@/components/SessionProvider";
 import {
   setLlmCredential,
+  setLlmModel,
   setPrimaryProvider,
   deleteLlmCredential,
   logout,
@@ -67,12 +68,30 @@ export default function SettingsPage() {
     }
   };
 
+  // modelFor is the model box's value: what the learner typed, else the saved
+  // model.
+  const modelFor = (p: string) => models[p] ?? credFor(p)?.model ?? "";
+
+  // save stores a new key (with the model in the box), or — for a provider that
+  // already has a key — just the model, since keys are write-only and can't be
+  // re-entered to change the model.
   const save = (provider: string) =>
     run(async () => {
       const apiKey = (keys[provider] ?? "").trim();
-      if (!apiKey) throw new Error("Enter an API key.");
-      await setLlmCredential({ provider, apiKey, model: (models[provider] ?? "").trim() });
+      const model = modelFor(provider).trim();
+      if (apiKey) {
+        await setLlmCredential({ provider, apiKey, model });
+      } else if (credFor(provider)) {
+        await setLlmModel(provider, model);
+      } else {
+        throw new Error("Enter an API key.");
+      }
       setKeys((k) => ({ ...k, [provider]: "" }));
+      setModels((m) => {
+        const next = { ...m };
+        delete next[provider];
+        return next;
+      });
     });
 
   return (
@@ -134,12 +153,14 @@ export default function SettingsPage() {
                   </Text>
                 )}
               </Box>
-              <Text fontSize="sm" color="fg.muted" mb={2}>
-                {cred ? `Key set${cred.model ? ` (${cred.model})` : ""}.` : "No key set."}
+              <Text fontSize="sm" color="fg.muted" mb={2} data-testid={`${provider}-status`}>
+                {cred
+                  ? `Key set · model: ${cred.model || `${user.defaultModels[provider] ?? "default"} (default)`}`
+                  : "No key set."}
               </Text>
               <Input
                 type="password"
-                placeholder="sk-…"
+                placeholder={credFor(provider) ? "new API key (leave empty to keep the current one)" : "sk-…"}
                 aria-label={`${provider} API key`}
                 value={keys[provider] ?? ""}
                 autoComplete="off"
@@ -147,9 +168,9 @@ export default function SettingsPage() {
                 onChange={(e) => setKeys((k) => ({ ...k, [provider]: e.target.value }))}
               />
               <Input
-                placeholder="model (optional)"
+                placeholder={`model (default: ${user.defaultModels[provider] ?? "provider default"})`}
                 aria-label={`${provider} model`}
-                value={models[provider] ?? ""}
+                value={modelFor(provider)}
                 mb={2}
                 onChange={(e) => setModels((m) => ({ ...m, [provider]: e.target.value }))}
               />
@@ -160,7 +181,7 @@ export default function SettingsPage() {
                   onClick={() => save(provider)}
                   loading={status === "saving"}
                 >
-                  Save {provider} key
+                  Save {provider}
                 </Button>
                 {cred && !cred.primary && (
                   <Button

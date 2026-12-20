@@ -23,3 +23,16 @@ Feature: Settings
     Then I see the text "Saved."
     When I remove the "openai" key
     Then I see the text "No key set."
+
+  Scenario: Change only the model of a saved key, without re-entering the key
+    Given I am on the Settings page
+    When I enter the "openai" API key "sk-openai-e2e"
+    And I save the "openai" key
+    Then I see the text "Saved."
+    And the "openai" model shown is "gpt-4o-mini (default)"
+    When I set the "openai" model to "gpt-6-luna"
+    And I save the "openai" model
+    Then the "openai" model shown is "gpt-6-luna"
+    When I set the "openai" model to ""
+    And I save the "openai" model
+    Then the "openai" model shown is "gpt-4o-mini (default)"
