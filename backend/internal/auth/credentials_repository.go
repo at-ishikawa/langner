@@ -99,6 +99,26 @@ func (r *CredentialsRepository) SetCredential(ctx context.Context, userID int64,
 	return nil
 }
 
+// SetModel changes the model of an ALREADY-registered provider without touching
+// its key (keys are write-only, so the learner can't re-enter the same one). An
+// empty model means the provider's default. Errors if the user has no
+// credential for that provider.
+func (r *CredentialsRepository) SetModel(ctx context.Context, userID int64, provider, model string) error {
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE user_llm_credentials SET model = $3 WHERE user_id = $1 AND provider = $2`, userID, provider, model)
+	if err != nil {
+		return fmt.Errorf("update llm model: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("update llm model: %w", err)
+	}
+	if n == 0 {
+		return fmt.Errorf("no %s key is saved yet; add the key first", provider)
+	}
+	return nil
+}
+
 // SetPrimaryProvider makes an ALREADY-registered provider the user's primary
 // (no key needed). Errors if the user has no credential for that provider.
 func (r *CredentialsRepository) SetPrimaryProvider(ctx context.Context, userID int64, provider string) error {

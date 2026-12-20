@@ -29,6 +29,9 @@ export interface AuthUser {
   hasApiKey: boolean;
   credentials: LlmCredential[];
   availableProviders: string[];
+  // defaultModels is the model each provider grades with when no model is
+  // saved, so Settings can show which model is actually used.
+  defaultModels: Record<string, string>;
 }
 
 interface MeResponse {
@@ -37,6 +40,7 @@ interface MeResponse {
   hasApiKey?: boolean;
   credentials?: LlmCredential[];
   availableProviders?: string[];
+  defaultModels?: Record<string, string>;
 }
 
 // getMe returns the signed-in user, or null when unauthenticated. It restores a
@@ -76,6 +80,7 @@ export async function getMe(): Promise<AuthUser | null> {
     hasApiKey: data.hasApiKey ?? false,
     credentials: data.credentials ?? [],
     availableProviders: data.availableProviders ?? [],
+    defaultModels: data.defaultModels ?? {},
   };
 }
 
@@ -105,6 +110,13 @@ export async function setLlmCredential(params: {
   primary?: boolean;
 }): Promise<void> {
   await postCredential(params, "Failed to save API key");
+}
+
+// setLlmModel changes only the model of an already-registered provider, without
+// re-entering its key (keys are write-only). An empty model means the
+// provider's default.
+export async function setLlmModel(provider: string, model: string): Promise<void> {
+  await postCredential({ provider, model }, "Failed to save the model");
 }
 
 // setPrimaryProvider makes an already-registered provider the primary, without

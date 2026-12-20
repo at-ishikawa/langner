@@ -123,6 +123,8 @@ Browse your vocabulary and etymology notebooks to review what you've been studyi
 
 ### Quiz
 
+**AI grading keys** - Answers are graded with your own OpenAI or Gemini API key, saved under **Settings**. Each provider shows the model grading uses — the one you chose, or the provider's default. To change the model, type a new one (or clear the box for the default) and tap **Save**; you don't need to enter the key again. Newer models that only accept their default "temperature" setting work too.
+
 Test yourself with several quiz modes, all powered by spaced repetition:
 
 **Vocabulary Quizzes**

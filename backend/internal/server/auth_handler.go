@@ -11,6 +11,7 @@ import (
 
 	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/inference"
+	"github.com/at-ishikawa/langner/internal/inference/factory"
 )
 
 const (
@@ -366,6 +367,18 @@ type meResponse struct {
 	HasAPIKey          bool            `json:"hasApiKey"`
 	Credentials        []credentialDTO `json:"credentials"`
 	AvailableProviders []string        `json:"availableProviders"`
+	// DefaultModels is the model each provider uses when no model is saved,
+	// so Settings can say which model grading actually uses.
+	DefaultModels map[string]string `json:"defaultModels"`
+}
+
+// defaultModels maps every available provider to its default model.
+func defaultModels() map[string]string {
+	out := make(map[string]string)
+	for _, p := range inference.AvailableProviders() {
+		out[p] = factory.DefaultModel(p)
+	}
+	return out
 }
 
 // Me returns the signed-in user's username plus their LLM-credential status
@@ -392,6 +405,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		Authenticated:      true,
 		Username:           user.Username,
 		AvailableProviders: inference.AvailableProviders(),
+		DefaultModels:      defaultModels(),
 	}
 	if h.credentials != nil {
 		if metas, err := h.credentials.ListCredentials(r.Context(), sess.UserID); err != nil {
@@ -407,14 +421,15 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
-// llmCredentialRequest is the POST body for /auth/llm-credential. apiKey empty
-// with primary=true means "make this already-registered provider the primary"
-// (no key re-entry, since keys are write-only).
+// llmCredentialRequest is the POST body for /auth/llm-credential. Keys are
+// write-only, so an already-registered provider is changed without one:
+// apiKey empty with model set (even to "", the default) changes only its
+// model; apiKey empty with primary=true makes it the primary.
 type llmCredentialRequest struct {
-	Provider string `json:"provider"`
-	APIKey   string `json:"apiKey"`
-	Model    string `json:"model"`
-	Primary  bool   `json:"primary"`
+	Provider string  `json:"provider"`
+	APIKey   string  `json:"apiKey"`
+	Model    *string `json:"model"`
+	Primary  bool    `json:"primary"`
 }
 
 // LLMCredential handles POST (register/replace) and DELETE (clear) of the
@@ -442,15 +457,33 @@ func (h *AuthHandler) LLMCredential(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "provider is required", http.StatusBadRequest)
 			return
 		}
+		model := ""
+		if req.Model != nil {
+			model = strings.TrimSpace(*req.Model)
+		}
 		switch {
 		case req.APIKey != "":
 			// Register or rotate this provider's key (optionally make it primary).
-			if err := h.credentials.SetCredential(r.Context(), sess.UserID, req.Provider, req.APIKey, req.Model, req.Primary); err != nil {
+			if err := h.credentials.SetCredential(r.Context(), sess.UserID, req.Provider, req.APIKey, model, req.Primary); err != nil {
 				// A rejected provider / empty key is the caller's mistake (400); a
 				// storage failure is ours (500). Both are logged; neither echoes the key.
 				slog.Warn("auth: set llm credential failed", "error", err)
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
+			}
+		case req.Model != nil:
+			// Change only the model of an already-registered provider.
+			if err := h.credentials.SetModel(r.Context(), sess.UserID, req.Provider, model); err != nil {
+				slog.Warn("auth: set llm model failed", "error", err)
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			if req.Primary {
+				if err := h.credentials.SetPrimaryProvider(r.Context(), sess.UserID, req.Provider); err != nil {
+					slog.Warn("auth: set primary provider failed", "error", err)
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
 			}
 		case req.Primary:
 			// Flip the primary to an already-registered provider (no key re-entry).
@@ -460,7 +493,7 @@ func (h *AuthHandler) LLMCredential(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		default:
-			http.Error(w, "api key is required", http.StatusBadRequest)
+			http.Error(w, "an api key or a model is required", http.StatusBadRequest)
 			return
 		}
 		h.invalidateCredential(sess.UserID)

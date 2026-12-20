@@ -104,6 +104,29 @@ func TestCredentialsRepository_LivePostgres_Integration(t *testing.T) {
 		}
 	}
 
+	// Changing only the model keeps the key and the primary.
+	require.NoError(t, repo.SetModel(ctx, user.ID, "openai", "gpt-6-luna"))
+	creds, err = repo.DecryptedCredentials(ctx, user.ID)
+	require.NoError(t, err)
+	for _, c := range creds {
+		if c.Provider == "openai" {
+			assert.Equal(t, "gpt-6-luna", c.Model)
+			assert.Equal(t, "sk-rotated", c.APIKey, "the key is untouched")
+			assert.False(t, c.IsPrimary, "the primary is untouched")
+		}
+	}
+	// An empty model goes back to the provider's default.
+	require.NoError(t, repo.SetModel(ctx, user.ID, "openai", ""))
+	metas, err = repo.ListCredentials(ctx, user.ID)
+	require.NoError(t, err)
+	for _, m := range metas {
+		if m.Provider == "openai" {
+			assert.Empty(t, m.Model)
+		}
+	}
+	// A model for a provider with no saved key is an error, not a silent no-op.
+	require.Error(t, repo.SetModel(ctx, user.ID, "anthropic", "x"))
+
 	// An unknown provider is rejected.
 	require.Error(t, repo.SetCredential(ctx, user.ID, "anthropic", "x", "", false))
 
