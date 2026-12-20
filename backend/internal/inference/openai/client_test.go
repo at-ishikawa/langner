@@ -1382,3 +1382,51 @@ func TestClient_DoesNotRetryOtherBadRequests(t *testing.T) {
 	assert.Equal(t, "model_not_found", pe.Code)
 	assert.Equal(t, 1, calls, "a 400 that isn't about temperature is not resent")
 }
+
+// The meaning grader accepts the verdict where models actually put it, and a
+// reply with no verdict for an expression is a malformed response — never a
+// silent "incorrect".
+func TestClient_AnswerMeanings_VerdictShapes(t *testing.T) {
+	reply := func(content string) *httptest.Server {
+		body, err := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": content}}}})
+		require.NoError(t, err)
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(body)
+		}))
+	}
+	req := inference.AnswerMeaningsRequest{Expressions: []inference.Expression{{Expression: "cool as a cucumber", Meaning: "very calm", ReferenceMeaning: "calm and relaxed"}}}
+
+	for name, content := range map[string]string{
+		"answers array (the prompt's shape)": `[{"expression":"cool as a cucumber","meaning":"calm and relaxed","answers":[{"correct":true,"reason":"same meaning","quality":4}]}]`,
+		"verdict on the expression":          `[{"expression":"cool as a cucumber","meaning":"calm and relaxed","correct":true,"reason":"same meaning","quality":4}]`,
+		"answers as one object":              `[{"expression":"cool as a cucumber","meaning":"calm and relaxed","answers":{"correct":true,"reason":"same meaning","quality":4}}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := reply(content)
+			defer server.Close()
+			client := NewClient("test-key", "test-model", 0, WithBaseURL(server.URL))
+			got, err := client.AnswerMeanings(context.Background(), req)
+			require.NoError(t, err)
+			require.Len(t, got.Answers, 1)
+			require.Len(t, got.Answers[0].AnswersForContext, 1)
+			assert.True(t, got.Answers[0].AnswersForContext[0].Correct)
+			assert.Equal(t, "same meaning", got.Answers[0].AnswersForContext[0].Reason)
+			assert.Equal(t, 4, got.Answers[0].AnswersForContext[0].Quality)
+		})
+	}
+
+	for name, content := range map[string]string{
+		"no verdict at all":         `[{"expression":"cool as a cucumber","meaning":"calm and relaxed"}]`,
+		"empty answers":             `[{"expression":"cool as a cucumber","meaning":"calm and relaxed","answers":[]}]`,
+		"an answer without correct": `[{"expression":"cool as a cucumber","meaning":"calm and relaxed","answers":[{"reason":"?"}]}]`,
+	} {
+		t.Run(name+" is malformed", func(t *testing.T) {
+			server := reply(content)
+			defer server.Close()
+			client := NewClient("test-key", "test-model", 0, WithBaseURL(server.URL))
+			_, err := client.AnswerMeanings(context.Background(), req)
+			require.ErrorIs(t, err, inference.ErrMalformedResponse)
+		})
+	}
+}
