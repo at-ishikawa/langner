@@ -1430,3 +1430,33 @@ func TestClient_AnswerMeanings_VerdictShapes(t *testing.T) {
 		})
 	}
 }
+
+// A root meaning or a card without example sentences sends no contexts; the
+// prompt must still ask for exactly one verdict (some models otherwise return
+// "answers": []) and show a worked example of it.
+func TestClient_AnswerMeanings_PromptCoversNoContexts(t *testing.T) {
+	var got ChatCompletionRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&got))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"[{\"expression\":\"x (Latin root)\",\"meaning\":\"to pour\",\"answers\":[{\"correct\":true,\"context\":\"\",\"reason\":\"same\",\"quality\":4}]}]"}}]}`))
+	}))
+	defer server.Close()
+	client := NewClient("test-key", "test-model", 0, WithBaseURL(server.URL))
+
+	_, err := client.AnswerMeanings(context.Background(), inference.AnswerMeaningsRequest{Expressions: []inference.Expression{
+		{Expression: "x (Latin root)", Meaning: "to pour", ReferenceMeaning: "to pour"},
+	}})
+	require.NoError(t, err)
+
+	require.NotEmpty(t, got.Messages)
+	assert.Contains(t, got.Messages[0].Content, `"answers" is NEVER an empty array`)
+	var exampleWithoutContexts bool
+	for i, m := range got.Messages[1 : len(got.Messages)-1] {
+		if m.Role == RoleUser && !strings.Contains(m.Content, `"contexts"`) {
+			exampleWithoutContexts = true
+			assert.Contains(t, got.Messages[i+2].Content, `"context":""`, "the example answers with one verdict and an empty context")
+		}
+	}
+	assert.True(t, exampleWithoutContexts, "a worked example grades an expression with no contexts")
+}

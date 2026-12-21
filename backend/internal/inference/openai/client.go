@@ -367,7 +367,7 @@ Return ONLY a JSON array. For each input expression, include:
 - "expression": the expression as provided
 - "is_expression_input": boolean from input
 - "meaning": echo the provided "reference_meaning" VERBATIM (do not rewrite or "improve" it)
-- "answers": an array with one object per context: {"correct": boolean, "context": "<original context>", "reason": "<brief explanation>"}
+- "answers": an array with one object per context: {"correct": boolean, "context": "<original context>", "reason": "<brief explanation>"}. When an expression has NO contexts (the "contexts" field is missing or empty), "answers" holds exactly ONE object with "context": "" that grades the user's answer against "reference_meaning". "answers" is NEVER an empty array: every expression gets a verdict.
 
 STRICT OUTPUT: No text outside the JSON. Booleans are true/false lowercase. Process ALL expressions in the input array, including duplicates.
 
@@ -925,6 +925,25 @@ REASON FORMAT:
 					Meaning:    "to survive a difficult situation or period",
 					AnswersForContext: []inference.AnswersForContext{
 						{Correct: false, Context: "The company managed to weather the storm during the recession.", Reason: "PASSIVE vs ACTIVE error: user said 'get damages' (passive victim) but expression means 'survive/endure' (active resilience)", Quality: 1},
+					},
+				},
+			},
+		},
+		{
+			description: "CORRECT - No contexts: still exactly one answer, graded against reference_meaning",
+			userRequest: []inference.Expression{
+				{
+					Expression:       "cold feet",
+					Meaning:          "becoming too nervous to do something",
+					ReferenceMeaning: "nervousness that makes someone back out of a plan",
+				},
+			},
+			assistantAnswer: []inference.AnswerMeaning{
+				{
+					Expression: "cold feet",
+					Meaning:    "nervousness that makes someone back out of a plan",
+					AnswersForContext: []inference.AnswersForContext{
+						{Correct: true, Context: "", Reason: "same core concept: nervousness that stops someone acting", Quality: 4},
 					},
 				},
 			},
