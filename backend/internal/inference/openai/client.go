@@ -367,7 +367,7 @@ Return ONLY a JSON array. For each input expression, include:
 - "expression": the expression as provided
 - "is_expression_input": boolean from input
 - "meaning": echo the provided "reference_meaning" VERBATIM (do not rewrite or "improve" it)
-- "answers": an array with one object per context: {"correct": boolean, "context": "<original context>", "reason": "<brief explanation>"}
+- "answers": an array with one object per context: {"correct": boolean, "context": "<original context>", "reason": "<brief explanation>"}. When an expression has NO contexts (the "contexts" field is missing or empty), "answers" holds exactly ONE object with "context": "" that grades the user's answer against "reference_meaning". "answers" is NEVER an empty array: every expression gets a verdict.
 
 STRICT OUTPUT: No text outside the JSON. Booleans are true/false lowercase. Process ALL expressions in the input array, including duplicates.
 
@@ -929,6 +929,25 @@ REASON FORMAT:
 				},
 			},
 		},
+		{
+			description: "CORRECT - No contexts: still exactly one answer, graded against reference_meaning",
+			userRequest: []inference.Expression{
+				{
+					Expression:       "cold feet",
+					Meaning:          "becoming too nervous to do something",
+					ReferenceMeaning: "nervousness that makes someone back out of a plan",
+				},
+			},
+			assistantAnswer: []inference.AnswerMeaning{
+				{
+					Expression: "cold feet",
+					Meaning:    "nervousness that makes someone back out of a plan",
+					AnswersForContext: []inference.AnswersForContext{
+						{Correct: true, Context: "", Reason: "same core concept: nervousness that stops someone acting", Quality: 4},
+					},
+				},
+			},
+		},
 	}
 
 	// Build messages: system prompt + few-shot examples + actual request
@@ -1021,15 +1040,83 @@ func (client *Client) answerMeanings(
 		"response", responseBody,
 	)
 
-	var decoded []inference.AnswerMeaning
-	if err := json.NewDecoder(strings.NewReader(extractJSON(content))).Decode(&decoded); err != nil {
+	var raw []rawAnswerMeaning
+	if err := json.NewDecoder(strings.NewReader(extractJSON(content))).Decode(&raw); err != nil {
 		slog.Default().Error("Failed to parse OpenAI response as JSON",
 			"request", requestBody,
 			"expressionCount", len(args.Expressions),
 			"error", err)
 		return inference.AnswerMeaningsResponse{}, fmt.Errorf("json.Unmarshal(%s) > %w", content, err)
 	}
+	decoded, err := normalizeAnswerMeanings(raw)
+	if err != nil {
+		// Logged with the raw reply so a model that answers in a new shape can
+		// be seen and supported, instead of every answer silently counting as
+		// wrong.
+		slog.Default().Warn("meaning grader reply has no verdict",
+			"model", client.model, "error", err, "response", content)
+		return inference.AnswerMeaningsResponse{}, fmt.Errorf("meaning grades %q: %w: %w", content, err, inference.ErrMalformedResponse)
+	}
 	return inference.AnswerMeaningsResponse{Answers: decoded}, nil
+}
+
+// rawAnswerMeaning is one graded expression as a model returns it. The prompt
+// asks for {"expression", "meaning", "answers": [{"correct", "reason",
+// "quality", "context"}, ...]}, but some models put the verdict straight on
+// the expression or send "answers" as a single object; normalizeAnswerMeanings
+// accepts those shapes.
+type rawAnswerMeaning struct {
+	Expression string          `json:"expression"`
+	Meaning    string          `json:"meaning"`
+	Answers    json.RawMessage `json:"answers"`
+	rawVerdict
+}
+
+// rawVerdict is one verdict; Correct is a pointer so a missing verdict is
+// told apart from false.
+type rawVerdict struct {
+	Correct *bool  `json:"correct"`
+	Context string `json:"context"`
+	Reason  string `json:"reason"`
+	Quality int    `json:"quality"`
+}
+
+// normalizeAnswerMeanings turns the model's reply into AnswerMeanings with at
+// least one verdict each. An expression with no verdict anywhere — no
+// "answers" and no top-level "correct" — is an error: it must never be graded
+// as a silent "incorrect".
+func normalizeAnswerMeanings(raw []rawAnswerMeaning) ([]inference.AnswerMeaning, error) {
+	out := make([]inference.AnswerMeaning, len(raw))
+	for i, r := range raw {
+		var verdicts []rawVerdict
+		if a := bytes.TrimSpace(r.Answers); len(a) > 0 && !bytes.Equal(a, []byte("null")) {
+			if a[0] == '{' {
+				var one rawVerdict
+				if err := json.Unmarshal(a, &one); err != nil {
+					return nil, fmt.Errorf("expression %q: answers: %w", r.Expression, err)
+				}
+				verdicts = []rawVerdict{one}
+			} else if err := json.Unmarshal(a, &verdicts); err != nil {
+				return nil, fmt.Errorf("expression %q: answers: %w", r.Expression, err)
+			}
+		}
+		if len(verdicts) == 0 && r.Correct != nil {
+			verdicts = []rawVerdict{r.rawVerdict}
+		}
+		if len(verdicts) == 0 {
+			return nil, fmt.Errorf("expression %q has no verdict", r.Expression)
+		}
+		out[i] = inference.AnswerMeaning{Expression: r.Expression, Meaning: r.Meaning}
+		for _, v := range verdicts {
+			if v.Correct == nil {
+				return nil, fmt.Errorf("expression %q has an answer without \"correct\"", r.Expression)
+			}
+			out[i].AnswersForContext = append(out[i].AnswersForContext, inference.AnswersForContext{
+				Correct: *v.Correct, Context: v.Context, Reason: v.Reason, Quality: v.Quality,
+			})
+		}
+	}
+	return out, nil
 }
 
 // LookupWord looks up a word and returns structured dictionary-style definitions.
