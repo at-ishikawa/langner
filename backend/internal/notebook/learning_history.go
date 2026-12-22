@@ -2,6 +2,7 @@ package notebook
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -453,37 +454,7 @@ func (exp *LearningHistoryExpression) SetLogsForQuizType(quizType QuizType, logs
 // NeedsForwardReview returns true if the expression needs forward quiz review
 // based on spaced repetition algorithm
 func (exp LearningHistoryExpression) NeedsForwardReview() bool {
-	if len(exp.LearnedLogs) == 0 {
-		return true
-	}
-
-	lastLog := exp.LearnedLogs[0]
-
-	// Always include misunderstood expressions for review
-	if lastLog.Status == LearnedStatusMisunderstood {
-		return true
-	}
-
-	// Use stored interval if available
-	threshold := lastLog.IntervalDays
-	if threshold == 0 {
-		// Fallback: calculate based on correct streak
-		correctCount := 0
-		for _, log := range exp.LearnedLogs {
-			if log.Status != LearnedStatusMisunderstood && log.Status != LearnedStatusLearning {
-				correctCount++
-			}
-		}
-		threshold = GetThresholdDaysFromCount(correctCount)
-	}
-
-	// Calculate elapsed days since last review
-	now := time.Now()
-	elapsed := now.Sub(lastLog.LearnedAt.Time)
-	elapsedDays := int(elapsed.Hours() / 24)
-
-	// Need review if elapsed days >= threshold
-	return elapsedDays >= threshold
+	return exp.NeedsReview(QuizTypeNotebook)
 }
 
 // GetEasinessFactorForQuizType returns the easiness factor for the specified quiz type
@@ -541,30 +512,59 @@ func (exp *LearningHistoryExpression) AddRecordWithQualityForReverse(
 // elapsed.
 func (exp LearningHistoryExpression) NeedsReview(quizType QuizType) bool {
 	logs := exp.GetLogsForQuizType(quizType)
+	if len(logs) == 0 || logs[0].Status == LearnedStatusMisunderstood {
+		return true
+	}
+	return seriesReviewState(logs).OverdueDays(time.Now()) >= 0
+}
+
+// ReviewState is the schedule of one quiz type's series, read from its newest
+// log exactly as NeedsReview reads it. The quiz uses it to order a session's
+// due cards; it never decides whether a card is due.
+type ReviewState struct {
+	// Studied reports whether the series has any log.
+	Studied bool
+	// Missed reports whether the newest log is a wrong answer: misunderstood,
+	// or graded below quality 3.
+	Missed bool
+	// LearnedAt is when the newest log was written.
+	LearnedAt time.Time
+	// IntervalDays is the newest log's interval, or the legacy correct-streak
+	// threshold when the log carries none.
+	IntervalDays int
+}
+
+// ReviewState returns quizType's series schedule (see ReviewState).
+func (exp LearningHistoryExpression) ReviewState(quizType QuizType) ReviewState {
+	return seriesReviewState(exp.GetLogsForQuizType(quizType))
+}
+
+// seriesReviewState reads the schedule of a newest-first series.
+func seriesReviewState(logs []LearningRecord) ReviewState {
 	if len(logs) == 0 {
-		return true
+		return ReviewState{}
 	}
-
-	lastLog := logs[0]
-	if lastLog.Status == LearnedStatusMisunderstood {
-		return true
+	last := logs[0]
+	interval := last.IntervalDays
+	if interval == 0 {
+		// A long streak maps to math.MaxInt ("never due"); cap it so
+		// OverdueDays can subtract it without overflowing.
+		interval = min(GetThresholdDaysFromCount(correctStreakCount(logs)), math.MaxInt32)
 	}
-
-	threshold := lastLog.IntervalDays
-	if threshold == 0 {
-		correctCount := 0
-		for _, log := range logs {
-			if log.Status != LearnedStatusMisunderstood && log.Status != LearnedStatusLearning {
-				correctCount++
-			}
-		}
-		threshold = GetThresholdDaysFromCount(correctCount)
+	return ReviewState{
+		Studied:      true,
+		Missed:       last.Status == LearnedStatusMisunderstood || (last.Quality > 0 && last.Quality < 3),
+		LearnedAt:    last.LearnedAt.Time,
+		IntervalDays: interval,
 	}
+}
 
-	now := time.Now()
-	elapsed := now.Sub(lastLog.LearnedAt.Time)
-	elapsedDays := int(elapsed.Hours() / 24)
-	return elapsedDays >= threshold
+// OverdueDays is how many whole days past its interval the series is at now:
+// 0 on the day it falls due, negative before. The days are counted the way
+// NeedsReview counts them, so a series is due exactly when this is >= 0.
+func (st ReviewState) OverdueDays(now time.Time) int {
+	elapsedDays := int(now.Sub(st.LearnedAt).Hours() / 24)
+	return elapsedDays - st.IntervalDays
 }
 
 // HasAnyCorrectAnswer returns true if the expression has at least one correct answer
@@ -652,38 +652,7 @@ func (exp LearningHistoryExpression) HasCorrectEtymologyAnswer() bool {
 // NeedsReverseReview returns true if the expression needs reverse quiz review
 // based on spaced repetition algorithm
 func (exp LearningHistoryExpression) NeedsReverseReview() bool {
-	if len(exp.ReverseLogs) == 0 {
-		return true
-	}
-
-	lastLog := exp.ReverseLogs[0]
-
-	// Always include misunderstood expressions for review
-	if lastLog.Status == LearnedStatusMisunderstood {
-		return true
-	}
-
-	// Use stored interval if available
-	threshold := lastLog.IntervalDays
-	if threshold == 0 {
-		// Fallback: calculate based on correct streak
-		correctCount := 0
-		for _, log := range exp.ReverseLogs {
-			if log.Status != LearnedStatusMisunderstood && log.Status != LearnedStatusLearning {
-				correctCount++
-			}
-		}
-		threshold = GetThresholdDaysFromCount(correctCount)
-	}
-
-	// Calculate elapsed days since last review
-	// LearnedAt is stored as RFC3339 timestamp, so we can calculate actual elapsed time
-	now := time.Now()
-	elapsed := now.Sub(lastLog.LearnedAt.Time)
-	elapsedDays := int(elapsed.Hours() / 24)
-
-	// Need review if elapsed days >= threshold
-	return elapsedDays >= threshold
+	return exp.NeedsReview(QuizTypeReverse)
 }
 
 // AddRecordWithQuality adds a new learning record with quality data to

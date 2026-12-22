@@ -1158,6 +1158,88 @@ func TestLearningHistoryExpression_NeedsReview(t *testing.T) {
 	}
 }
 
+func TestLearningHistoryExpression_ReviewState(t *testing.T) {
+	now := time.Date(2025, 3, 10, 12, 0, 0, 0, time.UTC)
+	daysAgo := func(d int) Date { return NewDate(now.Add(-time.Duration(d)*24*time.Hour - time.Hour)) }
+
+	tests := []struct {
+		name        string
+		expr        LearningHistoryExpression
+		quizType    QuizType
+		want        ReviewState
+		wantOverdue int
+	}{
+		{
+			name:     "no logs - unstudied",
+			expr:     LearningHistoryExpression{Expression: "break the ice"},
+			quizType: QuizTypeNotebook,
+			want:     ReviewState{},
+		},
+		{
+			name: "newest log misunderstood - missed",
+			expr: LearningHistoryExpression{
+				Expression: "break the ice",
+				LearnedLogs: []LearningRecord{
+					{Status: LearnedStatusMisunderstood, LearnedAt: daysAgo(3), Quality: 1, IntervalDays: 1},
+					{Status: LearnedStatusUnderstood, LearnedAt: daysAgo(40), Quality: 4, IntervalDays: 30},
+				},
+			},
+			quizType:    QuizTypeNotebook,
+			want:        ReviewState{Studied: true, Missed: true, LearnedAt: daysAgo(3).Time, IntervalDays: 1},
+			wantOverdue: 2,
+		},
+		{
+			name: "correct but below quality 3 - missed",
+			expr: LearningHistoryExpression{
+				Expression: "break the ice",
+				ReverseLogs: []LearningRecord{
+					{Status: LearnedStatusUnderstood, LearnedAt: daysAgo(1), Quality: 2, IntervalDays: 1},
+				},
+			},
+			quizType:    QuizTypeReverse,
+			want:        ReviewState{Studied: true, Missed: true, LearnedAt: daysAgo(1).Time, IntervalDays: 1},
+			wantOverdue: 0,
+		},
+		{
+			name: "reads only the quiz type's own series",
+			expr: LearningHistoryExpression{
+				Expression: "break the ice",
+				LearnedLogs: []LearningRecord{
+					{Status: LearnedStatusMisunderstood, LearnedAt: daysAgo(1), Quality: 1, IntervalDays: 1},
+				},
+				SentenceLogs: []LearningRecord{
+					{Status: LearnedStatusUnderstood, LearnedAt: daysAgo(31), Quality: 4, IntervalDays: 30},
+				},
+			},
+			quizType:    QuizTypeSentence,
+			want:        ReviewState{Studied: true, LearnedAt: daysAgo(31).Time, IntervalDays: 30},
+			wantOverdue: 1,
+		},
+		{
+			name: "legacy log without interval - correct-streak threshold",
+			expr: LearningHistoryExpression{
+				Expression: "break the ice",
+				LearnedLogs: []LearningRecord{
+					{Status: LearnedStatusUnderstood, LearnedAt: daysAgo(5)},
+				},
+			},
+			quizType:    QuizTypeNotebook,
+			want:        ReviewState{Studied: true, LearnedAt: daysAgo(5).Time, IntervalDays: 3},
+			wantOverdue: 2,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := tt.expr.ReviewState(tt.quizType)
+			assert.Equal(t, tt.want, got)
+			if got.Studied {
+				assert.Equal(t, tt.wantOverdue, got.OverdueDays(now))
+			}
+		})
+	}
+}
+
 func TestLearningHistoryExpression_GetLogsForQuizType_Etymology(t *testing.T) {
 	originLogs := []LearningRecord{{Status: LearnedStatusUnderstood, Quality: 4}}
 	learnedLogs := []LearningRecord{{Status: LearnedStatusCanBeUsed, Quality: 5}}
