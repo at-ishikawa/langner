@@ -40,8 +40,9 @@ import { blockSession } from "@/lib/sessionMix";
 // part's RPC and is logged under its own quiz type (Roots per root family).
 //
 // The cards and rounds come in the order the start screen mixed
-// (quizStore.sessionPlan, lib/sessionMix): Standard, Reverse and Roots items
-// shuffled together across notebooks, a Roots round going in whole between
+// (quizStore.sessionPlan, lib/sessionMix): Standard, Reverse, Sentence and
+// Roots items interleaved, each part keeping the server's order (missed cards
+// first), a Roots round going in whole between
 // the word cards. A word due both ways is still asked once (the backend asks
 // it in Standard only). Before a Roots round, the word answers given so far
 // are graded and their feedback shown, so a round never splits a feedback

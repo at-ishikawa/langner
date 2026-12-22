@@ -95,8 +95,8 @@ const partOptions: { key: Part; title: string; description: string }[] = [
   { key: "roots", title: "Roots", description: "Sort words by their root and name it" },
 ];
 
-// partOrder is the order the parts are named in; a session mixes their items
-// in a random order (lib/sessionMix).
+// partOrder is the order the parts are named in; a session interleaves their
+// items at random, each part keeping its own order (lib/sessionMix).
 const partOrder: Part[] = ["standard", "reverse", "sentence", "roots"];
 const partTitle: Record<Part, string> = {
   standard: WORD_TO_MEANING,
@@ -667,7 +667,8 @@ export default function QuizHubPage() {
     setReverseFlashcards(reverseCards.map(toReverseFlashcard));
     setSentenceFlashcards(sentenceCards.map(toSentenceFlashcard));
     setRootRounds(rounds);
-    // The parts are asked mixed, not one block after another.
+    // The parts are asked mixed, not one block after another; each keeps the
+    // server's order, so the cards missed last time come early.
     setSessionPlan(
       mixSession({
         standard: standardCards.length,

@@ -46,6 +46,27 @@ describe("mixSession", () => {
     expect(totalRuns / 200).toBeGreaterThan(6);
   });
 
+  it("keeps each quiz type's own order (the server's missed-first order)", () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const plan = mixSession(counts, seededRng(seed));
+      for (const kind of ["standard", "reverse", "roots"] as const) {
+        const indexes = plan.filter((s) => s.kind === kind).map((s) => s.index);
+        expect(indexes).toEqual([...Array(counts[kind]).keys()]);
+      }
+    }
+  });
+
+  it("interleaves the quiz types rather than putting one after another", () => {
+    // Ten items of each of three kinds: a mix switches kinds far more often
+    // than the three runs of the block order.
+    let interleaved = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      const plan = mixSession({ standard: 10, reverse: 10, sentence: 10, roots: 0 }, seededRng(seed));
+      if (runs(plan) > 10) interleaved++;
+    }
+    expect(interleaved).toBeGreaterThan(90);
+  });
+
   it("keeps the order of a session of one quiz type", () => {
     expect(mixSession({ standard: 3, reverse: 0, sentence: 0, roots: 0 }, seededRng(1))).toEqual(
       blockSession({ standard: 3, reverse: 0, sentence: 0, roots: 0 }),
@@ -56,7 +77,7 @@ describe("mixSession", () => {
 describe("Word → Sentence in a session", () => {
   const withSentences = { standard: 2, reverse: 2, sentence: 3, roots: 1 };
 
-  it("asks every sentence card once, shuffled in with the other kinds", () => {
+  it("asks every sentence card once, mixed in with the other kinds", () => {
     const kinds = new Set<string>();
     for (let seed = 1; seed <= 100; seed++) {
       const plan = mixSession(withSentences, seededRng(seed));
