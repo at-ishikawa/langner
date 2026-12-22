@@ -1,0 +1,4 @@
+id: daily-review
+name: "Daily Review"
+notebooks:
+  - ./decks.yml

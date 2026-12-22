@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"math/rand"
 	"regexp"
 	"slices"
 	"sort"
@@ -850,7 +849,8 @@ func (s *Service) LoadCards(userID int64, notebookIDs []string, includeUnstudied
 	return cards, err
 }
 
-// loadCards is LoadCards that also returns the learning histories it read.
+// loadCards is LoadCards that also returns the learning histories it read. The
+// cards come in review priority order (orderByReviewPriority).
 func (s *Service) loadCards(userID int64, notebookIDs []string, includeUnstudied bool, sectionTitlesByID map[string][]string) ([]Card, map[string][]notebook.LearningHistory, error) {
 	reader, err := s.newReader()
 	if err != nil {
@@ -867,6 +867,10 @@ func (s *Service) loadCards(userID int64, notebookIDs []string, includeUnstudied
 	if err != nil {
 		return nil, nil, err
 	}
+	indexes := newNotebookIndexes(learningHistories)
+	orderByReviewPriority(cards, func(c Card) notebook.ReviewState {
+		return cardSeriesState(indexes.of(c.NotebookName), c, notebook.QuizTypeNotebook)
+	}, time.Now(), !s.disableShuffle)
 	return cards, learningHistories, nil
 }
 
@@ -934,14 +938,8 @@ func (s *Service) buildCards(reader *notebook.Reader, userID int64, notebookIDs 
 	// Collapse multi-member concept cards into a single representative
 	// card per concept (with members listed). Run AFTER deduplicate so a
 	// concept whose head happens to appear in multiple notebooks isn't
-	// split. Run BEFORE shuffle so the concept-key index stays stable.
-	cards = collapseConceptCards(cards, buildAllConceptIndexes(reader, notebookIDs))
-	if !s.disableShuffle {
-		rand.Shuffle(len(cards), func(i, j int) {
-			cards[i], cards[j] = cards[j], cards[i]
-		})
-	}
-	return cards, nil
+	// split. The caller orders the cards afterwards.
+	return collapseConceptCards(cards, buildAllConceptIndexes(reader, notebookIDs)), nil
 }
 
 // inSectionFilter reports whether title is allowed by filter. An empty
@@ -1294,7 +1292,7 @@ func (s *Service) SaveResultInfo(ctx context.Context, userID int64, card Card, r
 // redirected to the head's expression; the member card's id no longer
 // identifies the target series, so it is dropped and the head resolves by
 // expression (legacy routing). Word → Meaning and Word → Sentence writes
-// (saveCardResult) and the Word → Sentence reads (sentenceSeries) all use it
+// (saveCardResult) and the reads (cardSeries) all use it
 // (learning-history invariant L2).
 func cardSeriesKey(card Card) (senseID, expression, originalExpression string) {
 	if card.ConceptHead != "" {
@@ -1893,7 +1891,7 @@ func (s *Service) loadReverseCards(userID int64, notebookIDs []string, listMissi
 
 	cards = deduplicateReverseCards(cards)
 	// Collapse member rows into one concept card per concept, mirroring
-	// LoadCards. Run before shuffle so concept ordering is stable.
+	// LoadCards. Run before ordering so concept ordering is stable.
 	cards = collapseConceptReverseCards(cards, buildAllConceptIndexes(reader, notebookIDs))
 	if exclude != nil {
 		cards = slices.DeleteFunc(cards, func(c ReverseCard) bool {
@@ -1908,11 +1906,10 @@ func (s *Service) loadReverseCards(userID int64, notebookIDs []string, listMissi
 	for i := range cards {
 		cards[i].AcceptedForms = reverseAcceptedForms(cards[i])
 	}
-	if !s.disableShuffle {
-		rand.Shuffle(len(cards), func(i, j int) {
-			cards[i], cards[j] = cards[j], cards[i]
-		})
-	}
+	indexes := newNotebookIndexes(learningHistories)
+	orderByReviewPriority(cards, func(c ReverseCard) notebook.ReviewState {
+		return reverseCardSeriesState(indexes.of(c.NotebookName), c)
+	}, time.Now(), !s.disableShuffle)
 	applyForwardMask(cards)
 	return cards, learningHistories, nil
 }
@@ -2589,13 +2586,7 @@ func (s *Service) SaveReverseResultInfo(ctx context.Context, userID int64, card 
 	if result.Correct {
 		status = "understood"
 	}
-	expression, originalExpression := canonicalNoteSurface(card.Expression, card.AltForm)
-	senseID := card.ID
-	if card.ConceptHead != "" {
-		expression = card.ConceptHead
-		originalExpression = card.ConceptHead
-		senseID = ""
-	}
+	senseID, expression, originalExpression := reverseCardSeriesKey(card)
 	log := &learning.LearningLog{
 		UserID: userID,
 		Status: status, LearnedAt: time.Now(), Quality: result.Quality,
@@ -2610,6 +2601,18 @@ func (s *Service) SaveReverseResultInfo(ctx context.Context, userID int64, card 
 		return SavedAttempt{}, fmt.Errorf("save learning log for %q: %w", card.NotebookName, err)
 	}
 	return savedAttempt(log), nil
+}
+
+// reverseCardSeriesKey is the key a ReverseCard's learning-log series is
+// written (SaveReverseResultInfo) and read (reverseCardSeriesState) under — the
+// reverse twin of cardSeriesKey. A concept card is redirected to the head's
+// expression, resolved by name (learning-history invariant L2).
+func reverseCardSeriesKey(card ReverseCard) (senseID, expression, originalExpression string) {
+	if card.ConceptHead != "" {
+		return "", card.ConceptHead, card.ConceptHead
+	}
+	expression, originalExpression = canonicalNoteSurface(card.Expression, card.AltForm)
+	return card.ID, expression, originalExpression
 }
 
 // FreeformCard represents a freeform quiz card (user inputs word + meaning).

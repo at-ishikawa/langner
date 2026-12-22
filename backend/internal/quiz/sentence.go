@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/at-ishikawa/langner/internal/inference"
 	"github.com/at-ishikawa/langner/internal/notebook"
@@ -26,11 +27,12 @@ type SentenceReviewCounts struct {
 	WithoutBoth     int
 }
 
-// sentenceSeries returns the learning-history entry that holds card's series,
-// looked up by cardSeriesKey — the key saveCardResult writes under — or nil.
-// history indexes the card's notebook histories (notebook.ExpressionIndex finds
-// the entry FindExpressionInHistories, the write side's lookup, finds).
-func sentenceSeries(history notebook.ExpressionIndex, card Card) *notebook.LearningHistoryExpression {
+// cardSeries returns the learning-history entry that holds card's series (each
+// quiz type's logs), looked up by cardSeriesKey — the key saveCardResult writes
+// under — or nil. history indexes the card's notebook histories
+// (notebook.ExpressionIndex finds the entry FindExpressionInHistories, the write
+// side's lookup, finds).
+func cardSeries(history notebook.ExpressionIndex, card Card) *notebook.LearningHistoryExpression {
 	senseID, expression, originalExpression := cardSeriesKey(card)
 	return history.Find(senseID, expression, originalExpression)
 }
@@ -39,7 +41,7 @@ func sentenceSeries(history notebook.ExpressionIndex, card Card) *notebook.Learn
 // and the start-screen counts: the word has a correct Word → Meaning answer, is
 // not excluded from Word → Sentence, and its sentence series is due.
 func sentenceDue(history notebook.ExpressionIndex, card Card) bool {
-	expr := sentenceSeries(history, card)
+	expr := cardSeries(history, card)
 	if expr == nil || expr.SkippedAt.IsSkipped(notebook.QuizTypeSentence) || !expr.HasCorrectStandardAnswer() {
 		return false
 	}
@@ -81,9 +83,10 @@ func (s *Service) LoadSentenceCards(userID int64, notebookIDs []string, includeU
 }
 
 // loadSentenceCards builds every word of the notebooks as a Word → Meaning card
-// (no Word → Meaning due filter) and keeps those sentenceDue under the user's
-// histories and not in exclude (standardCardWordKeys). It also returns the
-// histories it read.
+// (no Word → Meaning due filter), keeps those sentenceDue under the user's
+// histories and not in exclude (standardCardWordKeys), and puts them in review
+// priority order of their sentence series. It also returns the histories it
+// read.
 func (s *Service) loadSentenceCards(userID int64, notebookIDs []string, sectionTitlesByID map[string][]string, exclude map[string]struct{}) ([]Card, map[string][]notebook.LearningHistory, error) {
 	reader, err := s.newReader()
 	if err != nil {
@@ -97,19 +100,17 @@ func (s *Service) loadSentenceCards(userID int64, notebookIDs []string, sectionT
 	if err != nil {
 		return nil, nil, err
 	}
-	indexes := make(map[string]notebook.ExpressionIndex, len(notebookIDs))
+	indexes := newNotebookIndexes(histories)
 	cards := make([]Card, 0, len(all))
 	for _, c := range all {
-		index, ok := indexes[c.NotebookName]
-		if !ok {
-			index = notebook.NewExpressionIndex(histories[c.NotebookName])
-			indexes[c.NotebookName] = index
-		}
-		if !sentenceDue(index, c) || inWordKeys(exclude, standardCardWordKeys(c)) {
+		if !sentenceDue(indexes.of(c.NotebookName), c) || inWordKeys(exclude, standardCardWordKeys(c)) {
 			continue
 		}
 		cards = append(cards, c)
 	}
+	orderByReviewPriority(cards, func(c Card) notebook.ReviewState {
+		return cardSeriesState(indexes.of(c.NotebookName), c, notebook.QuizTypeSentence)
+	}, time.Now(), !s.disableShuffle)
 	return cards, histories, nil
 }
 

@@ -65,8 +65,8 @@ func buildConceptIndex(reader *notebook.Reader, notebookID string) map[string]*c
 // fields (ConceptHead/Members/Meaning) are populated on the surviving row.
 // Order within the input slice is preserved for non-concept entries; the
 // concept entry appears at the position of its first encountered member,
-// which yields deterministic shuffle-input order before s.disableShuffle
-// random.Shuffle runs in the calling loader.
+// which yields a deterministic input order for the calling loader's
+// orderByReviewPriority.
 func collapseConceptCards(cards []Card, indexByNotebook map[string]map[string]*conceptInfo) []Card {
 	if len(indexByNotebook) == 0 {
 		return cards
