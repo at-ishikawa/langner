@@ -32,14 +32,28 @@ export function blockSession(counts: SessionCounts): SessionStep[] {
   ];
 }
 
-// mixSession shuffles every item of a session with more than one quiz type
-// together (Fisher–Yates), so the next item's quiz type and notebook are
-// unpredictable. A Roots round is one item: it goes in whole between the word
+// mixSession interleaves the items of a session with more than one quiz type,
+// so the next item's quiz type is unpredictable, while each quiz type keeps its
+// own order: the server puts the cards a learner missed first, and the session
+// must not shuffle them back in with the rest. Each step picks a quiz type at
+// random, weighted by how many of its items are left, and takes that type's
+// next item. A Roots round is one item: it goes in whole between the word
 // cards. A session of one quiz type keeps its order. rng returns [0, 1).
 export function mixSession(counts: SessionCounts, rng: () => number = Math.random): SessionStep[] {
-  const plan = blockSession(counts);
-  const kinds = [counts.standard, counts.reverse, counts.sentence, counts.roots].filter((n) => n > 0).length;
-  return kinds > 1 ? shuffle(plan, rng) : plan;
+  const kinds: SessionKind[] = ["standard", "reverse", "sentence", "roots"];
+  if (kinds.filter((k) => counts[k] > 0).length < 2) return blockSession(counts);
+  const next: SessionCounts = { standard: 0, reverse: 0, sentence: 0, roots: 0 };
+  const plan: SessionStep[] = [];
+  for (let left = kinds.reduce((n, k) => n + counts[k], 0); left > 0; left--) {
+    let pick = Math.floor(rng() * left);
+    const kind = kinds.find((k) => {
+      pick -= counts[k] - next[k];
+      return pick < 0;
+    })!;
+    plan.push({ kind, index: next[kind] });
+    next[kind]++;
+  }
+  return plan;
 }
 
 // shuffle returns a shuffled copy of items (Fisher–Yates). rng returns [0, 1).

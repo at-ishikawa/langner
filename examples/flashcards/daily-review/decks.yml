@@ -1,0 +1,424 @@
+# 80 common idioms in four weekly decks: more cards than fit in one sitting.
+# Used to show the session order — cards you missed come first, then the
+# other due reviews, then cards you have never studied — and to pick one
+# or more decks as sections.
+
+- title: "Week 1"
+  description: "Twenty everyday idioms"
+  date: 2025-06-02T00:00:00Z
+  cards:
+    - expression: "break the ice"
+      id: dr-break-the-ice
+      meaning: "to make people feel more relaxed, usually at the start of a meeting"
+      examples:
+        - "She told a joke to break the ice before the interview."
+    - expression: "spill the beans"
+      id: dr-spill-the-beans
+      meaning: "to tell people secret information"
+      examples:
+        - "Who spilled the beans about the surprise party?"
+    - expression: "hit the sack"
+      id: dr-hit-the-sack
+      meaning: "to go to bed"
+      examples:
+        - "I'm exhausted, so I'm going to hit the sack."
+    - expression: "piece of cake"
+      id: dr-piece-of-cake
+      meaning: "something that is very easy to do"
+      examples:
+        - "The first exam was a piece of cake."
+    - expression: "under the weather"
+      id: dr-under-the-weather
+      meaning: "feeling slightly ill"
+      examples:
+        - "He stayed home because he was feeling under the weather."
+    - expression: "hit the nail on the head"
+      id: dr-hit-the-nail-on-the-head
+      meaning: "to describe exactly what is causing a problem"
+      examples:
+        - "You hit the nail on the head when you said we need more time."
+    - expression: "kill two birds with one stone"
+      id: dr-kill-two-birds-with-one-stone
+      meaning: "to achieve two things with a single action"
+      examples:
+        - "I walked to the shop, killing two birds with one stone: exercise and groceries."
+    - expression: "the ball is in your court"
+      id: dr-the-ball-is-in-your-court
+      meaning: "it is your turn to take action or make a decision"
+      examples:
+        - "I've sent my offer, so the ball is in your court now."
+    - expression: "cry over spilt milk"
+      id: dr-cry-over-spilt-milk
+      meaning: "to be upset about something that has already happened and cannot be changed"
+      examples:
+        - "The train has left; there's no use crying over spilt milk."
+    - expression: "a blessing in disguise"
+      id: dr-a-blessing-in-disguise
+      meaning: "something that seems bad at first but turns out to be good"
+      examples:
+        - "Missing the bus was a blessing in disguise because I met an old friend."
+    - expression: "beat around the bush"
+      id: dr-beat-around-the-bush
+      meaning: "to avoid talking about what is important"
+      examples:
+        - "Stop beating around the bush and tell me what happened."
+    - expression: "better late than never"
+      id: dr-better-late-than-never
+      meaning: "it is better to do something late than not at all"
+      examples:
+        - "You finally finished the report; better late than never."
+    - expression: "burn the midnight oil"
+      id: dr-burn-the-midnight-oil
+      meaning: "to work late into the night"
+      examples:
+        - "She burned the midnight oil to finish her essay."
+    - expression: "get out of hand"
+      id: dr-get-out-of-hand
+      meaning: "to become difficult to control"
+      examples:
+        - "The party got out of hand after midnight."
+    - expression: "go the extra mile"
+      id: dr-go-the-extra-mile
+      meaning: "to make more effort than is expected"
+      examples:
+        - "The hotel staff always go the extra mile for their guests."
+    - expression: "hang in there"
+      id: dr-hang-in-there
+      meaning: "to keep trying and not give up in a difficult situation"
+      examples:
+        - "Hang in there; the exams are almost over."
+    - expression: "it's not rocket science"
+      id: dr-it-s-not-rocket-science
+      meaning: "it is not difficult to understand"
+      examples:
+        - "Setting up the printer isn't rocket science."
+    - expression: "miss the boat"
+      id: dr-miss-the-boat
+      meaning: "to lose a chance by being too slow"
+      examples:
+        - "Tickets sold out in an hour, and I missed the boat."
+    - expression: "no pain, no gain"
+      id: dr-no-pain-no-gain
+      meaning: "you have to work hard or suffer to achieve something"
+      examples:
+        - "Training is tough, but no pain, no gain."
+    - expression: "on the ball"
+      id: dr-on-the-ball
+      meaning: "quick to understand and react"
+      examples:
+        - "Our new assistant is really on the ball."
+
+- title: "Week 2"
+  description: "Twenty everyday idioms"
+  date: 2025-06-09T00:00:00Z
+  cards:
+    - expression: "pull someone's leg"
+      id: dr-pull-someone-s-leg
+      meaning: "to tell someone something untrue as a joke"
+      examples:
+        - "Relax, I'm only pulling your leg."
+    - expression: "so far so good"
+      id: dr-so-far-so-good
+      meaning: "things are going well up to now"
+      examples:
+        - "The project started last week, and so far so good."
+    - expression: "speak of the devil"
+      id: dr-speak-of-the-devil
+      meaning: "said when the person you are talking about appears"
+      examples:
+        - "Speak of the devil, here comes Sam now."
+    - expression: "the best of both worlds"
+      id: dr-the-best-of-both-worlds
+      meaning: "a situation where you enjoy two different advantages"
+      examples:
+        - "Working from home two days a week gives me the best of both worlds."
+    - expression: "time flies"
+      id: dr-time-flies
+      meaning: "time seems to pass very quickly"
+      examples:
+        - "Time flies when you're having fun."
+    - expression: "to make matters worse"
+      id: dr-to-make-matters-worse
+      meaning: "making a bad situation even worse"
+      examples:
+        - "It was raining, and to make matters worse, I forgot my umbrella."
+    - expression: "we'll cross that bridge when we come to it"
+      id: dr-we-ll-cross-that-bridge-when-we-come-to-it
+      meaning: "we will deal with a problem only when it happens"
+      examples:
+        - "What if it rains? We'll cross that bridge when we come to it."
+    - expression: "wrap your head around"
+      id: dr-wrap-your-head-around
+      meaning: "to understand something complicated"
+      examples:
+        - "I can't wrap my head around these tax rules."
+    - expression: "you can say that again"
+      id: dr-you-can-say-that-again
+      meaning: "I completely agree"
+      examples:
+        - "\"This queue is so long.\" \"You can say that again.\""
+    - expression: "add insult to injury"
+      id: dr-add-insult-to-injury
+      meaning: "to make a bad situation worse"
+      examples:
+        - "He was late, and to add insult to injury, he forgot the tickets."
+    - expression: "back to the drawing board"
+      id: dr-back-to-the-drawing-board
+      meaning: "to start planning again after a failure"
+      examples:
+        - "The design was rejected, so it's back to the drawing board."
+    - expression: "barking up the wrong tree"
+      id: dr-barking-up-the-wrong-tree
+      meaning: "looking for something in the wrong place or blaming the wrong person"
+      examples:
+        - "If you think I took your pen, you're barking up the wrong tree."
+    - expression: "by the skin of your teeth"
+      id: dr-by-the-skin-of-your-teeth
+      meaning: "only just; by a very small margin"
+      examples:
+        - "He passed the test by the skin of his teeth."
+    - expression: "come rain or shine"
+      id: dr-come-rain-or-shine
+      meaning: "whatever happens"
+      examples:
+        - "The market is open every Saturday, come rain or shine."
+    - expression: "cut to the chase"
+      id: dr-cut-to-the-chase
+      meaning: "to talk about the most important thing straight away"
+      examples:
+        - "Let's cut to the chase: how much does it cost?"
+    - expression: "easy does it"
+      id: dr-easy-does-it
+      meaning: "do something slowly and carefully"
+      examples:
+        - "Easy does it; that box is heavy."
+    - expression: "every cloud has a silver lining"
+      id: dr-every-cloud-has-a-silver-lining
+      meaning: "something good can come from a bad situation"
+      examples:
+        - "I lost my job, but every cloud has a silver lining: I found a better one."
+    - expression: "get a taste of your own medicine"
+      id: dr-get-a-taste-of-your-own-medicine
+      meaning: "to be treated the way you treat others"
+      examples:
+        - "The prankster got a taste of his own medicine when his friends pranked him."
+    - expression: "give someone the benefit of the doubt"
+      id: dr-give-someone-the-benefit-of-the-doubt
+      meaning: "to believe someone although you are not sure they are honest"
+      examples:
+        - "I'll give him the benefit of the doubt and assume he forgot."
+    - expression: "go back to square one"
+      id: dr-go-back-to-square-one
+      meaning: "to start again from the beginning"
+      examples:
+        - "The plan failed, so we had to go back to square one."
+
+- title: "Week 3"
+  description: "Twenty everyday idioms"
+  date: 2025-06-16T00:00:00Z
+  cards:
+    - expression: "have your head in the clouds"
+      id: dr-have-your-head-in-the-clouds
+      meaning: "to be unaware of what is really happening"
+      examples:
+        - "He has his head in the clouds and forgot the meeting again."
+    - expression: "in the same boat"
+      id: dr-in-the-same-boat
+      meaning: "in the same difficult situation as others"
+      examples:
+        - "We're all in the same boat, so let's help each other."
+    - expression: "keep an eye on"
+      id: dr-keep-an-eye-on
+      meaning: "to watch someone or something carefully"
+      examples:
+        - "Could you keep an eye on my bag for a minute?"
+    - expression: "leave no stone unturned"
+      id: dr-leave-no-stone-unturned
+      meaning: "to try every possible way to find something"
+      examples:
+        - "The police left no stone unturned in their search."
+    - expression: "let sleeping dogs lie"
+      id: dr-let-sleeping-dogs-lie
+      meaning: "to avoid talking about a past problem"
+      examples:
+        - "I wanted to ask about the argument, but I decided to let sleeping dogs lie."
+    - expression: "look before you leap"
+      id: dr-look-before-you-leap
+      meaning: "to think carefully before you act"
+      examples:
+        - "Read the contract first; look before you leap."
+    - expression: "make a long story short"
+      id: dr-make-a-long-story-short
+      meaning: "to tell something briefly"
+      examples:
+        - "To make a long story short, we missed the flight."
+    - expression: "not my cup of tea"
+      id: dr-not-my-cup-of-tea
+      meaning: "not something I like"
+      examples:
+        - "Horror films are not my cup of tea."
+    - expression: "off the top of my head"
+      id: dr-off-the-top-of-my-head
+      meaning: "without thinking carefully or checking"
+      examples:
+        - "Off the top of my head, I'd say about fifty people came."
+    - expression: "on cloud nine"
+      id: dr-on-cloud-nine
+      meaning: "extremely happy"
+      examples:
+        - "She was on cloud nine after hearing the good news."
+    - expression: "out of the blue"
+      id: dr-out-of-the-blue
+      meaning: "suddenly and unexpectedly"
+      examples:
+        - "An old classmate called me out of the blue."
+    - expression: "play it by ear"
+      id: dr-play-it-by-ear
+      meaning: "to decide what to do as a situation develops"
+      examples:
+        - "We don't have a plan for Sunday; let's play it by ear."
+    - expression: "rain on someone's parade"
+      id: dr-rain-on-someone-s-parade
+      meaning: "to spoil someone's plans or pleasure"
+      examples:
+        - "I don't want to rain on your parade, but the shop is closed today."
+    - expression: "see eye to eye"
+      id: dr-see-eye-to-eye
+      meaning: "to agree with someone"
+      examples:
+        - "My sister and I don't always see eye to eye."
+    - expression: "sit on the fence"
+      id: dr-sit-on-the-fence
+      meaning: "to avoid choosing between two sides"
+      examples:
+        - "He always sits on the fence when his friends argue."
+    - expression: "take it with a grain of salt"
+      id: dr-take-it-with-a-grain-of-salt
+      meaning: "to not completely believe something"
+      examples:
+        - "Take his advice with a grain of salt; he likes to exaggerate."
+    - expression: "the last straw"
+      id: dr-the-last-straw
+      meaning: "the final problem that makes someone lose patience"
+      examples:
+        - "When he was late a third time, it was the last straw."
+    - expression: "throw in the towel"
+      id: dr-throw-in-the-towel
+      meaning: "to stop trying because you know you cannot succeed"
+      examples:
+        - "After three failed attempts, she threw in the towel."
+    - expression: "turn a blind eye"
+      id: dr-turn-a-blind-eye
+      meaning: "to pretend not to notice something wrong"
+      examples:
+        - "The teacher turned a blind eye to the students' chatting."
+    - expression: "up in the air"
+      id: dr-up-in-the-air
+      meaning: "not yet decided"
+      examples:
+        - "Our holiday plans are still up in the air."
+
+- title: "Week 4"
+  description: "Twenty everyday idioms"
+  date: 2025-06-23T00:00:00Z
+  cards:
+    - expression: "when pigs fly"
+      id: dr-when-pigs-fly
+      meaning: "something that will never happen"
+      examples:
+        - "He'll clean his room when pigs fly."
+    - expression: "a dime a dozen"
+      id: dr-a-dime-a-dozen
+      meaning: "very common and of little value"
+      examples:
+        - "Cheap umbrellas like this are a dime a dozen."
+    - expression: "actions speak louder than words"
+      id: dr-actions-speak-louder-than-words
+      meaning: "what you do matters more than what you say"
+      examples:
+        - "He keeps promising to help, but actions speak louder than words."
+    - expression: "back against the wall"
+      id: dr-back-against-the-wall
+      meaning: "in a difficult situation with few choices"
+      examples:
+        - "With the deadline tomorrow, our backs are against the wall."
+    - expression: "bend over backwards"
+      id: dr-bend-over-backwards
+      meaning: "to try very hard to help or please someone"
+      examples:
+        - "The hosts bent over backwards to make us feel welcome."
+    - expression: "blow off steam"
+      id: dr-blow-off-steam
+      meaning: "to do something that helps you release strong feelings"
+      examples:
+        - "I go running after work to blow off steam."
+    - expression: "bring home the bacon"
+      id: dr-bring-home-the-bacon
+      meaning: "to earn money to support a family"
+      examples:
+        - "She works two jobs to bring home the bacon."
+    - expression: "call it even"
+      id: dr-call-it-even
+      meaning: "to agree that nobody owes anything"
+      examples:
+        - "You paid for lunch and I paid for coffee, so let's call it even."
+    - expression: "change of heart"
+      id: dr-change-of-heart
+      meaning: "a change in opinion or feeling"
+      examples:
+        - "He had a change of heart and decided to stay."
+    - expression: "draw the line"
+      id: dr-draw-the-line
+      meaning: "to set a limit on what you will accept"
+      examples:
+        - "I don't mind helping, but I draw the line at working weekends."
+    - expression: "drop someone a line"
+      id: dr-drop-someone-a-line
+      meaning: "to write to someone"
+      examples:
+        - "Drop me a line when you arrive."
+    - expression: "fit as a fiddle"
+      id: dr-fit-as-a-fiddle
+      meaning: "in very good health"
+      examples:
+        - "My grandfather is ninety and still fit as a fiddle."
+    - expression: "get cold feet"
+      id: dr-get-cold-feet
+      meaning: "to become too nervous to do something you planned"
+      examples:
+        - "He got cold feet just before the speech."
+    - expression: "give it a shot"
+      id: dr-give-it-a-shot
+      meaning: "to try something"
+      examples:
+        - "I've never surfed, but I'll give it a shot."
+    - expression: "go down in flames"
+      id: dr-go-down-in-flames
+      meaning: "to fail suddenly and completely"
+      examples:
+        - "Their business plan went down in flames."
+    - expression: "hold your horses"
+      id: dr-hold-your-horses
+      meaning: "wait; be patient"
+      examples:
+        - "Hold your horses, the film hasn't started yet."
+    - expression: "in a nutshell"
+      id: dr-in-a-nutshell
+      meaning: "in a few words"
+      examples:
+        - "In a nutshell, the meeting was a waste of time."
+    - expression: "jump on the bandwagon"
+      id: dr-jump-on-the-bandwagon
+      meaning: "to join others in doing something popular"
+      examples:
+        - "Everyone jumped on the bandwagon and bought the same shoes."
+    - expression: "keep your chin up"
+      id: dr-keep-your-chin-up
+      meaning: "to stay cheerful in a difficult situation"
+      examples:
+        - "Keep your chin up; things will get better."
+    - expression: "know the ropes"
+      id: dr-know-the-ropes
+      meaning: "to understand how to do a job"
+      examples:
+        - "Ask Maria; she knows the ropes."
