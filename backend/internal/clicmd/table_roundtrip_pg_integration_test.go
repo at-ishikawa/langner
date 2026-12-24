@@ -223,6 +223,15 @@ func TestTableDumpRoundTrip_LivePostgres_Integration(t *testing.T) {
 		`INSERT INTO pronunciation_audio (language, text, mime_type, audio, provider, model, voice)
 		 VALUES ('latin', 'facere', 'audio/wav', '\x52494646ff00fe'::bytea, 'mock', 'mock', 'silent')`)
 
+	// Graded answers (migration 045): one grade of the seeded root family
+	// attempt, with TEXT[] columns and a nullable timestamp set.
+	seedIfEmpty(ctx, t, db, "answer_grades",
+		`INSERT INTO answer_grades (user_id, quiz_type, notebook_id, expression, origin_language, reference_meaning, accepted_forms, contexts,
+		   answer, graded_by, grader_correct, grader_reason, provider, model, prompt_version, graded_correct, final_correct, overridden_at, root_family_log_id)
+		 SELECT user_id, 'root_family', notebook_id, origin, language, 'to shine', '{shine}', '{"It shines."}',
+		   'to glow', 'model', false, 'too narrow', 'mock', 'mock', 'v1', false, true, CURRENT_TIMESTAMP, id
+		 FROM root_family_logs LIMIT 1`)
+
 	// Every table must actually carry rows so the round trip is meaningful —
 	// especially the tables the notebook-shaped ExportAll never exported.
 	for _, table := range datasync.DataTablesInDependencyOrder() {
