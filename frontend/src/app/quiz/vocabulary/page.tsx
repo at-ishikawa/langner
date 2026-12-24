@@ -400,11 +400,14 @@ export default function VocabularyQuizPage() {
     setPhase("retry-grading");
     setError(null);
     const slots = retrySlotsRef.current;
+    const firstAnswers = batch.answers.filter(isReverse);
     try {
       const res = await quizClient.batchSubmitReverseAnswers({
         answers: slots.map((slot) => ({
           ...reverseRequest(retryAnswersRef.current[slot.reverseIndex]),
           acceptSynonymAsCorrect: true,
+          // The first answer, the one graded a synonym, is recorded with the retry.
+          synonymAnswer: firstAnswers[slot.reverseIndex].answer,
         })),
       });
       const responses = expectAll(res.responses, slots.length);

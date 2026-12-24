@@ -11,6 +11,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/at-ishikawa/langner/internal/inference"
+	"github.com/at-ishikawa/langner/internal/learning"
 	mock_inference "github.com/at-ishikawa/langner/internal/mocks/inference"
 	"github.com/at-ishikawa/langner/internal/notebook"
 )
@@ -96,9 +97,11 @@ func TestService_GradeSentenceAnswerBatch(t *testing.T) {
 			[]string{" she broke the ice with a joke ", "   ", "Cut corners is an idiom."}, []int64{100, 200, 300})
 		require.NoError(t, err)
 		assert.Equal(t, []GradeResult{
-			{Correct: true, Reason: "You ease tension.", Quality: 5, CorrectedSentence: "She broke the ice with a joke.", GrammarNote: "Capitalize the first word."},
-			emptyAnswerGrade(),
-			{Correct: false, Reason: "You talk about the idiom.", Quality: 1, CorrectedSentence: "Cut corners is an idiom."},
+			{Correct: true, Reason: "You ease tension.", Quality: 5, CorrectedSentence: "She broke the ice with a joke.", GrammarNote: "Capitalize the first word.",
+				Grading: Grading{Answer: "she broke the ice with a joke", By: learning.GradedByModel, Correct: true, Reason: "You ease tension."}},
+			emptyAnswerGrade("   "),
+			{Correct: false, Reason: "You talk about the idiom.", Quality: 1, CorrectedSentence: "Cut corners is an idiom.",
+				Grading: Grading{Answer: "Cut corners is an idiom.", By: learning.GradedByModel, Reason: "You talk about the idiom."}},
 		}, got)
 	})
 
@@ -106,7 +109,7 @@ func TestService_GradeSentenceAnswerBatch(t *testing.T) {
 		svc := newTestService(t, mock_inference.NewMockClient(gomock.NewController(t)))
 		got, err := svc.GradeSentenceAnswerBatch(context.Background(), 1, cards[:1], []string{""}, []int64{0})
 		require.NoError(t, err)
-		assert.Equal(t, []GradeResult{emptyAnswerGrade()}, got)
+		assert.Equal(t, []GradeResult{emptyAnswerGrade("")}, got)
 	})
 
 	t.Run("a short response is malformed", func(t *testing.T) {

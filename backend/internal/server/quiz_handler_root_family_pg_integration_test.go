@@ -113,6 +113,7 @@ func (f rootFamilyFixture) newHandler() (*quiz.Service, *QuizHandler) {
 	svc.SetContent(notebook.NewContentRepository(f.db), nil)
 	svc.SetNotebookACL(repos.ACL)
 	svc.SetRootFamilyRepository(repos.RootFamily)
+	svc.SetAnswerGradeRepository(repos.AnswerGrades)
 	h := NewQuizHandler(svc)
 	h.SetNoteRepository(repos.Note)
 	return svc, h
