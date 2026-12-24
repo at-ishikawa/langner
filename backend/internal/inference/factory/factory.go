@@ -39,27 +39,27 @@ func DefaultModel(provider string) string {
 // Build constructs an inference client for the given provider credentials with
 // the default internal retry policy. provider must be one of
 // inference.AvailableProviders(). An empty model falls back to the provider's
-// default.
-func Build(provider, apiKey, model string) (inference.Client, error) {
-	return buildWithRetries(provider, apiKey, model, inference.DefaultMaxRetryAttempts)
+// default. opts customize the client (e.g. openai.WithPromptVersion).
+func Build(provider, apiKey, model string, opts ...openai.Option) (inference.Client, error) {
+	return buildWithRetries(provider, apiKey, model, inference.DefaultMaxRetryAttempts, opts...)
 }
 
 // buildWithRetries is Build with an explicit internal retry count. The primary
 // of a two-provider fallback pair is built with retries=0 so a rate-limit/quota
 // error fails over to the secondary IMMEDIATELY, instead of retrying the
 // already-rate-limited provider first (see ResolveClient).
-func buildWithRetries(provider, apiKey, model string, retries uint) (inference.Client, error) {
+func buildWithRetries(provider, apiKey, model string, retries uint, opts ...openai.Option) (inference.Client, error) {
 	switch provider {
 	case inference.ProviderOpenAI:
 		if model == "" {
 			model = defaultOpenAIModel
 		}
-		return openai.NewClient(apiKey, model, retries), nil
+		return openai.NewClient(apiKey, model, retries, opts...), nil
 	case inference.ProviderGemini:
 		if model == "" {
 			model = defaultGeminiModel
 		}
-		return gemini.NewClient(apiKey, model, retries), nil
+		return gemini.NewClient(apiKey, model, retries, opts...), nil
 	default:
 		return nil, fmt.Errorf("unsupported provider %q", provider)
 	}

@@ -70,6 +70,13 @@ func shouldFallback(err error) bool {
 	return false
 }
 
+// GraderInfo reports the PRIMARY provider's grader. An answer the secondary
+// graded after a rate-limit fallback is therefore recorded under the primary;
+// the fallback is logged (logFallback) when it happens.
+func (c *Client) GraderInfo() inference.GraderInfo {
+	return inference.DescribeGrader(c.primary)
+}
+
 func (c *Client) AnswerMeanings(ctx context.Context, params inference.AnswerMeaningsRequest) (inference.AnswerMeaningsResponse, error) {
 	r, err := c.primary.AnswerMeanings(ctx, params)
 	if shouldFallback(err) {

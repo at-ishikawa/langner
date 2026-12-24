@@ -52,3 +52,7 @@ func TestClient_GradeSentences(t *testing.T) {
 		})
 	}
 }
+
+func TestClient_GraderInfo(t *testing.T) {
+	assert.Equal(t, inference.GraderInfo{Provider: "mock", Model: "mock"}, inference.DescribeGrader(NewClient()))
+}

@@ -246,3 +246,29 @@ func TestSpeaker_Speak(t *testing.T) {
 		})
 	}
 }
+
+// describedClient is a fakeClient that reports a GraderInfo.
+type describedClient struct {
+	fakeClient
+	info inference.GraderInfo
+}
+
+func (d *describedClient) GraderInfo() inference.GraderInfo { return d.info }
+
+func TestFallback_GraderInfo(t *testing.T) {
+	primary := &describedClient{info: inference.GraderInfo{Provider: "openai", Model: "gpt-4", PromptVersion: "v1"}}
+	secondary := &describedClient{info: inference.GraderInfo{Provider: "gemini", Model: "gemini-x", PromptVersion: "v1"}}
+	tests := []struct {
+		name   string
+		client *Client
+		want   inference.GraderInfo
+	}{
+		{name: "reports the primary", client: NewClient(primary, secondary), want: primary.info},
+		{name: "a primary that can't describe itself reports nothing", client: NewClient(&fakeClient{}, secondary)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.client.GraderInfo())
+		})
+	}
+}

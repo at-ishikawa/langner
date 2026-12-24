@@ -17,6 +17,12 @@ func NewClient() *Client {
 	return &Client{}
 }
 
+// GraderInfo names the mock grader; it uses no prompts, so it has no prompt
+// version.
+func (c *Client) GraderInfo() inference.GraderInfo {
+	return inference.GraderInfo{Provider: "mock", Model: "mock"}
+}
+
 // isWrongAnswer returns true for sentinel answers a test scenario can use to
 // force the mock grader to mark a card incorrect. Any answer starting with
 // "wrong" (case-insensitive), the literal "I don't know", or empty input is

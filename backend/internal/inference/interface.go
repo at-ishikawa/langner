@@ -203,3 +203,26 @@ type ValidateWordFormResponse struct {
 	Reason         string                         `json:"reason"`         // Explanation of the classification
 	Quality        int                            `json:"quality"`        // 1-5 quality assessment based on response time and expression complexity
 }
+
+// GraderInfo names what graded an answer: the provider, the model and the
+// version of the grading prompts. It is recorded with every graded answer so
+// graders can be compared later.
+type GraderInfo struct {
+	Provider      string
+	Model         string
+	PromptVersion string
+}
+
+// GraderDescriber is implemented by clients that can report their GraderInfo.
+type GraderDescriber interface {
+	GraderInfo() GraderInfo
+}
+
+// DescribeGrader returns client's GraderInfo, or the zero value when the
+// client can't describe itself.
+func DescribeGrader(client Client) GraderInfo {
+	if d, ok := client.(GraderDescriber); ok {
+		return d.GraderInfo()
+	}
+	return GraderInfo{}
+}
