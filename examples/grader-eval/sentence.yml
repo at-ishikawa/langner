@@ -1,0 +1,39 @@
+# Grader cases for Word → Sentence (quiz_type: sentence): the learner writes
+# their own sentence with the word; the grader judges the usage, not the
+# grammar. Run with:
+#   langner-admin eval grader --cases examples/grader-eval/sentence.yml
+- quiz_type: sentence
+  expression: break the ice
+  meaning: to make people feel relaxed and start talking
+  answer: She told a joke to break the ice at the party.
+  expected: true
+- quiz_type: sentence
+  expression: lose one's temper
+  meaning: to suddenly become very angry
+  answer: my brother lose his temper when he lost the game
+  expected: true
+  note: grammar mistakes never fail the usage
+- quiz_type: sentence
+  expression: break the ice
+  meaning: to make people feel relaxed and start talking
+  answer: The ship had to break the ice to reach the harbour.
+  expected: false
+  note: the literal sense, not the studied one
+- quiz_type: sentence
+  expression: piece of cake
+  meaning: something very easy to do
+  answer: Piece of cake is a useful idiom.
+  expected: false
+  note: talks about the idiom instead of using it
+- quiz_type: sentence
+  expression: look forward to
+  meaning: to feel happy about something that is going to happen
+  answer: I look forward for the holidays.
+  expected: true
+  note: a wrong preposition is a wording slip
+- quiz_type: sentence
+  expression: give up
+  meaning: to stop trying
+  answer: He gave in after a long argument.
+  expected: false
+  note: a different expression

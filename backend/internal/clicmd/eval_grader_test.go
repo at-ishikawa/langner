@@ -1,0 +1,237 @@
+package clicmd
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/at-ishikawa/langner/internal/inference"
+	"github.com/at-ishikawa/langner/internal/inference/mock"
+)
+
+// fakeGrader is a meaning grader whose verdict depends on its prompt version:
+// "v1" accepts an answer containing "ease", "v2" accepts every answer but
+// "wrong", and "flaky" accepts everything on odd calls and nothing on even
+// ones. Other graders are not used by these cases.
+type fakeGrader struct {
+	version string
+	calls   int
+}
+
+func (f *fakeGrader) AnswerMeanings(_ context.Context, req inference.AnswerMeaningsRequest) (inference.AnswerMeaningsResponse, error) {
+	f.calls++
+	var out inference.AnswerMeaningsResponse
+	for _, e := range req.Expressions {
+		var correct bool
+		switch f.version {
+		case "v1":
+			correct = strings.Contains(e.Meaning, "ease")
+		case "v2":
+			correct = e.Meaning != "wrong"
+		case "flaky":
+			correct = f.calls%2 == 1
+		}
+		out.Answers = append(out.Answers, inference.AnswerMeaning{Expression: e.Expression,
+			AnswersForContext: []inference.AnswersForContext{{Correct: correct, Reason: f.version + " reason"}}})
+	}
+	return out, nil
+}
+
+func (f *fakeGrader) ValidateWordForm(context.Context, inference.ValidateWordFormRequest) (inference.ValidateWordFormResponse, error) {
+	return inference.ValidateWordFormResponse{}, errors.New("not used")
+}
+
+func (f *fakeGrader) ValidateWordFormBatch(context.Context, []inference.ValidateWordFormRequest) ([]inference.ValidateWordFormResponse, error) {
+	return nil, errors.New("not used")
+}
+
+func (f *fakeGrader) LookupWord(context.Context, inference.LookupWordRequest) (inference.LookupWordResponse, error) {
+	return inference.LookupWordResponse{}, errors.New("not used")
+}
+
+func (f *fakeGrader) GradeCorrection(context.Context, inference.GradeCorrectionRequest) (inference.GradeCorrectionResponse, error) {
+	return inference.GradeCorrectionResponse{}, errors.New("not used")
+}
+
+func (f *fakeGrader) GradeSentences(context.Context, []inference.GradeSentenceRequest) ([]inference.GradeSentenceResponse, error) {
+	return nil, errors.New("not used")
+}
+
+func newFakeGrader(version string) (inference.Client, error) {
+	switch version {
+	case "v1", "v2", "flaky":
+		return &fakeGrader{version: version}, nil
+	}
+	return nil, errors.New(`unknown prompt version "` + version + `"`)
+}
+
+const evalTestCases = `
+- quiz_type: standard
+  expression: break the ice
+  meaning: to make people feel relaxed
+  contexts: ["She told a joke to break the ice."]
+  answer: to ease the tension
+  expected: true
+- quiz_type: standard
+  expression: break the ice
+  meaning: to make people feel relaxed
+  answer: wrong
+  expected: false
+- quiz_type: standard
+  expression: break the ice
+  meaning: to make people feel relaxed
+  answer: to crack frozen water
+  expected: false
+  note: literal sense
+- quiz_type: reverse
+  expression: lose one's temper
+  meaning: to suddenly become angry
+  answer: lost her temper
+  expected: true
+`
+
+func writeCases(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "cases.yml")
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+	return path
+}
+
+func TestRunGraderEval(t *testing.T) {
+	cases := writeCases(t, evalTestCases)
+
+	t.Run("two versions: accuracy, false accepts and the case they disagree on", func(t *testing.T) {
+		var out bytes.Buffer
+		err := runGraderEval(context.Background(), graderEvalOptions{
+			casesPath: cases, provider: "openai", model: "gpt-test", versions: []string{"v1", "v2"}, runs: 1, json: true,
+		}, newFakeGrader, &out)
+		require.NoError(t, err)
+		var got graderReport
+		require.NoError(t, json.Unmarshal(out.Bytes(), &got))
+		assert.Equal(t, 4, got.Cases)
+		assert.Equal(t, []versionSummary{
+			{Version: "v1", Verdicts: 4, Correct: 4, Accuracy: 1},
+			{Version: "v2", Verdicts: 4, Correct: 3, Accuracy: 0.75, FalseAccepts: 1},
+		}, got.Versions)
+		require.Len(t, got.Findings, 1)
+		f := got.Findings[0]
+		assert.Equal(t, 3, f.Case)
+		assert.Equal(t, "to crack frozen water", f.Answer)
+		assert.False(t, f.Expected)
+		assert.Equal(t, "literal sense", f.Note)
+		assert.Equal(t, []versionVerdict{
+			{Version: "v1", Runs: []runVerdict{{Correct: false, GradedBy: "model", Reason: "v1 reason"}}},
+			{Version: "v2", Runs: []runVerdict{{Correct: true, GradedBy: "model", Reason: "v2 reason"}}},
+		}, f.Verdicts)
+	})
+
+	t.Run("a verdict that changes between runs is a flip", func(t *testing.T) {
+		var out bytes.Buffer
+		err := runGraderEval(context.Background(), graderEvalOptions{
+			casesPath: cases, provider: "openai", model: "gpt-test", versions: []string{"flaky"}, runs: 2,
+		}, newFakeGrader, &out)
+		require.NoError(t, err)
+		text := out.String()
+		assert.Contains(t, text, "Grader evaluation: 4 cases from "+cases+", openai gpt-test, 2 run(s) per version")
+		// 3 meaning cases flip (accepted, then rejected); the matcher settles
+		// the reverse case the same way every run.
+		assert.Contains(t, text, "flaky          62.5%              2              1      3")
+		assert.Contains(t, text, `#1 standard "break the ice" — answer "to ease the tension" — expected correct`)
+		assert.Contains(t, text, "flaky run 1: correct (model) flaky reason")
+		assert.Contains(t, text, "flaky run 2: wrong   (model) flaky reason")
+		assert.NotContains(t, text, "#4 reverse")
+	})
+
+	t.Run("every case as expected", func(t *testing.T) {
+		var out bytes.Buffer
+		require.NoError(t, runGraderEval(context.Background(), graderEvalOptions{casesPath: cases, versions: []string{"v1"}, runs: 1}, newFakeGrader, &out))
+		assert.Contains(t, out.String(), "Every version graded every case as expected.")
+	})
+
+	t.Run("errors", func(t *testing.T) {
+		tests := []struct {
+			name    string
+			opts    graderEvalOptions
+			wantErr string
+		}{
+			{name: "unknown version fails before grading", opts: graderEvalOptions{casesPath: cases, versions: []string{"v1", "v9"}, runs: 1}, wantErr: `prompt version v9: unknown prompt version "v9"`},
+			{name: "no version", opts: graderEvalOptions{casesPath: cases, runs: 1}, wantErr: "--prompts names no version"},
+			{name: "no runs", opts: graderEvalOptions{casesPath: cases, versions: []string{"v1"}}, wantErr: "--runs must be at least 1"},
+			{name: "missing file", opts: graderEvalOptions{casesPath: filepath.Join(t.TempDir(), "none.yml"), versions: []string{"v1"}, runs: 1}, wantErr: "read case file"},
+			{name: "empty file", opts: graderEvalOptions{casesPath: writeCases(t, "[]"), versions: []string{"v1"}, runs: 1}, wantErr: "has no cases"},
+			{name: "invalid case", opts: graderEvalOptions{casesPath: writeCases(t, "- quiz_type: standard\n  expression: x\n  meaning: y\n"), versions: []string{"v1"}, runs: 1}, wantErr: `case 1 ("x"): expected (true or false) is missing`},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				err := runGraderEval(context.Background(), tt.opts, newFakeGrader, &bytes.Buffer{})
+				assert.ErrorContains(t, err, tt.wantErr)
+			})
+		}
+	})
+}
+
+func TestEvalGraderCommand_APIKey(t *testing.T) {
+	cases := writeCases(t, evalTestCases)
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{name: "openai key missing", args: []string{"--cases", cases}, wantErr: "OPENAI_API_KEY is not set: export the openai API key to grade with openai"},
+		{name: "gemini key missing", args: []string{"--cases", cases, "--provider", "gemini"}, wantErr: "GEMINI_API_KEY is not set"},
+		{name: "unknown provider", args: []string{"--cases", cases, "--provider", "other"}, wantErr: "--provider must be one of openai, gemini"},
+		{name: "no case file", args: []string{}, wantErr: "--cases is required"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("OPENAI_API_KEY", "")
+			t.Setenv("GEMINI_API_KEY", "")
+			cmd := newEvalGraderCommand()
+			cmd.SetArgs(tt.args)
+			cmd.SetOut(&bytes.Buffer{})
+			cmd.SetErr(&bytes.Buffer{})
+			assert.ErrorContains(t, cmd.Execute(), tt.wantErr)
+		})
+	}
+
+	t.Run("an unknown prompt version fails before any request", func(t *testing.T) {
+		t.Setenv("OPENAI_API_KEY", "sk-test")
+		cmd := newEvalGraderCommand()
+		cmd.SetArgs([]string{"--cases", cases, "--prompts", "v1,v9"})
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetErr(&bytes.Buffer{})
+		assert.ErrorContains(t, cmd.Execute(), `prompt version v9: unknown prompt version "v9" (known: v1)`)
+	})
+}
+
+// TestExampleCaseFiles grades every shipped case file under examples/grader-eval
+// with the e2e mock grader: each file loads, every case validates, and the
+// answers the deterministic rules settle (the Meaning → Word matcher) get
+// their expected verdicts whatever the model would say.
+func TestExampleCaseFiles(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join(findRepoRoot(t), "examples", "grader-eval", "*.yml"))
+	require.NoError(t, err)
+	require.Len(t, files, 4)
+	for _, file := range files {
+		t.Run(filepath.Base(file), func(t *testing.T) {
+			var out bytes.Buffer
+			err := runGraderEval(context.Background(), graderEvalOptions{casesPath: file, provider: "mock", model: "mock", versions: []string{"mock"}, runs: 1, json: true},
+				func(string) (inference.Client, error) { return mock.NewClient(), nil }, &out)
+			require.NoError(t, err)
+			var report graderReport
+			require.NoError(t, json.Unmarshal(out.Bytes(), &report))
+			assert.Positive(t, report.Cases)
+			for _, f := range report.Findings {
+				assert.NotEqual(t, "matcher", f.Verdicts[0].Runs[0].GradedBy, "case %d (%s) is settled by the matcher against its expected verdict", f.Case, f.Expr)
+			}
+		})
+	}
+}

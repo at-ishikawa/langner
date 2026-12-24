@@ -1,0 +1,60 @@
+# Grader cases for Word → Meaning (quiz_type: standard): the learner sees a
+# word and types its meaning; the grader compares the answer with the stored
+# meaning. Common idioms only. Run with:
+#   langner-admin eval grader --cases examples/grader-eval/meaning.yml
+- quiz_type: standard
+  expression: break the ice
+  meaning: to make people feel relaxed and start talking
+  contexts:
+    - "She told a funny story to break the ice at the meeting."
+  answer: to help strangers relax and start a conversation
+  expected: true
+  note: paraphrase of the stored meaning
+- quiz_type: standard
+  expression: lose one's temper
+  meaning: to suddenly become very angry
+  contexts:
+    - "He lost his temper when the train was late again."
+  answer: to get angry
+  expected: true
+  note: partial but keeps the core idea (anger)
+- quiz_type: standard
+  expression: keep one's cool
+  meaning: to stay calm in a difficult situation
+  answer: to get angry and upset
+  expected: false
+  note: opposite meaning
+- quiz_type: standard
+  expression: under the weather
+  meaning: slightly ill
+  contexts:
+    - "I'm feeling a bit under the weather today."
+  answer: under the weather
+  expected: false
+  note: self-definition repeats the expression
+- quiz_type: standard
+  expression: piece of cake
+  meaning: something very easy to do
+  answer: a dessert
+  expected: false
+  note: literal sense instead of the stored one
+- quiz_type: standard
+  expression: hit the road
+  meaning: to leave, to start a journey
+  answer: to set off on a trip
+  expected: true
+  note: no contexts; graded against the stored meaning only
+- quiz_type: standard
+  expression: call it a day
+  meaning: to stop working for the rest of the day
+  contexts:
+    - "We were all tired, so we called it a day at five."
+  answer: to finish or end an activity
+  expected: true
+  note: a dictionary-style wording of the notebook meaning
+- quiz_type: standard
+  expression: bite the bullet
+  meaning: to do something unpleasant that you have been avoiding
+  answer: to be brave
+  expected: false
+  note: too vague; misses doing the unpleasant thing

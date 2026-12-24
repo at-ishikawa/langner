@@ -1,0 +1,208 @@
+package clicmd
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jmoiron/sqlx"
+	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
+
+	"github.com/at-ishikawa/langner/internal/learning"
+	"github.com/at-ishikawa/langner/internal/quiz"
+)
+
+// exportPageSize is how many recorded answers the export reads per query.
+const exportPageSize = 500
+
+// exportFileHeader opens every exported case file.
+const exportFileHeader = `# PRIVATE: grader cases exported from a learner's own answers and notebook
+# content. Keep this file out of the repository (see .gitignore: grader-eval-private/).
+`
+
+func newEvalExportCommand() *cobra.Command {
+	opts := exportCasesOptions{pageSize: exportPageSize}
+	var user, since, outPath string
+	cmd := &cobra.Command{
+		Use:   "export",
+		Short: "Export a learner's recorded answers as a grader case file (private data)",
+		Long: `Read a learner's recorded answers (read-only) and write them as a case file for
+'langner-admin eval grader'. Each case's expected verdict is the final verdict
+of the answer: the learner's Mark as correct / incorrect when they used it,
+else the verdict the answer was saved with. Answers with nothing to grade —
+"Don't know", empty answers, and Roots families none of whose groups matched —
+are left out.
+
+The file holds the learner's own answers and notebook content: it is PRIVATE
+and must never be committed. --out is required; write it outside the
+repository, or into grader-eval-private/, which .gitignore excludes.`,
+		Example: `  langner-admin eval export --user 3 --overridden-only --out grader-eval-private/overrides.yml
+  langner-admin eval export --user my-handle --since 2026-12-01 --out ~/grader-cases.yml`,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if user == "" {
+				return errors.New("--user is required (a username or a user id)")
+			}
+			if outPath == "" {
+				return errors.New("--out is required: the export is private, so name a file outside the repository or in grader-eval-private/")
+			}
+			if since != "" {
+				t, err := time.Parse("2006-01-02", since)
+				if err != nil {
+					return fmt.Errorf("--since must be YYYY-MM-DD: %w", err)
+				}
+				opts.since = t
+			}
+			_, db, err := openConfigAndDB()
+			if err != nil {
+				return err
+			}
+			defer func() { _ = db.Close() }()
+			ctx := cmd.Context()
+			if opts.userID, err = resolveUser(ctx, db, user); err != nil {
+				return err
+			}
+			// 0600: the file holds the learner's own notebook content.
+			f, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+			if err != nil {
+				return fmt.Errorf("create %s: %w", outPath, err)
+			}
+			n, err := exportCases(ctx, learning.NewDBAnswerGradeRepository(db), opts, f)
+			if closeErr := f.Close(); err == nil && closeErr != nil {
+				err = fmt.Errorf("close %s: %w", outPath, closeErr)
+			}
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Wrote %d case(s) to %s (private: do not commit it).\n", n, outPath)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&user, "user", "", "the learner: a username or a user id")
+	cmd.Flags().StringVar(&since, "since", "", "only answers recorded on or after this date (YYYY-MM-DD)")
+	cmd.Flags().BoolVar(&opts.overriddenOnly, "overridden-only", false, "only answers the learner marked correct or incorrect")
+	cmd.Flags().StringVar(&outPath, "out", "", "case file to write (required; private data, keep it out of the repository)")
+	return cmd
+}
+
+type exportCasesOptions struct {
+	userID         int64
+	since          time.Time
+	overriddenOnly bool
+	pageSize       int
+}
+
+// resolveUser returns the id of the user named by a username or an id; a
+// number is taken as an id.
+func resolveUser(ctx context.Context, db *sqlx.DB, user string) (int64, error) {
+	query, arg := `SELECT id FROM users WHERE username = $1`, any(user)
+	if id, err := strconv.ParseInt(user, 10, 64); err == nil {
+		query, arg = `SELECT id FROM users WHERE id = $1`, id
+	}
+	var id int64
+	if err := db.GetContext(ctx, &id, query, arg); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, fmt.Errorf("no user %q (a username or a user id)", user)
+		}
+		return 0, fmt.Errorf("look up user %q: %w", user, err)
+	}
+	return id, nil
+}
+
+// exportCases writes opts.userID's recorded answers to w as a case file,
+// reading them page by page, and returns how many cases it wrote.
+func exportCases(ctx context.Context, repo learning.AnswerGradeRepository, opts exportCasesOptions, w io.Writer) (int, error) {
+	if _, err := io.WriteString(w, exportFileHeader); err != nil {
+		return 0, fmt.Errorf("write case file: %w", err)
+	}
+	q := learning.AnswerGradeQuery{UserID: opts.userID, Since: opts.since, OverriddenOnly: opts.overriddenOnly, Limit: opts.pageSize}
+	written := 0
+	for {
+		page, err := repo.FindPage(ctx, q)
+		if err != nil {
+			return written, err
+		}
+		var cases []quiz.EvalCase
+		for _, g := range page {
+			if c, ok := evalCaseOf(g); ok {
+				cases = append(cases, c)
+			}
+		}
+		// Each page is a run of YAML list items; together they are one list.
+		if len(cases) > 0 {
+			data, err := yaml.Marshal(cases)
+			if err != nil {
+				return written, fmt.Errorf("encode cases: %w", err)
+			}
+			if _, err := w.Write(data); err != nil {
+				return written, fmt.Errorf("write case file: %w", err)
+			}
+			written += len(cases)
+		}
+		if len(page) < q.Limit {
+			break
+		}
+		last := page[len(page)-1]
+		q.After = learning.AnswerGradeCursor{CreatedAt: last.CreatedAt, ID: last.ID}
+	}
+	if written == 0 {
+		if _, err := io.WriteString(w, "[]\n"); err != nil {
+			return 0, fmt.Errorf("write case file: %w", err)
+		}
+	}
+	return written, nil
+}
+
+// evalCaseOf is the case of a recorded answer, expected to get the answer's
+// final verdict. ok is false for an answer with nothing to grade.
+func evalCaseOf(g learning.AnswerGrade) (quiz.EvalCase, bool) {
+	switch g.GradedBy {
+	case learning.GradedBySkipped, learning.GradedByEmptyAnswer, learning.GradedByNoGroup:
+		return quiz.EvalCase{}, false
+	}
+	expected := g.FinalCorrect
+	c := quiz.EvalCase{
+		QuizType: g.QuizType, Expression: g.Expression, Language: g.OriginLanguage, Meaning: g.ReferenceMeaning,
+		Contexts: g.Contexts, Answer: g.Answer, Expected: &expected, Note: exportNote(g),
+	}
+	if g.QuizType == learning.AnswerQuizReverse {
+		c.AcceptedForms = g.AcceptedForms
+		c.AcceptSynonym = g.FirstAnswer != ""
+	}
+	return c, true
+}
+
+// exportNote describes where a case came from: when it was answered, what
+// graded it and what it said, the override, and a synonym retry's first answer.
+func exportNote(g learning.AnswerGrade) string {
+	parts := []string{"answered " + g.CreatedAt.Format("2006-01-02")}
+	graded := "graded by " + g.GradedBy
+	if g.GradedBy == learning.GradedByModel {
+		grader := g.Provider + " " + g.Model
+		if g.PromptVersion != "" {
+			grader += ", prompt " + g.PromptVersion
+		}
+		graded += " (" + grader + ")"
+	}
+	verdict := verdictWord(g.GraderCorrect)
+	if g.GraderClassification != "" {
+		verdict = g.GraderClassification
+	}
+	parts = append(parts, fmt.Sprintf("%s: %s", graded, verdict))
+	if g.OverriddenAt != nil {
+		parts = append(parts, "marked "+verdictWord(g.FinalCorrect)+" by the learner")
+	}
+	if g.FirstAnswer != "" {
+		parts = append(parts, fmt.Sprintf("first answer %q was a synonym", g.FirstAnswer))
+	}
+	if g.OriginSense != "" {
+		parts = append(parts, "sense "+g.OriginSense)
+	}
+	return strings.Join(parts, "; ")
+}

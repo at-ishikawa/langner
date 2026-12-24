@@ -1,0 +1,58 @@
+# Grader cases for Meaning → Word (quiz_type: reverse): the learner sees the
+# meaning (and a sentence with the word blanked) and types the word. The
+# expected word and accepted_forms are always right; the matcher settles exact
+# and inflected forms without the model. accept_synonym marks an answer given
+# on the retry after a synonym, where the app accepts a synonym. Run with:
+#   langner-admin eval grader --cases examples/grader-eval/reverse.yml
+- quiz_type: reverse
+  expression: lose one's temper
+  meaning: to suddenly become very angry
+  contexts:
+    - "He lost his temper when the train was late again."
+  accepted_forms: ["lost his temper"]
+  answer: lost my temper
+  expected: true
+  note: placeholder filled and inflected (settled by the matcher)
+- quiz_type: reverse
+  expression: break the ice
+  meaning: to make people feel relaxed and start talking
+  answer: broke the ice
+  expected: true
+  note: past tense of the expected expression
+- quiz_type: reverse
+  expression: give up
+  meaning: to stop trying
+  answer: quit
+  expected: false
+  note: a synonym, not the expression asked for
+- quiz_type: reverse
+  expression: give up
+  meaning: to stop trying
+  answer: quit
+  accept_synonym: true
+  expected: true
+  note: the same synonym on the retry is accepted
+- quiz_type: reverse
+  expression: keep an eye on
+  meaning: to watch something or someone carefully
+  answer: keep eye on
+  expected: true
+  note: a missing article inside the expression
+- quiz_type: reverse
+  expression: look forward to
+  meaning: to feel happy about something that is going to happen
+  answer: look after
+  expected: false
+  note: a different phrasal verb
+- quiz_type: reverse
+  expression: necessary
+  meaning: needed in order to achieve something
+  answer: neccessary
+  expected: false
+  note: a misspelled single word is wrong
+- quiz_type: reverse
+  expression: once in a blue moon
+  meaning: very rarely
+  answer: once in a blue mooon
+  expected: true
+  note: a spelling slip inside a multi-word expression
