@@ -125,8 +125,14 @@ func NewDBAnswerGradeRepository(db *sqlx.DB) *DBAnswerGradeRepository {
 	return &DBAnswerGradeRepository{db: db}
 }
 
-func nullID(id int64) sql.NullInt64 {
-	return sql.NullInt64{Int64: id, Valid: id > 0}
+// nullID is id as a query argument, or NULL when there is none. It is a plain
+// int64 or nil — not sql.NullInt64, which pgx cannot encode in the
+// QueryExecModeExec mode production connects with (see database.dsn).
+func nullID(id int64) any {
+	if id > 0 {
+		return id
+	}
+	return nil
 }
 
 func textArray(s []string) []string {

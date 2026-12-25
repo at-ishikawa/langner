@@ -83,7 +83,7 @@ func setupRootFamilyFixture(t *testing.T) rootFamilyFixture {
 	require.NoError(t, os.Chdir(root))
 	t.Cleanup(func() { _ = os.Chdir(oldWD) })
 
-	db, err := sqlx.Open("pgx", dsn)
+	db, err := sqlx.Open("pgx", database.WithServerQueryMode(dsn))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	require.NoError(t, db.Ping())

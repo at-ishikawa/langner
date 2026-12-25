@@ -22,7 +22,7 @@ func TestDBAnswerGradeRepository_LivePostgres_Integration(t *testing.T) {
 	if dsn == "" {
 		t.Skip("LANGNER_INTEGRATION_DB_URL not set")
 	}
-	db, err := sqlx.Open("pgx", dsn)
+	db, err := sqlx.Open("pgx", database.WithServerQueryMode(dsn))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	require.NoError(t, db.Ping())
