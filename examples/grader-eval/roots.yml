@@ -1,0 +1,22 @@
+# Grader cases for the meaning typed for a root in the Roots quiz
+# (quiz_type: root_family). Public Latin and Greek roots. Run with:
+#   langner-admin eval grader --cases examples/grader-eval/roots.yml
+- quiz_type: root_family
+  expression: facere
+  language: Latin
+  meaning: to make, to do
+  answer: to make
+  expected: true
+  note: one of the two senses is enough
+- quiz_type: root_family
+  expression: ducere
+  language: Latin
+  meaning: to lead
+  answer: to guide
+  expected: true
+- quiz_type: root_family
+  expression: phobos
+  language: Greek
+  meaning: fear
+  answer: love
+  expected: false

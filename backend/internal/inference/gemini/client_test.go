@@ -26,6 +26,14 @@ func TestNewClient(t *testing.T) {
 	// OpenAI-compatible endpoint, and passes through the configured model.
 	assert.Equal(t, "gemini-2.0-flash", client.GetModel())
 	assert.Equal(t, gemini.DefaultBaseURL, client.BaseURL())
+	assert.Equal(t, inference.GraderInfo{Provider: "gemini", Model: "gemini-2.0-flash", PromptVersion: "v1"}, client.GraderInfo())
+
+	// Options pass through to the shared client.
+	opt, err := openai.WithPromptVersion("v1")
+	require.NoError(t, err)
+	withOpt := gemini.NewClient("test-key", "gemini-2.0-flash", 3, opt)
+	assert.Equal(t, gemini.DefaultBaseURL, withOpt.BaseURL())
+	assert.Equal(t, "gemini", withOpt.GraderInfo().Provider)
 }
 
 // TestClient_GradeSentences_GeminiEndpoint grades sentences against a fake

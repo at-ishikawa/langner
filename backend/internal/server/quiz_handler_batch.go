@@ -13,6 +13,7 @@ import (
 	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/inference"
+	"github.com/at-ishikawa/langner/internal/learning"
 	"github.com/at-ishikawa/langner/internal/notebook"
 	"github.com/at-ishikawa/langner/internal/quiz"
 )
@@ -21,13 +22,16 @@ import (
 // Recorded as incorrect with the lowest SRS quality so the word is scheduled
 // for re-study. Classification is left as ClassificationWrong so the reverse
 // handler's synonym-retry path treats it as a normal wrong answer (saved
-// immediately, no synonym retry prompt).
+// immediately, no synonym retry prompt). Its Grading marks it as settled by
+// "Don't know", not by the model.
 func skippedGradeResult() quiz.GradeResult {
+	const reason = "skipped by user"
 	return quiz.GradeResult{
 		Correct:        false,
-		Reason:         "skipped by user",
+		Reason:         reason,
 		Quality:        1,
 		Classification: string(inference.ClassificationWrong),
+		Grading:        quiz.Grading{By: learning.GradedBySkipped, Classification: string(inference.ClassificationWrong), Reason: reason},
 	}
 }
 
@@ -221,12 +225,12 @@ func (h *QuizHandler) BatchSubmitReverseAnswers(
 				"note_id", noteIDs[i], "notebook", origins[i], "quiz_type", notebook.QuizTypeReverse)}
 			continue
 		}
+		// A retry carries the first answer the grader called a synonym; it is
+		// recorded with the graded retry.
+		grades[i].Grading.FirstAnswer = answers[i].GetSynonymAnswer()
 		isSynonym := grades[i].Classification == string(inference.ClassificationSynonym)
-		if isSynonym && answers[i].GetAcceptSynonymAsCorrect() {
-			// Accepted-on-retry synonym: save as correct with a quality that holds
-			// the word's interval (see synonymAcceptedQuality).
-			grades[i].Correct = true
-			grades[i].Quality = synonymAcceptedQuality
+		if answers[i].GetAcceptSynonymAsCorrect() {
+			grades[i] = quiz.AcceptSynonymOnRetry(grades[i])
 		}
 		shouldSave := !isSynonym || answers[i].GetAcceptSynonymAsCorrect()
 		var saved quiz.SavedAttempt
@@ -263,15 +267,6 @@ func (h *QuizHandler) BatchSubmitReverseAnswers(
 
 	return connect.NewResponse(&apiv1.BatchSubmitReverseAnswersResponse{Responses: responses}), nil
 }
-
-// synonymAcceptedQuality is the SRS quality used when an answer is a synonym
-// of the expected word and the user has accepted it on retry. It is saved with
-// a correct status ("understood"), and a correct answer graded below 3 is a
-// HOLD for both interval calculators (notebook.isHeldAnswer): the word keeps
-// its current interval (the first step when it has none). So a synonym-only
-// answer neither advances the word like an exact-match answer (3-5) nor lapses
-// it like a wrong one.
-const synonymAcceptedQuality = 2
 
 // gradeBatch grades every answer in items and returns the results in original
 // order. Skipped answers get skippedGradeResult with NO LLM call. The remaining

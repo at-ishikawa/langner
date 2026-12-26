@@ -293,7 +293,7 @@ describe("VocabularyQuizPage combined session", () => {
 
     await screen.findByRole("heading", { name: "Feedback" });
     expect(quizClient.batchSubmitReverseAnswers).toHaveBeenLastCalledWith({
-      answers: [expect.objectContaining({ noteId: BigInt(1001), answer: "lose one's temper", acceptSynonymAsCorrect: true })],
+      answers: [expect.objectContaining({ noteId: BigInt(1001), answer: "lose one's temper", acceptSynonymAsCorrect: true, synonymAnswer: "get angry" })],
     });
     expect(quizClient.batchSubmitAnswers).toHaveBeenCalledTimes(1);
     const reverse = useQuizStore.getState().reverseResults[0];

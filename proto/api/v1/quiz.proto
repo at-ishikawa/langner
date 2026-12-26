@@ -416,6 +416,10 @@ message SubmitReverseAnswerRequest {
   // backend uses this to resolve the feedback card to the originating
   // notebook. Empty falls back to the legacy first-match-by-sense-id behavior.
   string notebook_name = 6;
+  // synonym_answer is, on a synonym retry (accept_synonym_as_correct), the
+  // learner's first answer that was classified as a synonym. It is recorded
+  // with the graded retry answer; it never changes the grade.
+  string synonym_answer = 7;
 }
 
 message SubmitReverseAnswerResponse {

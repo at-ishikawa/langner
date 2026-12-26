@@ -44,6 +44,10 @@ type StateRepositories struct {
 	// exclusions, non-nil only in DB mode. Nil makes the quiz fail with a
 	// coded "needs a database" error.
 	RootFamily learning.RootFamilyRepository
+	// AnswerGrades records each graded answer of the normal quizzes next to
+	// its attempt (answer_grades), non-nil only in DB mode. Nil records
+	// nothing.
+	AnswerGrades learning.AnswerGradeRepository
 	// Pronunciation stores the root pronunciations shared by every user,
 	// non-nil only in DB mode. Nil makes playing a root fail with a coded
 	// error.
@@ -105,6 +109,7 @@ func BuildStateRepositories(notebooksCfg config.NotebooksConfig, quizCfg config.
 		Origin:        dbOriginRepo,
 		ACL:           notebook.NewNotebookACLRepository(db),
 		RootFamily:    learning.NewDBRootFamilyRepository(db),
+		AnswerGrades:  learning.NewDBAnswerGradeRepository(db),
 		Pronunciation: pronunciation.NewDBRepository(db),
 	}
 }

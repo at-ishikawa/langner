@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/at-ishikawa/langner/internal/inference"
+	"github.com/at-ishikawa/langner/internal/learning"
 )
 
 // Fixed reasons of the deterministic reverse matcher, written to the learner.
@@ -27,6 +28,12 @@ func reverseAcceptedForms(card ReverseCard) []string {
 	if card.ConceptHead != "" {
 		forms = append(forms, card.ConceptMembers...)
 	}
+	return uniqueForms(forms)
+}
+
+// uniqueForms returns forms trimmed, without empty values and case-insensitive
+// duplicates, in their first order.
+func uniqueForms(forms []string) []string {
 	var out []string
 	seen := make(map[string]bool, len(forms))
 	for _, f := range forms {
@@ -52,6 +59,18 @@ func reverseAcceptedForms(card ReverseCard) []string {
 // that is a near miss of a single-word form is wrong (spelling is part of
 // knowing a word); edit distance never accepts a single word.
 func matchReverseAnswer(acceptedForms []string, answer string, responseTimeMs int64) (GradeResult, bool) {
+	result, ok := matchReverseForms(acceptedForms, answer, responseTimeMs)
+	if ok {
+		result.Grading = Grading{
+			Answer: answer, By: learning.GradedByMatcher, Correct: result.Correct,
+			Classification: result.Classification, Reason: result.Reason,
+		}
+	}
+	return result, ok
+}
+
+// matchReverseForms is matchReverseAnswer without the Grading.
+func matchReverseForms(acceptedForms []string, answer string, responseTimeMs int64) (GradeResult, bool) {
 	ans := normalizeReverseText(answer)
 	if ans == "" {
 		return GradeResult{}, false

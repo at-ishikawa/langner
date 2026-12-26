@@ -83,7 +83,7 @@ func setupRootFamilyFixture(t *testing.T) rootFamilyFixture {
 	require.NoError(t, os.Chdir(root))
 	t.Cleanup(func() { _ = os.Chdir(oldWD) })
 
-	db, err := sqlx.Open("pgx", dsn)
+	db, err := sqlx.Open("pgx", database.WithServerQueryMode(dsn))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	require.NoError(t, db.Ping())
@@ -113,6 +113,7 @@ func (f rootFamilyFixture) newHandler() (*quiz.Service, *QuizHandler) {
 	svc.SetContent(notebook.NewContentRepository(f.db), nil)
 	svc.SetNotebookACL(repos.ACL)
 	svc.SetRootFamilyRepository(repos.RootFamily)
+	svc.SetAnswerGradeRepository(repos.AnswerGrades)
 	h := NewQuizHandler(svc)
 	h.SetNoteRepository(repos.Note)
 	return svc, h

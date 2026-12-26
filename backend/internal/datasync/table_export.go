@@ -45,6 +45,7 @@ const binaryValuePrefix = "!!bytea-base64:"
 // migration that adds a table but forgets its export is caught immediately.
 func DataTablesInDependencyOrder() []string {
 	return []string{
+		"answer_grades", // -> users, learning_logs, root_family_logs (migration 045 graded answers)
 		// Skip-flag / DB-only-state children (migrations 020, 021).
 		"note_skip_flags",        // -> notes
 		"origin_skip_flags",      // -> etymology_origins

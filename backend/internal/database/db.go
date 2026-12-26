@@ -88,6 +88,20 @@ func buildDSN(cfg config.DatabaseConfig) string {
 	return u.String()
 }
 
+// WithServerQueryMode returns dsn with the query exec mode the server
+// connects with (default_query_exec_mode=exec, see above), so integration tests
+// exercise the same argument encoding as production.
+func WithServerQueryMode(dsn string) string {
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return dsn
+	}
+	q := u.Query()
+	q.Set("default_query_exec_mode", "exec")
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
 // RunInTx runs fn within a database transaction.
 // If fn returns an error, the transaction is rolled back; otherwise, it is committed.
 func RunInTx(ctx context.Context, db *sqlx.DB, fn func(ctx context.Context, tx *sqlx.Tx) error) error {

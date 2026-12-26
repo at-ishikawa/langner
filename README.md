@@ -222,6 +222,59 @@ rest.
 
 Quiz grading uses OpenAI by default. To use Google Gemini instead, set `inference.mode: gemini` in `config.yml` (or `INFERENCE_MODE=gemini` in the environment) and export `GEMINI_API_KEY` (see `config.example.yml`).
 
+## Checking the answer grader
+
+Every answer graded in Word → Meaning, Meaning → Word, Word → Sentence and the
+Roots quiz is saved with its attempt: what you typed, what it was checked
+against, the grader's verdict and reason (or, when the app decided without
+the AI — an exact Meaning → Word answer, an empty answer, "Don't know" — which
+rule decided it), the AI provider, model and prompt version, and whether you
+used **Mark as correct** / **Mark as incorrect** on it. Relearn saves nothing,
+so its answers are not saved either. An administrator can use this to see how
+well the grader agrees with you:
+
+- **`langner-admin eval grader --cases <file.yml>`** grades a list of labelled
+  answers ("cases") with one or more prompt versions and reports, per version,
+  how many verdicts were right, how many wrong answers it accepted and right
+  answers it rejected, and which cases changed verdict between runs; then it
+  lists every case the versions disagree on or get wrong, with each verdict
+  and reason. Options: `--provider openai|gemini` (the key comes from
+  `OPENAI_API_KEY` / `GEMINI_API_KEY`), `--model`, `--prompts v1,v2`,
+  `--runs N`, `--json`. Cases are graded the same way the quizzes grade
+  answers (in batches of up to 10), so the verdicts are the ones you would
+  see. Batches, runs and versions are graded at the same time
+  (`--concurrency`, default 8; lower it if the provider rate-limits you). A
+  request may take up to `--timeout` (default 3m); one that fails or times
+  out is listed as an error and the rest of the evaluation still finishes.
+- **A case file** is a YAML list; each case has `quiz_type` (`standard`,
+  `reverse`, `sentence` or `root_family`), `expression`, `meaning`, `answer`,
+  `expected` (`true` or `false`), and optionally `contexts`, `accepted_forms`,
+  `accept_synonym`, `language` and `note`. See `examples/grader-eval/` for
+  examples you can run or copy.
+- **`langner-admin eval export --out <file.yml>`** writes your saved answers
+  as a case file, each expecting the answer's final verdict (your Mark as
+  correct / incorrect when you used it). Add `--overridden-only` for just the
+  answers you marked, or `--since YYYY-MM-DD`. Answers with nothing to grade
+  ("Don't know", empty answers) and words with no meaning in the notebook are
+  left out.
+  **The export contains your own answers and notebook content: keep it
+  private.** Write it outside the repository or into `grader-eval-private/`,
+  which git ignores.
+- **`langner-admin eval grader`** without `--cases` grades your saved answers
+  straight from the database, picked and labelled exactly as the export would
+  (`--since` and `--overridden-only` work the same way), without writing any
+  file. Export them instead when you want a fixed set to compare again later,
+  or to edit the cases.
+- Both commands use the account you signed in to with `langner login` (the
+  one `langner whoami` shows). Pass `--user <username or id>` to choose
+  another learner. They read the database in your langner-admin config, so
+  sign in to the server that uses that same database.
+- `eval grader` grades with the AI provider and model saved in that learner's
+  **Settings** (the primary provider), unless you pass `--provider` /
+  `--model`; with nothing saved it uses the provider's default. It prints the
+  model it uses. The API key still comes from `OPENAI_API_KEY` /
+  `GEMINI_API_KEY`, for whichever provider that is.
+
 ## License
 
 This project is licensed under the MIT License. See the LICENSE file for details.

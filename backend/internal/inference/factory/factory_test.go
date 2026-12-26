@@ -152,6 +152,14 @@ func TestBuild(t *testing.T) {
 		assert.Equal(t, defaultGeminiModel, oc.GetModel())
 	})
 
+	t.Run("options reach the client", func(t *testing.T) {
+		opt, err := openai.WithPromptVersion("v1")
+		require.NoError(t, err)
+		client, err := Build("gemini", "key", "gemini-x", opt)
+		require.NoError(t, err)
+		assert.Equal(t, inference.GraderInfo{Provider: "gemini", Model: "gemini-x", PromptVersion: "v1"}, inference.DescribeGrader(client))
+	})
+
 	t.Run("unsupported provider errors", func(t *testing.T) {
 		_, err := Build("anthropic", "key", "")
 		require.Error(t, err)

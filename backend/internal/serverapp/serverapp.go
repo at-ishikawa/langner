@@ -245,6 +245,9 @@ func BuildHandler(cfg *config.Config) (http.Handler, *AuthComponents, func(), er
 	svc.SetHistoryStore(historyStore)
 	svc.SetSkipStores(repos.SkipFlags, repos.Note, repos.Origin)
 	svc.SetRootFamilyRepository(repos.RootFamily)
+	// Record each graded answer of the normal quizzes with its attempt (DB
+	// mode only).
+	svc.SetAnswerGradeRepository(repos.AnswerGrades)
 
 	if content != nil {
 		svc.SetContent(content, dictionaryEntries)

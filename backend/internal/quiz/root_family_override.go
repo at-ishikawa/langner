@@ -44,7 +44,12 @@ func (s *Service) OverrideRootFamilyMeaning(ctx context.Context, userID, attempt
 		Quality:        quality,
 		IntervalDays:   s.rootFamilyInterval(older, status, quality, attempt.LearnedAt),
 	}
-	return s.rewriteRootFamilyAttempt(ctx, userID, attempt, values)
+	result, err := s.rewriteRootFamilyAttempt(ctx, userID, attempt, values)
+	if err != nil {
+		return RootFamilyOverrideResult{}, err
+	}
+	s.recordOverride(ctx, userID, learning.AttemptRef{RootFamilyLogID: attemptID}, markCorrect)
+	return result, nil
 }
 
 // UndoRootFamilyOverride restores the values an attempt had before it was
@@ -59,7 +64,12 @@ func (s *Service) UndoRootFamilyOverride(ctx context.Context, userID, attemptID 
 	if err != nil {
 		return RootFamilyOverrideResult{}, err
 	}
-	return s.rewriteRootFamilyAttempt(ctx, userID, attempt, original)
+	result, err := s.rewriteRootFamilyAttempt(ctx, userID, attempt, original)
+	if err != nil {
+		return RootFamilyOverrideResult{}, err
+	}
+	s.recordUndo(ctx, userID, learning.AttemptRef{RootFamilyLogID: attemptID})
+	return result, nil
 }
 
 // newestRootFamilyAttempt loads the user's attempt and the older logs of its

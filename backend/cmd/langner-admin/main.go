@@ -12,12 +12,13 @@ import (
 // langner-admin is the admin + e2e CLI. It exposes the schema/data lifecycle
 // (migrate), auth account provisioning and test-cookie helpers (auth), and
 // notebook ownership (notebooks set-owner) — the operations an operator or the
-// e2e harness runs, kept out of the end-user langner binary.
+// e2e harness runs, and the answer-grader evaluation (eval), kept out of the
+// end-user langner binary.
 func main() {
 	var debugMode bool
 	rootCommand := cobra.Command{
 		Use:           "langner-admin",
-		Short:         "Administrative and e2e tooling for langner (schema/data migrations, auth, notebook ownership)",
+		Short:         "Administrative and e2e tooling for langner (schema/data migrations, auth, notebook ownership, grader evaluation)",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
@@ -39,6 +40,7 @@ func main() {
 	rootCommand.AddCommand(
 		clicmd.NewMigrateCommand(),
 		clicmd.NewAuthCommand(),
+		clicmd.NewEvalCommand(),
 		notebooksCommand,
 	)
 	if err := rootCommand.Execute(); err != nil {

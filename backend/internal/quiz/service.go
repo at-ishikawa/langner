@@ -78,6 +78,10 @@ type Service struct {
 	// rootFamilyRepo, when set (DB mode), stores the Root Family quiz's
 	// per-family series and exclusions. Nil without a database.
 	rootFamilyRepo learning.RootFamilyRepository
+	// answerGrades, when set (DB mode), records each graded answer of the
+	// normal quizzes next to its attempt (answer_grade.go). Nil without a
+	// database.
+	answerGrades learning.AnswerGradeRepository
 }
 
 // NewService creates a new Service.
@@ -1115,7 +1119,7 @@ func (s *Service) GradeNotebookAnswer(ctx context.Context, userID int64, card Ca
 	// Relearn for a word the learner never typed must record a normal miss, not a
 	// pass the model might return for a blank.
 	if strings.TrimSpace(answer) == "" {
-		return GradeResult{Correct: false, Reason: "No answer provided.", Quality: int(notebook.QualityWrong)}, nil
+		return emptyAnswerGrade(answer), nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, interactiveGradeTimeout)
 	defer cancel()
@@ -1142,15 +1146,20 @@ func (s *Service) GradeNotebookAnswer(ctx context.Context, userID int64, card Ca
 		return GradeResult{}, fmt.Errorf("no results returned from inference")
 	}
 
-	result := results.Answers[0]
-	isCorrect, reason, quality := extractAnswerResult(result)
-	reason = ensureActionableReason(isCorrect, reason, card.referenceMeaning())
+	return meaningGradeResult(results.Answers[0], answer, card.referenceMeaning(), inference.DescribeGrader(client)), nil
+}
 
+// meaningGradeResult turns the meaning grader's verdict on answer into a
+// GradeResult: the reason shown names the expected meaning when the answer is
+// wrong, and Grading keeps the model's own reason.
+func meaningGradeResult(result inference.AnswerMeaning, answer, referenceMeaning string, grader inference.GraderInfo) GradeResult {
+	isCorrect, reason, quality := extractAnswerResult(result)
 	return GradeResult{
 		Correct: isCorrect,
-		Reason:  reason,
+		Reason:  ensureActionableReason(isCorrect, reason, referenceMeaning),
 		Quality: quality,
-	}, nil
+		Grading: Grading{Answer: answer, By: learning.GradedByModel, Correct: isCorrect, Reason: reason, Grader: grader},
+	}
 }
 
 // canonicalNoteSurface returns the (usage, entry) identity the reader and
@@ -1323,6 +1332,7 @@ func (s *Service) saveCardResult(ctx context.Context, userID int64, card Card, r
 	if err := s.learningRepository.Create(ctx, log); err != nil {
 		return SavedAttempt{}, fmt.Errorf("save learning log for %q: %w", card.NotebookName, err)
 	}
+	s.recordAnswerGrade(ctx, cardAnswerGrade(userID, card, result, quizType, log.ID))
 	return savedAttempt(log), nil
 }
 
@@ -2347,7 +2357,7 @@ func (s *Service) GradeReverseAnswer(ctx context.Context, userID int64, card Rev
 	// "unanswered → incorrect" path (quiz-ui-invariants U1). Without this a blank
 	// reverse answer was sent to ValidateWordForm, which could classify it correct.
 	if strings.TrimSpace(answer) == "" {
-		return GradeResult{Correct: false, Reason: "No answer provided.", Quality: int(notebook.QualityWrong)}, nil
+		return emptyAnswerGrade(answer), nil
 	}
 	// An answer that is certainly right (or a certain misspelling) is settled
 	// without the LLM — e.g. the exact form the example sentence blanked.
@@ -2377,14 +2387,47 @@ func (s *Service) GradeReverseAnswer(ctx context.Context, userID int64, card Rev
 		return GradeResult{}, fmt.Errorf("failed to validate word: %w", err)
 	}
 
-	isCorrect := validation.Classification == inference.ClassificationSameWord
+	return reverseGradeResult(validation, answer, responseTimeMs, inference.DescribeGrader(client)), nil
+}
 
+// reverseGradeResult turns the reverse grader's classification of answer into
+// a GradeResult: only "same_word" is correct. Shared by the single-answer and
+// batched reverse graders.
+func reverseGradeResult(v inference.ValidateWordFormResponse, answer string, responseTimeMs int64, grader inference.GraderInfo) GradeResult {
+	correct := v.Classification == inference.ClassificationSameWord
 	return GradeResult{
-		Correct:        isCorrect,
-		Reason:         validation.Reason,
-		Quality:        reverseQuality(isCorrect, responseTimeMs),
-		Classification: string(validation.Classification),
-	}, nil
+		Correct:        correct,
+		Reason:         v.Reason,
+		Quality:        reverseQuality(correct, responseTimeMs),
+		Classification: string(v.Classification),
+		Grading: Grading{
+			Answer: answer, By: learning.GradedByModel, Correct: correct,
+			Classification: string(v.Classification), Reason: v.Reason, Grader: grader,
+		},
+	}
+}
+
+// synonymAcceptedQuality is the SRS quality used when an answer is a synonym
+// of the expected word and the user has accepted it on retry. It is saved with
+// a correct status ("understood"), and a correct answer graded below 3 is a
+// HOLD for both interval calculators (notebook.isHeldAnswer): the word keeps
+// its current interval (the first step when it has none). So a synonym-only
+// answer neither advances the word like an exact-match answer (3-5) nor lapses
+// it like a wrong one.
+const synonymAcceptedQuality = 2
+
+// AcceptSynonymOnRetry applies the Meaning → Word retry rule to a graded retry
+// answer: after the learner was asked again for the exact word, an answer the
+// grader still calls a synonym is accepted as correct, with a quality that
+// holds the word's interval (synonymAcceptedQuality). Any other result is
+// returned unchanged.
+func AcceptSynonymOnRetry(result GradeResult) GradeResult {
+	if result.Classification != string(inference.ClassificationSynonym) {
+		return result
+	}
+	result.Correct = true
+	result.Quality = synonymAcceptedQuality
+	return result
 }
 
 // reverseQuality is the SRS quality for a graded reverse answer: 1 when wrong,
@@ -2407,8 +2450,12 @@ func reverseQuality(correct bool, responseTimeMs int64) int {
 // emptyAnswerGrade is the deterministic wrong result for an empty /
 // whitespace-only answer (see GradeReverseAnswer / GradeNotebookAnswer): the
 // miss is recorded without any LLM call (quiz-ui-invariants U1).
-func emptyAnswerGrade() GradeResult {
-	return GradeResult{Correct: false, Reason: "No answer provided.", Quality: int(notebook.QualityWrong)}
+func emptyAnswerGrade(answer string) GradeResult {
+	const reason = "No answer provided."
+	return GradeResult{
+		Correct: false, Reason: reason, Quality: int(notebook.QualityWrong),
+		Grading: Grading{Answer: answer, By: learning.GradedByEmptyAnswer, Reason: reason},
+	}
 }
 
 // GradeReverseAnswerBatch grades several reverse answers with a SINGLE LLM call
@@ -2428,7 +2475,7 @@ func (s *Service) GradeReverseAnswerBatch(ctx context.Context, userID int64, car
 	reqIdx := make([]int, 0, len(cards))
 	for i := range cards {
 		if strings.TrimSpace(answers[i]) == "" {
-			results[i] = emptyAnswerGrade()
+			results[i] = emptyAnswerGrade(answers[i])
 			continue
 		}
 		if result, ok := matchReverseAnswer(cards[i].AcceptedForms, answers[i], responseTimes[i]); ok {
@@ -2461,6 +2508,7 @@ func (s *Service) GradeReverseAnswerBatch(ctx context.Context, userID int64, car
 	if err != nil {
 		return nil, fmt.Errorf("failed to validate words: %w", err)
 	}
+	grader := inference.DescribeGrader(client)
 	if len(validations) != len(reqs) {
 		return nil, fmt.Errorf("reverse batch grade got %d results for %d answers: %w", len(validations), len(reqs), inference.ErrMalformedResponse)
 	}
@@ -2477,13 +2525,7 @@ func (s *Service) GradeReverseAnswerBatch(ctx context.Context, userID int64, car
 		}
 		seen[v.Index] = true
 		i := reqIdx[v.Index]
-		correct := v.Classification == inference.ClassificationSameWord
-		results[i] = GradeResult{
-			Correct:        correct,
-			Reason:         v.Reason,
-			Quality:        reverseQuality(correct, responseTimes[i]),
-			Classification: string(v.Classification),
-		}
+		results[i] = reverseGradeResult(v, answers[i], responseTimes[i], grader)
 	}
 	return results, nil
 }
@@ -2503,7 +2545,7 @@ func (s *Service) GradeNotebookAnswerBatch(ctx context.Context, userID int64, ca
 	reqIdx := make([]int, 0, len(cards))
 	for i := range cards {
 		if strings.TrimSpace(answers[i]) == "" {
-			results[i] = emptyAnswerGrade()
+			results[i] = emptyAnswerGrade(answers[i])
 			continue
 		}
 		exprs = append(exprs, inference.Expression{
@@ -2528,6 +2570,7 @@ func (s *Service) GradeNotebookAnswerBatch(ctx context.Context, userID int64, ca
 	if err != nil {
 		return nil, fmt.Errorf("failed to grade answers: %w", err)
 	}
+	grader := inference.DescribeGrader(client)
 	if len(resp.Answers) != len(exprs) {
 		return nil, fmt.Errorf("notebook batch grade got %d answers for %d expressions: %w", len(resp.Answers), len(exprs), inference.ErrMalformedResponse)
 	}
@@ -2554,9 +2597,7 @@ func (s *Service) GradeNotebookAnswerBatch(ctx context.Context, userID int64, ca
 		}
 		i := queue[0]
 		byExpr[key] = queue[1:]
-		correct, reason, quality := extractAnswerResult(ans)
-		reason = ensureActionableReason(correct, reason, cards[i].referenceMeaning())
-		results[i] = GradeResult{Correct: correct, Reason: reason, Quality: quality}
+		results[i] = meaningGradeResult(ans, answers[i], cards[i].referenceMeaning(), grader)
 		filled++
 	}
 	if filled != len(exprs) {
@@ -2600,6 +2641,7 @@ func (s *Service) SaveReverseResultInfo(ctx context.Context, userID int64, card 
 	if err := s.learningRepository.Create(ctx, log); err != nil {
 		return SavedAttempt{}, fmt.Errorf("save learning log for %q: %w", card.NotebookName, err)
 	}
+	s.recordAnswerGrade(ctx, reverseAnswerGrade(userID, card, result, log.ID))
 	return savedAttempt(log), nil
 }
 

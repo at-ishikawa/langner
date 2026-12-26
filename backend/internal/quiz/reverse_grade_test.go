@@ -121,8 +121,16 @@ func TestGradeReverseAnswerBatch_OnlyUnmatchedAnswersReachLLM(t *testing.T) {
 	assert.False(t, got[1].Correct)
 	assert.Equal(t, reverseReasonMisspelled, got[1].Reason)
 	assert.Equal(t, string(inference.ClassificationWrong), got[2].Classification)
-	assert.Equal(t, emptyAnswerGrade(), got[3])
+	assert.Equal(t, emptyAnswerGrade(answers[3]), got[3])
 	assert.Equal(t, string(inference.ClassificationSynonym), got[4].Classification)
+
+	// Each answer records who settled it: the matcher, the empty-answer rule,
+	// or the model with its classification.
+	assert.Equal(t, Grading{Answer: "stepped on my toes", By: learning.GradedByMatcher, Correct: true, Classification: "same_word", Reason: reverseReasonExact}, got[0].Grading)
+	assert.Equal(t, Grading{Answer: "millenium", By: learning.GradedByMatcher, Classification: "wrong", Reason: reverseReasonMisspelled}, got[1].Grading)
+	assert.Equal(t, Grading{Answer: "stepped over my toes", By: learning.GradedByModel, Classification: "wrong", Reason: "You changed the preposition."}, got[2].Grading)
+	assert.Equal(t, learning.GradedByEmptyAnswer, got[3].Grading.By)
+	assert.Equal(t, Grading{Answer: "joyful", By: learning.GradedByModel, Classification: "synonym", Reason: "Close, but not the expression asked for."}, got[4].Grading)
 }
 
 // findReverseCard returns the loaded reverse card whose lemma is expression.
