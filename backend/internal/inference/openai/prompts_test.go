@@ -20,7 +20,8 @@ func TestWithPromptVersion(t *testing.T) {
 		wantErr string
 	}{
 		{name: "v1 is known", version: "v1"},
-		{name: "unknown version is an error", version: "v9", wantErr: `unknown prompt version "v9" (known: v1)`},
+		{name: "v2 is known", version: "v2"},
+		{name: "unknown version is an error", version: "v9", wantErr: `unknown prompt version "v9" (known: v1, v2)`},
 		{name: "empty version is an error", version: "", wantErr: `unknown prompt version ""`},
 	}
 	for _, tt := range tests {
@@ -100,6 +101,14 @@ func TestClient_PromptVersionSelectsPrompts(t *testing.T) {
 			wantExamples: len(meaningExamplesV1),
 		},
 		{
+			version: "v2",
+			want: replies{
+				meaning: meaningSystemPromptV1, reverse: validateWordFormSystemPromptV2,
+				reverseBatch: validateWordFormBatchSystemPromptV2, sentence: gradeSentencesSystemPromptV1,
+			},
+			wantExamples: len(meaningExamplesV1),
+		},
+		{
 			version: "test-v2",
 			want:    replies{meaning: "meaning v2", reverse: "reverse v2", reverseBatch: "reverse batch v2", sentence: "sentence v2"},
 		},
@@ -149,6 +158,6 @@ func TestClient_PromptVersionSelectsPrompts(t *testing.T) {
 }
 
 func TestPromptVersions(t *testing.T) {
-	assert.Equal(t, []string{"v1"}, PromptVersions())
+	assert.Equal(t, []string{"v1", "v2"}, PromptVersions())
 	assert.Equal(t, PromptVersionV1, DefaultPromptVersion)
 }
