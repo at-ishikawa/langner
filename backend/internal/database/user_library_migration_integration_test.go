@@ -9,13 +9,13 @@ import (
 	"github.com/at-ishikawa/langner/schemas"
 )
 
-// Migration 041 makes Project Gutenberg books per-user library books and keeps
+// Migration 046 makes Project Gutenberg books per-user library books and keeps
 // every existing book with the users who already have it: whoever highlighted
 // or studied a book keeps it, and a book nobody used stays with every user.
 // Other catalog notebooks are unchanged.
 func TestUserLibraryMigration_KeepsExistingBooks_LivePostgres_Integration(t *testing.T) {
 	db := openDriftTestDB(t)
-	require.NoError(t, MigrateTo(db, schemas.Migrations, "migrations", 40))
+	require.NoError(t, MigrateTo(db, schemas.Migrations, "migrations", 44))
 
 	var reader, student, other int64
 	for _, u := range []struct {

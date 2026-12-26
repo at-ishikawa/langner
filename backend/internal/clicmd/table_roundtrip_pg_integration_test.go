@@ -200,7 +200,7 @@ func TestTableDumpRoundTrip_LivePostgres_Integration(t *testing.T) {
 		`INSERT INTO user_llm_credentials (user_id, provider, api_key_encrypted, model)
 		 SELECT id, 'openai', '\x0123456789abcdef'::bytea, 'gpt-4o-mini'
 		 FROM users WHERE google_sub='roundtrip-seed-sub'`)
-	// user_interval_settings (migration 042): a per-user review schedule; the
+	// user_interval_settings (migration 047): a per-user review schedule; the
 	// INTEGER[] ladder exercises the int-array round trip.
 	seedIfEmpty(ctx, t, db, "user_interval_settings",
 		`INSERT INTO user_interval_settings (user_id, algorithm, fixed_intervals)

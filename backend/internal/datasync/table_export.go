@@ -74,7 +74,7 @@ func DataTablesInDependencyOrder() []string {
 		"root_family_logs",       // -> users (migration 043 Root Family quiz series)
 		"root_family_skips",      // -> users (migration 043 Root Family exclusions)
 		"pronunciation_audio",    // leaf (migration 044 shared root pronunciations)
-		"user_interval_settings", // -> users (migration 042 per-user review schedule); child of users
+		"user_interval_settings", // -> users (migration 047 per-user review schedule); child of users
 		// Notebook content (migration 038), children first; all -> notebooks.
 		"content_corrections",
 		"content_relations",
@@ -94,7 +94,7 @@ func DataTablesInDependencyOrder() []string {
 		"content_entries",
 		"content_files",
 		"content_indexes",
-		"user_library", // -> users, notebooks (migration 041 per-user book library)
+		"user_library", // -> users, notebooks (migration 046 per-user book library)
 		"notebooks",    // -> users (migration 027 notebook ownership); child of users
 		"users",        // leaf parent (migration 024); notebooks + learning_logs.user_id reference it
 	}
