@@ -5,7 +5,13 @@ import SettingsPage from "./page";
 
 vi.mock("@/components/SessionProvider", () => ({
   useSession: () => ({
-    user: { username: "user_test", hasApiKey: true, credentials: [], availableProviders: ["openai"] },
+    user: {
+      username: "user_test",
+      hasApiKey: true,
+      credentials: [],
+      availableProviders: ["openai"],
+      defaultModels: { openai: "gpt-4o-mini" },
+    },
     loading: false,
     refresh: vi.fn(),
   }),
