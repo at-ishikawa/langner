@@ -54,22 +54,22 @@ on or get wrong.
 The API key comes from OPENAI_API_KEY or GEMINI_API_KEY. The exit status is 0
 whenever the cases were graded: the results are information, not a pass/fail.
 
-Instead of a case file, --user grades a learner's recorded answers straight
-from the database (read-only), picked and labelled exactly as 'eval export'
-would write them (--since and --overridden-only narrow them the same way). No
-file is written. Export them instead to keep a fixed set to compare later or
-to edit the cases.`,
+Without --cases, it grades a learner's recorded answers straight from the
+database (read-only), picked and labelled exactly as 'eval export' would write
+them (--since and --overridden-only narrow them the same way). No file is
+written. The learner is --user, or else the one 'langner login' is signed in
+as. Export the answers instead to keep a fixed set to compare later or to edit
+the cases.`,
 		Example: `  langner-admin eval grader --cases examples/grader-eval/meaning.yml
   langner-admin eval grader --cases cases.yml --provider gemini --prompts v1,v2 --runs 3 --json
-  langner-admin eval grader --user my-handle --since 2026-12-01 --prompts v1,v2`,
+  langner-admin eval grader --since 2026-12-01 --prompts v1,v2
+  langner-admin eval grader --user my-handle --overridden-only --prompts v1,v2`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			switch {
-			case opts.casesPath == "" && user == "":
-				return errors.New("--cases or --user is required")
 			case opts.casesPath != "" && user != "":
 				return errors.New("--cases and --user cannot be used together: grade a case file or a learner's recorded answers")
-			case user == "" && (since != "" || recorded.overriddenOnly):
-				return errors.New("--since and --overridden-only need --user")
+			case opts.casesPath != "" && (since != "" || recorded.overriddenOnly):
+				return errors.New("--since and --overridden-only pick recorded answers; they don't apply to --cases")
 			}
 			var err error
 			if recorded.since, err = parseSince(since); err != nil {
@@ -87,7 +87,10 @@ to edit the cases.`,
 				model = factory.DefaultModel(provider)
 			}
 			opts.provider, opts.model = provider, model
-			if user != "" {
+			if opts.casesPath == "" {
+				if user, err = learnerOrSignedIn(cmd.Context(), user, cmd.ErrOrStderr()); err != nil {
+					return err
+				}
 				_, db, err := openConfigAndDB()
 				if err != nil {
 					return err
@@ -114,9 +117,9 @@ to edit the cases.`,
 		},
 	}
 	cmd.Flags().StringVar(&opts.casesPath, "cases", "", "case file to grade (YAML list of cases)")
-	cmd.Flags().StringVar(&user, "user", "", "grade this learner's recorded answers instead of a case file: a username or a user id")
-	cmd.Flags().StringVar(&since, "since", "", "with --user: only answers recorded on or after this date (YYYY-MM-DD)")
-	cmd.Flags().BoolVar(&recorded.overriddenOnly, "overridden-only", false, "with --user: only answers the learner marked correct or incorrect")
+	cmd.Flags().StringVar(&user, "user", "", "whose recorded answers to grade when there is no --cases: a username or a user id (default: the user 'langner login' is signed in as)")
+	cmd.Flags().StringVar(&since, "since", "", "recorded answers only: those recorded on or after this date (YYYY-MM-DD)")
+	cmd.Flags().BoolVar(&recorded.overriddenOnly, "overridden-only", false, "recorded answers only: those the learner marked correct or incorrect")
 	cmd.Flags().StringVar(&provider, "provider", inference.ProviderOpenAI, "LLM provider: "+strings.Join(inference.AvailableProviders(), " or "))
 	cmd.Flags().StringVar(&model, "model", "", "model name (default: the provider's default model)")
 	cmd.Flags().StringVar(&prompts, "prompts", openai.DefaultPromptVersion, "comma-separated prompt versions to compare (known: "+strings.Join(openai.PromptVersions(), ", ")+")")

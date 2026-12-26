@@ -222,10 +222,9 @@ func TestEvalGraderCommand_APIKey(t *testing.T) {
 		{name: "openai key missing", args: []string{"--cases", cases}, wantErr: "OPENAI_API_KEY is not set: export the openai API key to grade with openai"},
 		{name: "gemini key missing", args: []string{"--cases", cases, "--provider", "gemini"}, wantErr: "GEMINI_API_KEY is not set"},
 		{name: "unknown provider", args: []string{"--cases", cases, "--provider", "other"}, wantErr: "--provider must be one of openai, gemini"},
-		{name: "no case file or user", args: []string{}, wantErr: "--cases or --user is required"},
 		{name: "case file and user", args: []string{"--cases", cases, "--user", "my-handle"}, wantErr: "--cases and --user cannot be used together"},
-		{name: "since without user", args: []string{"--cases", cases, "--since", "2026-12-01"}, wantErr: "--since and --overridden-only need --user"},
-		{name: "overridden-only without user", args: []string{"--cases", cases, "--overridden-only"}, wantErr: "--since and --overridden-only need --user"},
+		{name: "since with a case file", args: []string{"--cases", cases, "--since", "2026-12-01"}, wantErr: "--since and --overridden-only pick recorded answers; they don't apply to --cases"},
+		{name: "overridden-only with a case file", args: []string{"--cases", cases, "--overridden-only"}, wantErr: "--since and --overridden-only pick recorded answers"},
 		{name: "bad since", args: []string{"--user", "my-handle", "--since", "12/01"}, wantErr: "--since must be YYYY-MM-DD"},
 	}
 	for _, tt := range tests {
@@ -239,6 +238,18 @@ func TestEvalGraderCommand_APIKey(t *testing.T) {
 			assert.ErrorContains(t, cmd.Execute(), tt.wantErr)
 		})
 	}
+
+	t.Run("no case file and no user: the signed-in user, and an error when there is none", func(t *testing.T) {
+		withTempConfigHome(t)
+		t.Setenv("LANGNER_TOKEN", "")
+		t.Setenv("LANGNER_SERVER", "https://nope.example")
+		t.Setenv("OPENAI_API_KEY", "sk-test")
+		cmd := newEvalGraderCommand()
+		cmd.SetArgs([]string{"--prompts", "v1"})
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetErr(&bytes.Buffer{})
+		assert.ErrorContains(t, cmd.Execute(), "no --user given, and the signed-in user can't be used: not logged in to https://nope.example")
+	})
 
 	t.Run("an unknown prompt version fails before any request", func(t *testing.T) {
 		t.Setenv("OPENAI_API_KEY", "sk-test")

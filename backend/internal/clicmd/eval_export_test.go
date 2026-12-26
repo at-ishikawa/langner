@@ -3,6 +3,9 @@ package clicmd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -99,5 +102,56 @@ func TestExportCases(t *testing.T) {
 		var got []quiz.EvalCase
 		require.NoError(t, yaml.Unmarshal(out.Bytes(), &got))
 		assert.Empty(t, got)
+	})
+}
+
+func TestLearnerOrSignedIn(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/auth/me" && r.Header.Get("Authorization") == "Bearer good" {
+			_ = json.NewEncoder(w).Encode(MeResponse{Authenticated: true, Username: "my-handle"})
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(srv.Close)
+	signIn := func(t *testing.T, token string) {
+		t.Helper()
+		withTempConfigHome(t)
+		t.Setenv("LANGNER_TOKEN", "")
+		t.Setenv("LANGNER_SERVER", srv.URL)
+		if token == "" {
+			return
+		}
+		store, err := LoadCredentials()
+		require.NoError(t, err)
+		store.Set(srv.URL, ServerCredentials{AccessToken: token, AccessTokenExpiresAt: time.Now().Add(time.Hour)}, true)
+		require.NoError(t, store.Save())
+	}
+
+	t.Run("--user wins and nothing is looked up", func(t *testing.T) {
+		signIn(t, "")
+		var msg bytes.Buffer
+		user, err := learnerOrSignedIn(context.Background(), "someone-else", &msg)
+		require.NoError(t, err)
+		assert.Equal(t, "someone-else", user)
+		assert.Empty(t, msg.String())
+	})
+	t.Run("no --user: the user langner login is signed in as", func(t *testing.T) {
+		signIn(t, "good")
+		var msg bytes.Buffer
+		user, err := learnerOrSignedIn(context.Background(), "", &msg)
+		require.NoError(t, err)
+		assert.Equal(t, "my-handle", user)
+		assert.Equal(t, "Learner: my-handle, signed in to "+srv.URL+" with 'langner login' (pass --user to choose another).\n", msg.String())
+	})
+	t.Run("not signed in", func(t *testing.T) {
+		signIn(t, "")
+		_, err := learnerOrSignedIn(context.Background(), "", &bytes.Buffer{})
+		assert.ErrorContains(t, err, "no --user given, and the signed-in user can't be used: not logged in to "+srv.URL)
+	})
+	t.Run("signed-in token rejected by the server", func(t *testing.T) {
+		signIn(t, "revoked")
+		_, err := learnerOrSignedIn(context.Background(), "", &bytes.Buffer{})
+		assert.ErrorContains(t, err, "not logged in to "+srv.URL)
 	})
 }

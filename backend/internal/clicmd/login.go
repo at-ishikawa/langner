@@ -180,31 +180,41 @@ func NewWhoamiCommand() *cobra.Command {
 		Use:   "whoami",
 		Short: "Show the signed-in identity for a langner server",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			store, err := LoadCredentials()
+			username, target, err := signedInUsername(cmd.Context(), server)
 			if err != nil {
 				return err
 			}
-			target := store.ResolveServer(server)
-			accessToken, err := ensureAccessToken(cmd.Context(), store, target)
-			if err != nil {
-				return err
-			}
-			me, err := NewAuthClient(target).Me(cmd.Context(), accessToken)
-			if err != nil {
-				if isOAuthErr(err, "unauthenticated") {
-					return notLoggedInErr(target)
-				}
-				return err
-			}
-			if !me.Authenticated {
-				return notLoggedInErr(target)
-			}
-			fmt.Printf("%s (%s)\n", me.Username, target)
+			fmt.Printf("%s (%s)\n", username, target)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&server, "server", "", "server base URL")
 	return cmd
+}
+
+// signedInUsername returns the username `langner login` is signed in as on
+// the server the flag selects (see ResolveServer), and that server.
+func signedInUsername(ctx context.Context, server string) (string, string, error) {
+	store, err := LoadCredentials()
+	if err != nil {
+		return "", "", err
+	}
+	target := store.ResolveServer(server)
+	accessToken, err := ensureAccessToken(ctx, store, target)
+	if err != nil {
+		return "", "", err
+	}
+	me, err := NewAuthClient(target).Me(ctx, accessToken)
+	if err != nil {
+		if isOAuthErr(err, "unauthenticated") {
+			return "", "", notLoggedInErr(target)
+		}
+		return "", "", err
+	}
+	if !me.Authenticated {
+		return "", "", notLoggedInErr(target)
+	}
+	return me.Username, target, nil
 }
 
 // ensureAccessToken returns a usable access token for the server, proactively

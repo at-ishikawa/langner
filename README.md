@@ -245,20 +245,24 @@ well the grader agrees with you:
   `expected` (`true` or `false`), and optionally `contexts`, `accepted_forms`,
   `accept_synonym`, `language` and `note`. See `examples/grader-eval/` for
   examples you can run or copy.
-- **`langner-admin eval export --user <username or id> --out <file.yml>`**
-  writes a learner's saved answers as a case file, each expecting the answer's
-  final verdict (your Mark as correct / incorrect when you used it). Add
-  `--overridden-only` for just the answers you marked, or `--since YYYY-MM-DD`.
-  Answers with nothing to grade ("Don't know", empty answers) and words with
-  no meaning in the notebook are left out.
+- **`langner-admin eval export --out <file.yml>`** writes your saved answers
+  as a case file, each expecting the answer's final verdict (your Mark as
+  correct / incorrect when you used it). Add `--overridden-only` for just the
+  answers you marked, or `--since YYYY-MM-DD`. Answers with nothing to grade
+  ("Don't know", empty answers) and words with no meaning in the notebook are
+  left out.
   **The export contains your own answers and notebook content: keep it
   private.** Write it outside the repository or into `grader-eval-private/`,
   which git ignores.
-- **`langner-admin eval grader --user <username or id>`** grades your saved
-  answers straight from the database instead of a case file, picked and
-  labelled exactly as the export would (`--since` and `--overridden-only`
-  work the same way), without writing any file. Export them instead when you
-  want a fixed set to compare again later, or to edit the cases.
+- **`langner-admin eval grader`** without `--cases` grades your saved answers
+  straight from the database, picked and labelled exactly as the export would
+  (`--since` and `--overridden-only` work the same way), without writing any
+  file. Export them instead when you want a fixed set to compare again later,
+  or to edit the cases.
+- Both commands use the account you signed in to with `langner login` (the
+  one `langner whoami` shows). Pass `--user <username or id>` to choose
+  another learner. They read the database in your langner-admin config, so
+  sign in to the server that uses that same database.
 
 ## License
 

@@ -42,13 +42,13 @@ words with no meaning in the notebook — are left out.
 
 The file holds the learner's own answers and notebook content: it is PRIVATE
 and must never be committed. --out is required; write it outside the
-repository, or into grader-eval-private/, which .gitignore excludes.`,
-		Example: `  langner-admin eval export --user 3 --overridden-only --out grader-eval-private/overrides.yml
+repository, or into grader-eval-private/, which .gitignore excludes.
+
+Without --user, the learner is the one 'langner login' is signed in as (as
+'langner whoami' shows it).`,
+		Example: `  langner-admin eval export --overridden-only --out grader-eval-private/overrides.yml
   langner-admin eval export --user my-handle --since 2026-12-01 --out ~/grader-cases.yml`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if user == "" {
-				return errors.New("--user is required (a username or a user id)")
-			}
 			if outPath == "" {
 				return errors.New("--out is required: the export is private, so name a file outside the repository or in grader-eval-private/")
 			}
@@ -62,6 +62,9 @@ repository, or into grader-eval-private/, which .gitignore excludes.`,
 			}
 			defer func() { _ = db.Close() }()
 			ctx := cmd.Context()
+			if user, err = learnerOrSignedIn(ctx, user, cmd.ErrOrStderr()); err != nil {
+				return err
+			}
 			if opts.userID, err = resolveUser(ctx, db, user); err != nil {
 				return err
 			}
@@ -81,7 +84,7 @@ repository, or into grader-eval-private/, which .gitignore excludes.`,
 			return err
 		},
 	}
-	cmd.Flags().StringVar(&user, "user", "", "the learner: a username or a user id")
+	cmd.Flags().StringVar(&user, "user", "", "the learner: a username or a user id (default: the user 'langner login' is signed in as)")
 	cmd.Flags().StringVar(&since, "since", "", "only answers recorded on or after this date (YYYY-MM-DD)")
 	cmd.Flags().BoolVar(&opts.overriddenOnly, "overridden-only", false, "only answers the learner marked correct or incorrect")
 	cmd.Flags().StringVar(&outPath, "out", "", "case file to write (required; private data, keep it out of the repository)")
@@ -105,6 +108,22 @@ func parseSince(since string) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("--since must be YYYY-MM-DD: %w", err)
 	}
 	return t, nil
+}
+
+// learnerOrSignedIn returns user or, when it is empty, the username
+// 'langner login' is signed in as, telling w where that came from.
+func learnerOrSignedIn(ctx context.Context, user string, w io.Writer) (string, error) {
+	if user != "" {
+		return user, nil
+	}
+	username, server, err := signedInUsername(ctx, "")
+	if err != nil {
+		return "", fmt.Errorf("no --user given, and the signed-in user can't be used: %w", err)
+	}
+	if _, err := fmt.Fprintf(w, "Learner: %s, signed in to %s with 'langner login' (pass --user to choose another).\n", username, server); err != nil {
+		return "", err
+	}
+	return username, nil
 }
 
 // resolveUser returns the id of the user named by a username or an id; a
