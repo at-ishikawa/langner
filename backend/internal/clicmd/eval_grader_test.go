@@ -246,7 +246,7 @@ func TestEvalGraderCommand_APIKey(t *testing.T) {
 		cmd.SetArgs([]string{"--cases", cases, "--prompts", "v1,v9"})
 		cmd.SetOut(&bytes.Buffer{})
 		cmd.SetErr(&bytes.Buffer{})
-		assert.ErrorContains(t, cmd.Execute(), `prompt version v9: unknown prompt version "v9" (known: v1)`)
+		assert.ErrorContains(t, cmd.Execute(), `prompt version v9: unknown prompt version "v9" (known: v1, v2)`)
 	})
 }
 
