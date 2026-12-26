@@ -239,7 +239,11 @@ well the grader agrees with you:
   and reason. Options: `--provider openai|gemini` (the key comes from
   `OPENAI_API_KEY` / `GEMINI_API_KEY`), `--model`, `--prompts v1,v2`,
   `--runs N`, `--json`. Cases are graded the same way the quizzes grade
-  answers, so the verdicts are the ones you would see.
+  answers (in batches of up to 10), so the verdicts are the ones you would
+  see. Batches, runs and versions are graded at the same time
+  (`--concurrency`, default 8; lower it if the provider rate-limits you). A
+  request may take up to `--timeout` (default 3m); one that fails or times
+  out is listed as an error and the rest of the evaluation still finishes.
 - **A case file** is a YAML list; each case has `quiz_type` (`standard`,
   `reverse`, `sentence` or `root_family`), `expression`, `meaning`, `answer`,
   `expected` (`true` or `false`), and optionally `contexts`, `accepted_forms`,

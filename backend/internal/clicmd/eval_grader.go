@@ -8,9 +8,12 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
 	"gopkg.in/yaml.v3"
 
 	"github.com/at-ishikawa/langner/internal/auth"
@@ -33,6 +36,15 @@ func NewEvalCommand() *cobra.Command {
 	return cmd
 }
 
+// defaultEvalConcurrency is how many grading requests eval grader sends at
+// once by default: every version, run and batch is its own request.
+const defaultEvalConcurrency = 8
+
+// defaultEvalTimeout is how long one grading request may take. It is longer
+// than the quizzes' limit: a slow model grading a batch of 10 sentences can
+// take over a minute, and the evaluation is about verdicts, not latency.
+const defaultEvalTimeout = 3 * time.Minute
+
 // apiKeyEnv is the environment variable holding each provider's API key.
 var apiKeyEnv = map[string]string{
 	inference.ProviderOpenAI: "OPENAI_API_KEY",
@@ -42,6 +54,7 @@ var apiKeyEnv = map[string]string{
 func newEvalGraderCommand() *cobra.Command {
 	var opts graderEvalOptions
 	var provider, model, prompts, user, since string
+	var timeout time.Duration
 	recorded := exportCasesOptions{pageSize: exportPageSize}
 	cmd := &cobra.Command{
 		Use:   "grader",
@@ -135,7 +148,7 @@ the cases.`,
 				if err != nil {
 					return nil, err
 				}
-				return factory.Build(provider, apiKey, model, opt)
+				return factory.Build(provider, apiKey, model, opt, openai.WithTimeout(timeout))
 			}
 			return runGraderEval(cmd.Context(), opts, newClient, cmd.OutOrStdout())
 		},
@@ -148,6 +161,8 @@ the cases.`,
 	cmd.Flags().StringVar(&model, "model", "", "model name (default: the learner's model for the provider in Settings, else the provider's default)")
 	cmd.Flags().StringVar(&prompts, "prompts", openai.DefaultPromptVersion, "comma-separated prompt versions to compare (known: "+strings.Join(openai.PromptVersions(), ", ")+")")
 	cmd.Flags().IntVar(&opts.runs, "runs", 1, "how many times each case is graded with each version")
+	cmd.Flags().DurationVar(&timeout, "timeout", defaultEvalTimeout, "how long one grading request may take before it fails (the quizzes allow 1m; slow models can need more for a batch)")
+	cmd.Flags().IntVar(&opts.concurrency, "concurrency", defaultEvalConcurrency, "how many grading requests (one batch of up to 10 answers each) to send at once; lower it if the provider rate-limits you")
 	cmd.Flags().BoolVar(&opts.json, "json", false, "write a machine-readable JSON report")
 	return cmd
 }
@@ -212,7 +227,9 @@ type graderEvalOptions struct {
 	model        string
 	versions     []string
 	runs         int
-	json         bool
+	// concurrency is how many grading requests are sent at once.
+	concurrency int
+	json        bool
 }
 
 // loadEvalCases reads and validates a case file.
@@ -286,6 +303,9 @@ func runGraderEval(ctx context.Context, opts graderEvalOptions, newClient func(v
 	if opts.runs < 1 {
 		return fmt.Errorf("--runs must be at least 1, got %d", opts.runs)
 	}
+	if opts.concurrency < 1 {
+		return fmt.Errorf("--concurrency must be at least 1, got %d", opts.concurrency)
+	}
 	cases, source, err := opts.loadCases(ctx)
 	if err != nil {
 		return err
@@ -298,16 +318,9 @@ func runGraderEval(ctx context.Context, opts graderEvalOptions, newClient func(v
 	}
 
 	report := graderReport{Provider: opts.provider, Model: opts.model, Source: source, Runs: opts.runs, Cases: len(cases)}
-	// verdicts[v][run][case]
-	verdicts := make([][][]quiz.GradeResult, len(opts.versions))
-	for vi, v := range opts.versions {
-		for run := range opts.runs {
-			results, err := quiz.GradeEvalCases(ctx, clients[vi], cases)
-			if err != nil {
-				return fmt.Errorf("grade with prompt version %s (run %d): %w", v, run+1, err)
-			}
-			verdicts[vi] = append(verdicts[vi], results)
-		}
+	verdicts, err := gradeAllRuns(ctx, opts, clients, cases)
+	if err != nil {
+		return err
 	}
 	report.Versions = summarizeVersions(opts.versions, cases, verdicts)
 	report.Findings = findings(opts.versions, cases, verdicts)
@@ -317,6 +330,69 @@ func runGraderEval(ctx context.Context, opts graderEvalOptions, newClient func(v
 		return enc.Encode(report)
 	}
 	return writeGraderReport(out, report)
+}
+
+// evalVerdict is one case's result in one run: its grade, or — when the
+// request grading its batch failed — the error.
+type evalVerdict struct {
+	quiz.GradeResult
+	Err string
+}
+
+// gradeAllRuns grades every batch of the cases with every version, opts.runs
+// times, sending up to opts.concurrency requests at once, and returns
+// verdicts[version][run][case]. A failed request marks its batch's cases with
+// the error and the rest carry on, so one slow batch doesn't throw away the
+// others; only when every request failed is it an error.
+func gradeAllRuns(ctx context.Context, opts graderEvalOptions, clients []inference.Client, cases []quiz.EvalCase) ([][][]evalVerdict, error) {
+	batches, err := quiz.EvalBatches(cases)
+	if err != nil {
+		return nil, err
+	}
+	verdicts := make([][][]evalVerdict, len(opts.versions))
+	for vi := range verdicts {
+		verdicts[vi] = make([][]evalVerdict, opts.runs)
+		for run := range verdicts[vi] {
+			verdicts[vi][run] = make([]evalVerdict, len(cases))
+		}
+	}
+	var group errgroup.Group
+	group.SetLimit(opts.concurrency)
+	var mu sync.Mutex
+	var failed int
+	var firstErr error
+	for vi, v := range opts.versions {
+		for run := range opts.runs {
+			for _, batch := range batches {
+				group.Go(func() error {
+					// Each job writes only its own cases of its own run.
+					graded, err := quiz.GradeEvalBatch(ctx, clients[vi], cases, batch)
+					if err != nil {
+						err = fmt.Errorf("grade with prompt version %s (run %d): %w", v, run+1, err)
+						mu.Lock()
+						failed++
+						if firstErr == nil {
+							firstErr = err
+						}
+						mu.Unlock()
+						for _, i := range batch {
+							verdicts[vi][run][i] = evalVerdict{Err: err.Error()}
+						}
+						return nil
+					}
+					for k, i := range batch {
+						verdicts[vi][run][i] = evalVerdict{GradeResult: graded[k]}
+					}
+					return nil
+				})
+			}
+		}
+	}
+	_ = group.Wait()
+	if failed == len(opts.versions)*opts.runs*len(batches) {
+		return nil, fmt.Errorf("every grading request failed; the first: %w", firstErr)
+	}
+	return verdicts, nil
 }
 
 // graderReport is the result of an evaluation (the --json output).
@@ -342,6 +418,9 @@ type versionSummary struct {
 	FalseRejects int `json:"false_rejects"`
 	// Flips counts the cases whose verdict differed between runs.
 	Flips int `json:"flips"`
+	// Errors counts the verdicts missing because their batch's request
+	// failed; they are left out of the counts above.
+	Errors int `json:"errors"`
 }
 
 // caseFinding is a case the versions disagree on, or one a version got wrong
@@ -367,18 +446,27 @@ type runVerdict struct {
 	GradedBy       string `json:"graded_by"`
 	Classification string `json:"classification,omitempty"`
 	Reason         string `json:"reason"`
+	// Error is why this run's verdict is missing: its batch's request failed.
+	Error string `json:"error,omitempty"`
 }
 
-func summarizeVersions(versions []string, cases []quiz.EvalCase, verdicts [][][]quiz.GradeResult) []versionSummary {
+func summarizeVersions(versions []string, cases []quiz.EvalCase, verdicts [][][]evalVerdict) []versionSummary {
 	out := make([]versionSummary, len(versions))
 	for vi, v := range versions {
 		s := versionSummary{Version: v}
 		for ci, c := range cases {
 			want := *c.Expected
-			first := verdicts[vi][0][ci].Correct
+			var first *bool
 			flipped := false
 			for _, run := range verdicts[vi] {
+				if run[ci].Err != "" {
+					s.Errors++
+					continue
+				}
 				got := run[ci].Correct
+				if first == nil {
+					first = &got
+				}
 				s.Verdicts++
 				switch {
 				case got == want:
@@ -388,7 +476,7 @@ func summarizeVersions(versions []string, cases []quiz.EvalCase, verdicts [][][]
 				default:
 					s.FalseRejects++
 				}
-				flipped = flipped || got != first
+				flipped = flipped || got != *first
 			}
 			if flipped {
 				s.Flips++
@@ -402,18 +490,26 @@ func summarizeVersions(versions []string, cases []quiz.EvalCase, verdicts [][][]
 	return out
 }
 
-func findings(versions []string, cases []quiz.EvalCase, verdicts [][][]quiz.GradeResult) []caseFinding {
+func findings(versions []string, cases []quiz.EvalCase, verdicts [][][]evalVerdict) []caseFinding {
 	var out []caseFinding
 	for ci, c := range cases {
 		want := *c.Expected
-		first := verdicts[0][0][ci].Correct
+		var first *bool
 		listed := false
 		f := caseFinding{Case: ci + 1, QuizType: c.QuizType, Expr: c.Expression, Answer: c.Answer, Expected: want, Note: c.Note}
 		for vi, v := range versions {
 			vv := versionVerdict{Version: v}
 			for _, run := range verdicts[vi] {
 				r := run[ci]
-				listed = listed || r.Correct != want || r.Correct != first
+				if r.Err != "" {
+					listed = true
+					vv.Runs = append(vv.Runs, runVerdict{Error: r.Err})
+					continue
+				}
+				if first == nil {
+					first = &r.Correct
+				}
+				listed = listed || r.Correct != want || r.Correct != *first
 				vv.Runs = append(vv.Runs, runVerdict{Correct: r.Correct, GradedBy: r.Grading.By, Classification: r.Grading.Classification, Reason: r.Grading.Reason})
 			}
 			f.Verdicts = append(f.Verdicts, vv)
@@ -446,9 +542,14 @@ func writeGraderReport(out io.Writer, r graderReport) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Grader evaluation: %d cases from %s, %s %s, %d run(s) per version\n\n", r.Cases, r.Source, r.Provider, r.Model, r.Runs)
 	b.WriteString("Accuracy, false accepts and false rejects count every verdict of every run; flips count the cases whose verdict changed between runs.\n\n")
-	fmt.Fprintf(&b, "%-10s %9s %14s %14s %6s\n", "version", "accuracy", "false accepts", "false rejects", "flips")
+	fmt.Fprintf(&b, "%-10s %9s %14s %14s %6s %7s\n", "version", "accuracy", "false accepts", "false rejects", "flips", "errors")
+	missing := 0
 	for _, v := range r.Versions {
-		fmt.Fprintf(&b, "%-10s %8.1f%% %14d %14d %6d\n", v.Version, 100*v.Accuracy, v.FalseAccepts, v.FalseRejects, v.Flips)
+		fmt.Fprintf(&b, "%-10s %8.1f%% %14d %14d %6d %7d\n", v.Version, 100*v.Accuracy, v.FalseAccepts, v.FalseRejects, v.Flips, v.Errors)
+		missing += v.Errors
+	}
+	if missing > 0 {
+		fmt.Fprintf(&b, "\n%d verdict(s) are missing because their grading request failed (each is listed below as \"error\"); they are left out of the other counts. Re-run, raise --timeout or lower --concurrency.\n", missing)
 	}
 	if len(r.Findings) == 0 {
 		b.WriteString("\nEvery version graded every case as expected.\n")
@@ -467,6 +568,10 @@ func writeGraderReport(out io.Writer, r graderReport) error {
 		}
 		for _, vv := range f.Verdicts {
 			for i, run := range vv.Runs {
+				if run.Error != "" {
+					fmt.Fprintf(&b, "    %-*s %-7s %s\n", labelWidth, runLabel(vv.Version, i, r.Runs), "error", run.Error)
+					continue
+				}
 				by := run.GradedBy
 				if run.Classification != "" {
 					by += ", " + run.Classification

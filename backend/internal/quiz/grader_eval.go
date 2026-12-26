@@ -74,33 +74,59 @@ func (c EvalCase) Validate() error {
 // the size of a quiz's feedback batch.
 const evalBatchSize = 10
 
-// GradeEvalCases grades every case with client and returns one result per
-// case, in order. Each quiz type is graded in batches with the quizzes' own
-// batch graders, falling back to grading one answer at a time when a batched
-// response can't be read — exactly what a quiz submit does.
+// GradeEvalCases grades every case with client, one batch after another, and
+// returns one result per case, in order. A caller that wants batches graded
+// concurrently uses EvalBatches and GradeEvalBatch instead.
 func GradeEvalCases(ctx context.Context, client inference.Client, cases []EvalCase) ([]GradeResult, error) {
-	s := &Service{clientResolver: inference.StaticResolver(client)}
+	batches, err := EvalBatches(cases)
+	if err != nil {
+		return nil, err
+	}
 	results := make([]GradeResult, len(cases))
+	for _, batch := range batches {
+		graded, err := GradeEvalBatch(ctx, client, cases, batch)
+		if err != nil {
+			return nil, err
+		}
+		for k, i := range batch {
+			results[i] = graded[k]
+		}
+	}
+	return results, nil
+}
+
+// EvalBatches validates the cases and splits their indices into the batches a
+// quiz submit grades in one request: one quiz type per batch, at most
+// evalBatchSize answers each.
+func EvalBatches(cases []EvalCase) ([][]int, error) {
 	byType := make(map[string][]int)
+	var types []string
 	for i, c := range cases {
 		if err := c.Validate(); err != nil {
 			return nil, fmt.Errorf("case %d (%q): %w", i+1, c.Expression, err)
 		}
+		if _, ok := byType[c.QuizType]; !ok {
+			types = append(types, c.QuizType)
+		}
 		byType[c.QuizType] = append(byType[c.QuizType], i)
 	}
-	for quizType, indices := range byType {
+	var batches [][]int
+	for _, quizType := range types {
+		indices := byType[quizType]
 		for start := 0; start < len(indices); start += evalBatchSize {
-			chunk := indices[start:min(start+evalBatchSize, len(indices))]
-			graded, err := s.gradeEvalChunk(ctx, quizType, cases, chunk)
-			if err != nil {
-				return nil, err
-			}
-			for k, i := range chunk {
-				results[i] = graded[k]
-			}
+			batches = append(batches, indices[start:min(start+evalBatchSize, len(indices))])
 		}
 	}
-	return results, nil
+	return batches, nil
+}
+
+// GradeEvalBatch grades one batch from EvalBatches with client — with the
+// quizzes' own batch graders, falling back to one answer at a time when a
+// batched response can't be read, exactly what a quiz submit does — and
+// returns one result per index of batch. It is safe to call concurrently.
+func GradeEvalBatch(ctx context.Context, client inference.Client, cases []EvalCase, batch []int) ([]GradeResult, error) {
+	s := &Service{clientResolver: inference.StaticResolver(client)}
+	return s.gradeEvalChunk(ctx, cases[batch[0]].QuizType, cases, batch)
 }
 
 // gradeEvalChunk grades the cases at indices, all of quizType.

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,15 +25,18 @@ import (
 
 // fakeGrader is a meaning grader whose verdict depends on its prompt version:
 // "v1" accepts an answer containing "ease", "v2" accepts every answer but
-// "wrong", and "flaky" accepts everything on odd calls and nothing on even
-// ones. Other graders are not used by these cases.
+// "wrong", "flaky" accepts everything on odd calls and nothing on even ones,
+// and "broken" fails every request. Other graders are not used by these cases.
 type fakeGrader struct {
 	version string
-	calls   int
+	calls   atomic.Int64
 }
 
 func (f *fakeGrader) AnswerMeanings(_ context.Context, req inference.AnswerMeaningsRequest) (inference.AnswerMeaningsResponse, error) {
-	f.calls++
+	calls := f.calls.Add(1)
+	if f.version == "broken" {
+		return inference.AnswerMeaningsResponse{}, errors.New("context deadline exceeded")
+	}
 	var out inference.AnswerMeaningsResponse
 	for _, e := range req.Expressions {
 		var correct bool
@@ -42,7 +46,7 @@ func (f *fakeGrader) AnswerMeanings(_ context.Context, req inference.AnswerMeani
 		case "v2":
 			correct = e.Meaning != "wrong"
 		case "flaky":
-			correct = f.calls%2 == 1
+			correct = calls%2 == 1
 		}
 		out.Answers = append(out.Answers, inference.AnswerMeaning{Expression: e.Expression,
 			AnswersForContext: []inference.AnswersForContext{{Correct: correct, Reason: f.version + " reason"}}})
@@ -72,7 +76,7 @@ func (f *fakeGrader) GradeSentences(context.Context, []inference.GradeSentenceRe
 
 func newFakeGrader(version string) (inference.Client, error) {
 	switch version {
-	case "v1", "v2", "flaky":
+	case "v1", "v2", "flaky", "broken":
 		return &fakeGrader{version: version}, nil
 	}
 	return nil, errors.New(`unknown prompt version "` + version + `"`)
@@ -116,7 +120,7 @@ func TestRunGraderEval(t *testing.T) {
 	t.Run("two versions: accuracy, false accepts and the case they disagree on", func(t *testing.T) {
 		var out bytes.Buffer
 		err := runGraderEval(context.Background(), graderEvalOptions{
-			casesPath: cases, provider: "openai", model: "gpt-test", versions: []string{"v1", "v2"}, runs: 1, json: true,
+			casesPath: cases, provider: "openai", model: "gpt-test", versions: []string{"v1", "v2"}, runs: 1, concurrency: 1, json: true,
 		}, newFakeGrader, &out)
 		require.NoError(t, err)
 		var got graderReport
@@ -141,7 +145,7 @@ func TestRunGraderEval(t *testing.T) {
 	t.Run("a verdict that changes between runs is a flip", func(t *testing.T) {
 		var out bytes.Buffer
 		err := runGraderEval(context.Background(), graderEvalOptions{
-			casesPath: cases, provider: "openai", model: "gpt-test", versions: []string{"flaky"}, runs: 2,
+			casesPath: cases, provider: "openai", model: "gpt-test", versions: []string{"flaky"}, runs: 2, concurrency: 1,
 		}, newFakeGrader, &out)
 		require.NoError(t, err)
 		text := out.String()
@@ -169,7 +173,7 @@ func TestRunGraderEval(t *testing.T) {
 		err := runGraderEval(context.Background(), graderEvalOptions{
 			loadRecorded: func(ctx context.Context) ([]quiz.EvalCase, error) { return recordedCases(ctx, repo, recorded) },
 			source:       recordedSource("my-handle", "2026-12-01", true),
-			provider:     "openai", model: "gpt-test", versions: []string{"v1", "v2"}, runs: 1,
+			provider:     "openai", model: "gpt-test", versions: []string{"v1", "v2"}, runs: 1, concurrency: 1,
 		}, newFakeGrader, &out)
 		require.NoError(t, err)
 		text := out.String()
@@ -178,9 +182,45 @@ func TestRunGraderEval(t *testing.T) {
 		assert.Len(t, repo.queries, 2, "read page by page, like the export")
 	})
 
+	t.Run("concurrent requests give the same report as one at a time", func(t *testing.T) {
+		report := func(concurrency int) graderReport {
+			var out bytes.Buffer
+			require.NoError(t, runGraderEval(context.Background(), graderEvalOptions{
+				casesPath: cases, versions: []string{"v1", "v2"}, runs: 3, concurrency: concurrency, json: true,
+			}, newFakeGrader, &out))
+			var got graderReport
+			require.NoError(t, json.Unmarshal(out.Bytes(), &got))
+			return got
+		}
+		assert.Equal(t, report(1), report(8))
+	})
+
+	t.Run("a failed request marks its batch as errors and the rest is still graded", func(t *testing.T) {
+		var out bytes.Buffer
+		require.NoError(t, runGraderEval(context.Background(), graderEvalOptions{
+			casesPath: cases, versions: []string{"v1", "broken"}, runs: 1, concurrency: 4,
+		}, newFakeGrader, &out))
+		text := out.String()
+		// The 3 meaning cases share one failed batch; the matcher still settles
+		// the reverse case without a request.
+		assert.Contains(t, text, "broken        100.0%              0              0      0       3")
+		assert.Contains(t, text, "v1            100.0%              0              0      0       0")
+		assert.Contains(t, text, "3 verdict(s) are missing because their grading request failed")
+		assert.Contains(t, text, "broken: error   grade with prompt version broken (run 1): ")
+		assert.Contains(t, text, "context deadline exceeded")
+	})
+
+	t.Run("every request failed", func(t *testing.T) {
+		meaningOnly := writeCases(t, "- quiz_type: standard\n  expression: x\n  meaning: y\n  answer: z\n  expected: true\n")
+		err := runGraderEval(context.Background(), graderEvalOptions{
+			casesPath: meaningOnly, versions: []string{"broken"}, runs: 2, concurrency: 2,
+		}, newFakeGrader, &bytes.Buffer{})
+		assert.ErrorContains(t, err, "every grading request failed; the first: grade with prompt version broken")
+	})
+
 	t.Run("every case as expected", func(t *testing.T) {
 		var out bytes.Buffer
-		require.NoError(t, runGraderEval(context.Background(), graderEvalOptions{casesPath: cases, versions: []string{"v1"}, runs: 1}, newFakeGrader, &out))
+		require.NoError(t, runGraderEval(context.Background(), graderEvalOptions{casesPath: cases, versions: []string{"v1"}, runs: 1, concurrency: 1}, newFakeGrader, &out))
 		assert.Contains(t, out.String(), "Every version graded every case as expected.")
 	})
 
@@ -190,20 +230,21 @@ func TestRunGraderEval(t *testing.T) {
 			opts    graderEvalOptions
 			wantErr string
 		}{
-			{name: "unknown version fails before grading", opts: graderEvalOptions{casesPath: cases, versions: []string{"v1", "v9"}, runs: 1}, wantErr: `prompt version v9: unknown prompt version "v9"`},
-			{name: "no version", opts: graderEvalOptions{casesPath: cases, runs: 1}, wantErr: "--prompts names no version"},
+			{name: "unknown version fails before grading", opts: graderEvalOptions{casesPath: cases, versions: []string{"v1", "v9"}, runs: 1, concurrency: 1}, wantErr: `prompt version v9: unknown prompt version "v9"`},
+			{name: "no version", opts: graderEvalOptions{casesPath: cases, runs: 1, concurrency: 1}, wantErr: "--prompts names no version"},
+			{name: "no concurrency", opts: graderEvalOptions{casesPath: cases, versions: []string{"v1"}, runs: 1}, wantErr: "--concurrency must be at least 1"},
 			{name: "no runs", opts: graderEvalOptions{casesPath: cases, versions: []string{"v1"}}, wantErr: "--runs must be at least 1"},
-			{name: "missing file", opts: graderEvalOptions{casesPath: filepath.Join(t.TempDir(), "none.yml"), versions: []string{"v1"}, runs: 1}, wantErr: "read case file"},
-			{name: "empty file", opts: graderEvalOptions{casesPath: writeCases(t, "[]"), versions: []string{"v1"}, runs: 1}, wantErr: "has no cases"},
+			{name: "missing file", opts: graderEvalOptions{casesPath: filepath.Join(t.TempDir(), "none.yml"), versions: []string{"v1"}, runs: 1, concurrency: 1}, wantErr: "read case file"},
+			{name: "empty file", opts: graderEvalOptions{casesPath: writeCases(t, "[]"), versions: []string{"v1"}, runs: 1, concurrency: 1}, wantErr: "has no cases"},
 			{name: "no recorded answers to grade", opts: graderEvalOptions{
 				loadRecorded: func(context.Context) ([]quiz.EvalCase, error) { return nil, nil },
-				source:       "the recorded answers of my-handle", versions: []string{"v1"}, runs: 1,
+				source:       "the recorded answers of my-handle", versions: []string{"v1"}, runs: 1, concurrency: 1,
 			}, wantErr: "the recorded answers of my-handle include no answers to grade"},
 			{name: "recorded answers can't be read", opts: graderEvalOptions{
 				loadRecorded: func(context.Context) ([]quiz.EvalCase, error) { return nil, errors.New("connection refused") },
-				source:       "the recorded answers of my-handle", versions: []string{"v1"}, runs: 1,
+				source:       "the recorded answers of my-handle", versions: []string{"v1"}, runs: 1, concurrency: 1,
 			}, wantErr: "read the recorded answers of my-handle: connection refused"},
-			{name: "invalid case", opts: graderEvalOptions{casesPath: writeCases(t, "- quiz_type: standard\n  expression: x\n  meaning: y\n"), versions: []string{"v1"}, runs: 1}, wantErr: `case 1 ("x"): expected (true or false) is missing`},
+			{name: "invalid case", opts: graderEvalOptions{casesPath: writeCases(t, "- quiz_type: standard\n  expression: x\n  meaning: y\n"), versions: []string{"v1"}, runs: 1, concurrency: 1}, wantErr: `case 1 ("x"): expected (true or false) is missing`},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
@@ -314,7 +355,7 @@ func TestExampleCaseFiles(t *testing.T) {
 	for _, file := range files {
 		t.Run(filepath.Base(file), func(t *testing.T) {
 			var out bytes.Buffer
-			err := runGraderEval(context.Background(), graderEvalOptions{casesPath: file, provider: "mock", model: "mock", versions: []string{"mock"}, runs: 1, json: true},
+			err := runGraderEval(context.Background(), graderEvalOptions{casesPath: file, provider: "mock", model: "mock", versions: []string{"mock"}, runs: 1, concurrency: 1, json: true},
 				func(string) (inference.Client, error) { return mock.NewClient(), nil }, &out)
 			require.NoError(t, err)
 			var report graderReport
