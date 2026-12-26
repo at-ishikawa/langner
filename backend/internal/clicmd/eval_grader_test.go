@@ -14,7 +14,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/inference"
+	"github.com/at-ishikawa/langner/internal/inference/factory"
 	"github.com/at-ishikawa/langner/internal/inference/mock"
 	"github.com/at-ishikawa/langner/internal/learning"
 	"github.com/at-ishikawa/langner/internal/quiz"
@@ -229,6 +231,9 @@ func TestEvalGraderCommand_APIKey(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// Not signed in: the model is the provider's default, with no lookup.
+			withTempConfigHome(t)
+			t.Setenv("LANGNER_TOKEN", "")
 			t.Setenv("OPENAI_API_KEY", "")
 			t.Setenv("GEMINI_API_KEY", "")
 			cmd := newEvalGraderCommand()
@@ -252,6 +257,8 @@ func TestEvalGraderCommand_APIKey(t *testing.T) {
 	})
 
 	t.Run("an unknown prompt version fails before any request", func(t *testing.T) {
+		withTempConfigHome(t)
+		t.Setenv("LANGNER_TOKEN", "")
 		t.Setenv("OPENAI_API_KEY", "sk-test")
 		cmd := newEvalGraderCommand()
 		cmd.SetArgs([]string{"--cases", cases, "--prompts", "v1,v9"})
@@ -259,6 +266,41 @@ func TestEvalGraderCommand_APIKey(t *testing.T) {
 		cmd.SetErr(&bytes.Buffer{})
 		assert.ErrorContains(t, cmd.Execute(), `prompt version v9: unknown prompt version "v9" (known: v1)`)
 	})
+}
+
+func TestGraderModel(t *testing.T) {
+	saved := []auth.CredentialMeta{
+		{Provider: "gemini", Model: "gemini-saved", IsPrimary: true},
+		{Provider: "openai", Model: "gpt-saved"},
+	}
+	tests := []struct {
+		name        string
+		saved       []auth.CredentialMeta
+		learner     string
+		provider    string
+		providerSet bool
+		model       string
+		modelSet    bool
+		want        [3]string
+	}{
+		{name: "the learner's primary provider and its model", saved: saved, learner: "my-handle", provider: "openai",
+			want: [3]string{"gemini", "gemini-saved", "from my-handle's Settings"}},
+		{name: "--provider picks the learner's model of that provider", saved: saved, learner: "my-handle", provider: "openai", providerSet: true,
+			want: [3]string{"openai", "gpt-saved", "from my-handle's Settings"}},
+		{name: "--model wins", saved: saved, learner: "my-handle", provider: "openai", model: "gpt-flag", modelSet: true,
+			want: [3]string{"gemini", "gpt-flag", "from --model"}},
+		{name: "a saved provider with no model falls back to the default", saved: []auth.CredentialMeta{{Provider: "openai", IsPrimary: true}},
+			learner: "my-handle", provider: "openai",
+			want: [3]string{"openai", factory.DefaultModel("openai"), "the provider's default: my-handle has no openai model saved in Settings"}},
+		{name: "no learner: the provider's default", provider: "openai",
+			want: [3]string{"openai", factory.DefaultModel("openai"), "the provider's default"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, m, from := graderModel(tt.saved, tt.learner, tt.provider, tt.providerSet, tt.model, tt.modelSet)
+			assert.Equal(t, tt.want, [3]string{p, m, from})
+		})
+	}
 }
 
 // TestExampleCaseFiles grades every shipped case file under examples/grader-eval

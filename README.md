@@ -263,6 +263,11 @@ well the grader agrees with you:
   one `langner whoami` shows). Pass `--user <username or id>` to choose
   another learner. They read the database in your langner-admin config, so
   sign in to the server that uses that same database.
+- `eval grader` grades with the AI provider and model saved in that learner's
+  **Settings** (the primary provider), unless you pass `--provider` /
+  `--model`; with nothing saved it uses the provider's default. It prints the
+  model it uses. The API key still comes from `OPENAI_API_KEY` /
+  `GEMINI_API_KEY`, for whichever provider that is.
 
 ## License
 

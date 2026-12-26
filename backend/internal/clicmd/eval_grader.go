@@ -9,9 +9,11 @@ import (
 	"os"
 	"strings"
 
+	"github.com/jmoiron/sqlx"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 
+	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/inference"
 	"github.com/at-ishikawa/langner/internal/inference/factory"
 	"github.com/at-ishikawa/langner/internal/inference/openai"
@@ -51,8 +53,11 @@ matcher), and report per version: accuracy, false accepts, false rejects and
 cases whose verdict flips between runs; then every case the versions disagree
 on or get wrong.
 
-The API key comes from OPENAI_API_KEY or GEMINI_API_KEY. The exit status is 0
-whenever the cases were graded: the results are information, not a pass/fail.
+The API key comes from OPENAI_API_KEY or GEMINI_API_KEY. The provider and
+model are --provider and --model, or else the learner's own Settings (their
+primary provider and its saved model), or else the provider's default; the
+command says which it used. The exit status is 0 whenever the cases were
+graded: the results are information, not a pass/fail.
 
 Without --cases, it grades a learner's recorded answers straight from the
 database (read-only), picked and labelled exactly as 'eval export' would write
@@ -75,32 +80,51 @@ the cases.`,
 			if recorded.since, err = parseSince(since); err != nil {
 				return err
 			}
-			envName, ok := apiKeyEnv[provider]
-			if !ok {
+			providerSet, modelSet := cmd.Flags().Changed("provider"), cmd.Flags().Changed("model")
+			if _, ok := apiKeyEnv[provider]; !ok {
 				return fmt.Errorf("--provider must be one of %s", strings.Join(inference.AvailableProviders(), ", "))
 			}
+			ctx, stderr := cmd.Context(), cmd.ErrOrStderr()
+
+			// The learner: whose answers are graded (required without --cases)
+			// and whose Settings pick the model when no flag does.
+			var learner string
+			var db *sqlx.DB
+			if opts.casesPath == "" || !providerSet || !modelSet {
+				var userID int64
+				learner, userID, db, err = openLearner(ctx, user, stderr)
+				switch {
+				case err != nil && opts.casesPath == "":
+					return err
+				case err != nil:
+					learner = ""
+					if _, err := fmt.Fprintf(stderr, "Not using a learner's model settings: %v\n", err); err != nil {
+						return err
+					}
+				default:
+					defer func() { _ = db.Close() }()
+					recorded.userID = userID
+				}
+			}
+			var saved []auth.CredentialMeta
+			if db != nil && (!providerSet || !modelSet) {
+				if saved, err = auth.NewCredentialsRepository(db, nil).ListCredentials(ctx, recorded.userID); err != nil {
+					return fmt.Errorf("read %s's model settings: %w", learner, err)
+				}
+			}
+			provider, model, from := graderModel(saved, learner, provider, providerSet, model, modelSet)
+			if _, err := fmt.Fprintf(stderr, "Model: %s %s (%s)\n", provider, model, from); err != nil {
+				return err
+			}
+			envName := apiKeyEnv[provider]
 			apiKey := os.Getenv(envName)
 			if apiKey == "" {
 				return fmt.Errorf("%s is not set: export the %s API key to grade with %s", envName, provider, provider)
 			}
-			if model == "" {
-				model = factory.DefaultModel(provider)
-			}
 			opts.provider, opts.model = provider, model
 			if opts.casesPath == "" {
-				if user, err = learnerOrSignedIn(cmd.Context(), user, cmd.ErrOrStderr()); err != nil {
-					return err
-				}
-				_, db, err := openConfigAndDB()
-				if err != nil {
-					return err
-				}
-				defer func() { _ = db.Close() }()
-				if recorded.userID, err = resolveUser(cmd.Context(), db, user); err != nil {
-					return err
-				}
 				repo := learning.NewDBAnswerGradeRepository(db)
-				opts.source = recordedSource(user, since, recorded.overriddenOnly)
+				opts.source = recordedSource(learner, since, recorded.overriddenOnly)
 				opts.loadRecorded = func(ctx context.Context) ([]quiz.EvalCase, error) {
 					return recordedCases(ctx, repo, recorded)
 				}
@@ -120,12 +144,52 @@ the cases.`,
 	cmd.Flags().StringVar(&user, "user", "", "whose recorded answers to grade when there is no --cases: a username or a user id (default: the user 'langner login' is signed in as)")
 	cmd.Flags().StringVar(&since, "since", "", "recorded answers only: those recorded on or after this date (YYYY-MM-DD)")
 	cmd.Flags().BoolVar(&recorded.overriddenOnly, "overridden-only", false, "recorded answers only: those the learner marked correct or incorrect")
-	cmd.Flags().StringVar(&provider, "provider", inference.ProviderOpenAI, "LLM provider: "+strings.Join(inference.AvailableProviders(), " or "))
-	cmd.Flags().StringVar(&model, "model", "", "model name (default: the provider's default model)")
+	cmd.Flags().StringVar(&provider, "provider", inference.ProviderOpenAI, "LLM provider: "+strings.Join(inference.AvailableProviders(), " or ")+" (default: the learner's primary provider in Settings, else openai)")
+	cmd.Flags().StringVar(&model, "model", "", "model name (default: the learner's model for the provider in Settings, else the provider's default)")
 	cmd.Flags().StringVar(&prompts, "prompts", openai.DefaultPromptVersion, "comma-separated prompt versions to compare (known: "+strings.Join(openai.PromptVersions(), ", ")+")")
 	cmd.Flags().IntVar(&opts.runs, "runs", 1, "how many times each case is graded with each version")
 	cmd.Flags().BoolVar(&opts.json, "json", false, "write a machine-readable JSON report")
 	return cmd
+}
+
+// openLearner resolves the learner (user, or the one 'langner login' is
+// signed in as) in the configured database. The caller closes db.
+func openLearner(ctx context.Context, user string, stderr io.Writer) (string, int64, *sqlx.DB, error) {
+	learner, err := learnerOrSignedIn(ctx, user, stderr)
+	if err != nil {
+		return "", 0, nil, err
+	}
+	_, db, err := openConfigAndDB()
+	if err != nil {
+		return "", 0, nil, err
+	}
+	userID, err := resolveUser(ctx, db, learner)
+	if err != nil {
+		_ = db.Close()
+		return "", 0, nil, err
+	}
+	return learner, userID, db, nil
+}
+
+// graderModel picks the provider and model to grade with: a flag wins, else
+// the learner's saved Settings (saved lists the primary provider first), else
+// the provider's default. from says where the model came from.
+func graderModel(saved []auth.CredentialMeta, learner, provider string, providerSet bool, model string, modelSet bool) (string, string, string) {
+	if !providerSet && len(saved) > 0 {
+		provider = saved[0].Provider
+	}
+	if modelSet {
+		return provider, model, "from --model"
+	}
+	for _, c := range saved {
+		if c.Provider == provider && c.Model != "" {
+			return provider, c.Model, fmt.Sprintf("from %s's Settings", learner)
+		}
+	}
+	if learner == "" {
+		return provider, factory.DefaultModel(provider), "the provider's default"
+	}
+	return provider, factory.DefaultModel(provider), fmt.Sprintf("the provider's default: %s has no %s model saved in Settings", learner, provider)
 }
 
 func splitVersions(s string) []string {
