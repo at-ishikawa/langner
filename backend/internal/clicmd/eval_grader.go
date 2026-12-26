@@ -15,6 +15,7 @@ import (
 	"github.com/at-ishikawa/langner/internal/inference"
 	"github.com/at-ishikawa/langner/internal/inference/factory"
 	"github.com/at-ishikawa/langner/internal/inference/openai"
+	"github.com/at-ishikawa/langner/internal/learning"
 	"github.com/at-ishikawa/langner/internal/quiz"
 )
 
@@ -38,7 +39,8 @@ var apiKeyEnv = map[string]string{
 
 func newEvalGraderCommand() *cobra.Command {
 	var opts graderEvalOptions
-	var provider, model, prompts string
+	var provider, model, prompts, user, since string
+	recorded := exportCasesOptions{pageSize: exportPageSize}
 	cmd := &cobra.Command{
 		Use:   "grader",
 		Short: "Grade a case file with each prompt version and compare the verdicts",
@@ -50,12 +52,28 @@ cases whose verdict flips between runs; then every case the versions disagree
 on or get wrong.
 
 The API key comes from OPENAI_API_KEY or GEMINI_API_KEY. The exit status is 0
-whenever the cases were graded: the results are information, not a pass/fail.`,
+whenever the cases were graded: the results are information, not a pass/fail.
+
+Instead of a case file, --user grades a learner's recorded answers straight
+from the database (read-only), picked and labelled exactly as 'eval export'
+would write them (--since and --overridden-only narrow them the same way). No
+file is written. Export them instead to keep a fixed set to compare later or
+to edit the cases.`,
 		Example: `  langner-admin eval grader --cases examples/grader-eval/meaning.yml
-  langner-admin eval grader --cases cases.yml --provider gemini --prompts v1,v2 --runs 3 --json`,
+  langner-admin eval grader --cases cases.yml --provider gemini --prompts v1,v2 --runs 3 --json
+  langner-admin eval grader --user my-handle --since 2026-12-01 --prompts v1,v2`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if opts.casesPath == "" {
-				return errors.New("--cases is required")
+			switch {
+			case opts.casesPath == "" && user == "":
+				return errors.New("--cases or --user is required")
+			case opts.casesPath != "" && user != "":
+				return errors.New("--cases and --user cannot be used together: grade a case file or a learner's recorded answers")
+			case user == "" && (since != "" || recorded.overriddenOnly):
+				return errors.New("--since and --overridden-only need --user")
+			}
+			var err error
+			if recorded.since, err = parseSince(since); err != nil {
+				return err
 			}
 			envName, ok := apiKeyEnv[provider]
 			if !ok {
@@ -69,6 +87,21 @@ whenever the cases were graded: the results are information, not a pass/fail.`,
 				model = factory.DefaultModel(provider)
 			}
 			opts.provider, opts.model = provider, model
+			if user != "" {
+				_, db, err := openConfigAndDB()
+				if err != nil {
+					return err
+				}
+				defer func() { _ = db.Close() }()
+				if recorded.userID, err = resolveUser(cmd.Context(), db, user); err != nil {
+					return err
+				}
+				repo := learning.NewDBAnswerGradeRepository(db)
+				opts.source = recordedSource(user, since, recorded.overriddenOnly)
+				opts.loadRecorded = func(ctx context.Context) ([]quiz.EvalCase, error) {
+					return recordedCases(ctx, repo, recorded)
+				}
+			}
 			opts.versions = splitVersions(prompts)
 			newClient := func(version string) (inference.Client, error) {
 				opt, err := openai.WithPromptVersion(version)
@@ -81,6 +114,9 @@ whenever the cases were graded: the results are information, not a pass/fail.`,
 		},
 	}
 	cmd.Flags().StringVar(&opts.casesPath, "cases", "", "case file to grade (YAML list of cases)")
+	cmd.Flags().StringVar(&user, "user", "", "grade this learner's recorded answers instead of a case file: a username or a user id")
+	cmd.Flags().StringVar(&since, "since", "", "with --user: only answers recorded on or after this date (YYYY-MM-DD)")
+	cmd.Flags().BoolVar(&recorded.overriddenOnly, "overridden-only", false, "with --user: only answers the learner marked correct or incorrect")
 	cmd.Flags().StringVar(&provider, "provider", inference.ProviderOpenAI, "LLM provider: "+strings.Join(inference.AvailableProviders(), " or "))
 	cmd.Flags().StringVar(&model, "model", "", "model name (default: the provider's default model)")
 	cmd.Flags().StringVar(&prompts, "prompts", openai.DefaultPromptVersion, "comma-separated prompt versions to compare (known: "+strings.Join(openai.PromptVersions(), ", ")+")")
@@ -101,11 +137,15 @@ func splitVersions(s string) []string {
 
 type graderEvalOptions struct {
 	casesPath string
-	provider  string
-	model     string
-	versions  []string
-	runs      int
-	json      bool
+	// loadRecorded, when set, reads the cases (a learner's recorded answers)
+	// instead of casesPath; source names them in the report.
+	loadRecorded func(context.Context) ([]quiz.EvalCase, error)
+	source       string
+	provider     string
+	model        string
+	versions     []string
+	runs         int
+	json         bool
 }
 
 // loadEvalCases reads and validates a case file.
@@ -121,15 +161,54 @@ func loadEvalCases(path string) ([]quiz.EvalCase, error) {
 	if len(cases) == 0 {
 		return nil, fmt.Errorf("case file %s has no cases", path)
 	}
-	for i, c := range cases {
-		if err := c.Validate(); err != nil {
-			return nil, fmt.Errorf("case file %s: case %d (%q): %w", path, i+1, c.Expression, err)
-		}
+	if err := validateEvalCases(cases); err != nil {
+		return nil, fmt.Errorf("case file %s: %w", path, err)
 	}
 	return cases, nil
 }
 
-// runGraderEval grades the case file with every version (newClient builds the
+// validateEvalCases checks every case, naming the first invalid one.
+func validateEvalCases(cases []quiz.EvalCase) error {
+	for i, c := range cases {
+		if err := c.Validate(); err != nil {
+			return fmt.Errorf("case %d (%q): %w", i+1, c.Expression, err)
+		}
+	}
+	return nil
+}
+
+// recordedSource names a learner's recorded answers in the report.
+func recordedSource(user, since string, overriddenOnly bool) string {
+	s := fmt.Sprintf("the recorded answers of %s", user)
+	if since != "" {
+		s += " since " + since
+	}
+	if overriddenOnly {
+		s += " (marked by the learner only)"
+	}
+	return s
+}
+
+// loadCases returns the cases to grade and what they are, for the report.
+func (o graderEvalOptions) loadCases(ctx context.Context) ([]quiz.EvalCase, string, error) {
+	if o.loadRecorded == nil {
+		cases, err := loadEvalCases(o.casesPath)
+		return cases, o.casesPath, err
+	}
+	cases, err := o.loadRecorded(ctx)
+	if err != nil {
+		return nil, "", fmt.Errorf("read %s: %w", o.source, err)
+	}
+	if len(cases) == 0 {
+		return nil, "", fmt.Errorf("%s include no answers to grade", o.source)
+	}
+	if err := validateEvalCases(cases); err != nil {
+		return nil, "", fmt.Errorf("%s: %w", o.source, err)
+	}
+	return cases, o.source, nil
+}
+
+// runGraderEval grades the cases with every version (newClient builds the
 // grader of a version) opts.runs times and writes the report to out. Every
 // version's client is built before anything is graded, so an unknown version
 // fails at once.
@@ -140,7 +219,7 @@ func runGraderEval(ctx context.Context, opts graderEvalOptions, newClient func(v
 	if opts.runs < 1 {
 		return fmt.Errorf("--runs must be at least 1, got %d", opts.runs)
 	}
-	cases, err := loadEvalCases(opts.casesPath)
+	cases, source, err := opts.loadCases(ctx)
 	if err != nil {
 		return err
 	}
@@ -151,7 +230,7 @@ func runGraderEval(ctx context.Context, opts graderEvalOptions, newClient func(v
 		}
 	}
 
-	report := graderReport{Provider: opts.provider, Model: opts.model, CasesFile: opts.casesPath, Runs: opts.runs, Cases: len(cases)}
+	report := graderReport{Provider: opts.provider, Model: opts.model, Source: source, Runs: opts.runs, Cases: len(cases)}
 	// verdicts[v][run][case]
 	verdicts := make([][][]quiz.GradeResult, len(opts.versions))
 	for vi, v := range opts.versions {
@@ -175,13 +254,13 @@ func runGraderEval(ctx context.Context, opts graderEvalOptions, newClient func(v
 
 // graderReport is the result of an evaluation (the --json output).
 type graderReport struct {
-	Provider  string           `json:"provider"`
-	Model     string           `json:"model"`
-	CasesFile string           `json:"cases_file"`
-	Cases     int              `json:"cases"`
-	Runs      int              `json:"runs"`
-	Versions  []versionSummary `json:"versions"`
-	Findings  []caseFinding    `json:"findings"`
+	Provider string           `json:"provider"`
+	Model    string           `json:"model"`
+	Source   string           `json:"source"`
+	Cases    int              `json:"cases"`
+	Runs     int              `json:"runs"`
+	Versions []versionSummary `json:"versions"`
+	Findings []caseFinding    `json:"findings"`
 }
 
 // versionSummary counts the verdicts of one prompt version over every run.
@@ -298,7 +377,7 @@ func runLabel(version string, run, runs int) string {
 // writeGraderReport writes the human-readable report.
 func writeGraderReport(out io.Writer, r graderReport) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Grader evaluation: %d cases from %s, %s %s, %d run(s) per version\n\n", r.Cases, r.CasesFile, r.Provider, r.Model, r.Runs)
+	fmt.Fprintf(&b, "Grader evaluation: %d cases from %s, %s %s, %d run(s) per version\n\n", r.Cases, r.Source, r.Provider, r.Model, r.Runs)
 	b.WriteString("Accuracy, false accepts and false rejects count every verdict of every run; flips count the cases whose verdict changed between runs.\n\n")
 	fmt.Fprintf(&b, "%-10s %9s %14s %14s %6s\n", "version", "accuracy", "false accepts", "false rejects", "flips")
 	for _, v := range r.Versions {

@@ -249,9 +249,16 @@ well the grader agrees with you:
   writes a learner's saved answers as a case file, each expecting the answer's
   final verdict (your Mark as correct / incorrect when you used it). Add
   `--overridden-only` for just the answers you marked, or `--since YYYY-MM-DD`.
+  Answers with nothing to grade ("Don't know", empty answers) and words with
+  no meaning in the notebook are left out.
   **The export contains your own answers and notebook content: keep it
   private.** Write it outside the repository or into `grader-eval-private/`,
   which git ignores.
+- **`langner-admin eval grader --user <username or id>`** grades your saved
+  answers straight from the database instead of a case file, picked and
+  labelled exactly as the export would (`--since` and `--overridden-only`
+  work the same way), without writing any file. Export them instead when you
+  want a fixed set to compare again later, or to edit the cases.
 
 ## License
 

@@ -37,8 +37,8 @@ func newEvalExportCommand() *cobra.Command {
 'langner-admin eval grader'. Each case's expected verdict is the final verdict
 of the answer: the learner's Mark as correct / incorrect when they used it,
 else the verdict the answer was saved with. Answers with nothing to grade —
-"Don't know", empty answers, and Roots families none of whose groups matched —
-are left out.
+"Don't know", empty answers, Roots families none of whose groups matched, and
+words with no meaning in the notebook — are left out.
 
 The file holds the learner's own answers and notebook content: it is PRIVATE
 and must never be committed. --out is required; write it outside the
@@ -52,12 +52,9 @@ repository, or into grader-eval-private/, which .gitignore excludes.`,
 			if outPath == "" {
 				return errors.New("--out is required: the export is private, so name a file outside the repository or in grader-eval-private/")
 			}
-			if since != "" {
-				t, err := time.Parse("2006-01-02", since)
-				if err != nil {
-					return fmt.Errorf("--since must be YYYY-MM-DD: %w", err)
-				}
-				opts.since = t
+			var err error
+			if opts.since, err = parseSince(since); err != nil {
+				return err
 			}
 			_, db, err := openConfigAndDB()
 			if err != nil {
@@ -98,6 +95,18 @@ type exportCasesOptions struct {
 	pageSize       int
 }
 
+// parseSince parses a --since date (YYYY-MM-DD); empty is the zero time.
+func parseSince(since string) (time.Time, error) {
+	if since == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse("2006-01-02", since)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("--since must be YYYY-MM-DD: %w", err)
+	}
+	return t, nil
+}
+
 // resolveUser returns the id of the user named by a username or an id; a
 // number is taken as an id.
 func resolveUser(ctx context.Context, db *sqlx.DB, user string) (int64, error) {
@@ -121,35 +130,21 @@ func exportCases(ctx context.Context, repo learning.AnswerGradeRepository, opts 
 	if _, err := io.WriteString(w, exportFileHeader); err != nil {
 		return 0, fmt.Errorf("write case file: %w", err)
 	}
-	q := learning.AnswerGradeQuery{UserID: opts.userID, Since: opts.since, OverriddenOnly: opts.overriddenOnly, Limit: opts.pageSize}
 	written := 0
-	for {
-		page, err := repo.FindPage(ctx, q)
-		if err != nil {
-			return written, err
-		}
-		var cases []quiz.EvalCase
-		for _, g := range page {
-			if c, ok := evalCaseOf(g); ok {
-				cases = append(cases, c)
-			}
-		}
+	err := forEachRecordedCasePage(ctx, repo, opts, func(cases []quiz.EvalCase) error {
 		// Each page is a run of YAML list items; together they are one list.
-		if len(cases) > 0 {
-			data, err := yaml.Marshal(cases)
-			if err != nil {
-				return written, fmt.Errorf("encode cases: %w", err)
-			}
-			if _, err := w.Write(data); err != nil {
-				return written, fmt.Errorf("write case file: %w", err)
-			}
-			written += len(cases)
+		data, err := yaml.Marshal(cases)
+		if err != nil {
+			return fmt.Errorf("encode cases: %w", err)
 		}
-		if len(page) < q.Limit {
-			break
+		if _, err := w.Write(data); err != nil {
+			return fmt.Errorf("write case file: %w", err)
 		}
-		last := page[len(page)-1]
-		q.After = learning.AnswerGradeCursor{CreatedAt: last.CreatedAt, ID: last.ID}
+		written += len(cases)
+		return nil
+	})
+	if err != nil {
+		return written, err
 	}
 	if written == 0 {
 		if _, err := io.WriteString(w, "[]\n"); err != nil {
@@ -159,11 +154,56 @@ func exportCases(ctx context.Context, repo learning.AnswerGradeRepository, opts 
 	return written, nil
 }
 
+// recordedCases returns opts.userID's recorded answers as cases, the same
+// cases exportCases writes.
+func recordedCases(ctx context.Context, repo learning.AnswerGradeRepository, opts exportCasesOptions) ([]quiz.EvalCase, error) {
+	var all []quiz.EvalCase
+	err := forEachRecordedCasePage(ctx, repo, opts, func(cases []quiz.EvalCase) error {
+		all = append(all, cases...)
+		return nil
+	})
+	return all, err
+}
+
+// forEachRecordedCasePage reads opts.userID's recorded answers page by page
+// and calls fn with the cases of each page that has any.
+func forEachRecordedCasePage(ctx context.Context, repo learning.AnswerGradeRepository, opts exportCasesOptions, fn func([]quiz.EvalCase) error) error {
+	q := learning.AnswerGradeQuery{UserID: opts.userID, Since: opts.since, OverriddenOnly: opts.overriddenOnly, Limit: opts.pageSize}
+	for {
+		page, err := repo.FindPage(ctx, q)
+		if err != nil {
+			return err
+		}
+		var cases []quiz.EvalCase
+		for _, g := range page {
+			if c, ok := evalCaseOf(g); ok {
+				cases = append(cases, c)
+			}
+		}
+		if len(cases) > 0 {
+			if err := fn(cases); err != nil {
+				return err
+			}
+		}
+		if len(page) < q.Limit {
+			return nil
+		}
+		last := page[len(page)-1]
+		q.After = learning.AnswerGradeCursor{CreatedAt: last.CreatedAt, ID: last.ID}
+	}
+}
+
 // evalCaseOf is the case of a recorded answer, expected to get the answer's
-// final verdict. ok is false for an answer with nothing to grade.
+// final verdict. ok is false for an answer with nothing to grade or nothing
+// to grade it against.
 func evalCaseOf(g learning.AnswerGrade) (quiz.EvalCase, bool) {
 	switch g.GradedBy {
 	case learning.GradedBySkipped, learning.GradedByEmptyAnswer, learning.GradedByNoGroup:
+		return quiz.EvalCase{}, false
+	}
+	// A word with no meaning in the notebook gives a case nothing to be
+	// graded against (EvalCase.Validate rejects it).
+	if strings.TrimSpace(g.ReferenceMeaning) == "" {
 		return quiz.EvalCase{}, false
 	}
 	expected := g.FinalCorrect

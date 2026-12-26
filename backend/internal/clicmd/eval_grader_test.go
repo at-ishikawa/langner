@@ -9,12 +9,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/at-ishikawa/langner/internal/inference"
 	"github.com/at-ishikawa/langner/internal/inference/mock"
+	"github.com/at-ishikawa/langner/internal/learning"
+	"github.com/at-ishikawa/langner/internal/quiz"
 )
 
 // fakeGrader is a meaning grader whose verdict depends on its prompt version:
@@ -150,6 +153,29 @@ func TestRunGraderEval(t *testing.T) {
 		assert.NotContains(t, text, "#4 reverse")
 	})
 
+	t.Run("a learner's recorded answers instead of a case file", func(t *testing.T) {
+		day := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+		repo := &pagedGrades{grades: []learning.AnswerGrade{
+			{ID: 1, QuizType: "standard", Expression: "break the ice", ReferenceMeaning: "to make people feel relaxed",
+				Answer: "to ease the tension", GradedBy: "model", FinalCorrect: true, CreatedAt: day},
+			{ID: 2, QuizType: "standard", Expression: "cold feet", ReferenceMeaning: "nervousness", GradedBy: "skipped", CreatedAt: day},
+			{ID: 3, QuizType: "standard", Expression: "break the ice", ReferenceMeaning: "to make people feel relaxed",
+				Answer: "to crack frozen water", GradedBy: "model", CreatedAt: day},
+		}}
+		recorded := exportCasesOptions{userID: 9, pageSize: 2}
+		var out bytes.Buffer
+		err := runGraderEval(context.Background(), graderEvalOptions{
+			loadRecorded: func(ctx context.Context) ([]quiz.EvalCase, error) { return recordedCases(ctx, repo, recorded) },
+			source:       recordedSource("my-handle", "2026-12-01", true),
+			provider:     "openai", model: "gpt-test", versions: []string{"v1", "v2"}, runs: 1,
+		}, newFakeGrader, &out)
+		require.NoError(t, err)
+		text := out.String()
+		assert.Contains(t, text, "Grader evaluation: 2 cases from the recorded answers of my-handle since 2026-12-01 (marked by the learner only), openai gpt-test")
+		assert.Contains(t, text, `#2 standard "break the ice" — answer "to crack frozen water" — expected wrong`)
+		assert.Len(t, repo.queries, 2, "read page by page, like the export")
+	})
+
 	t.Run("every case as expected", func(t *testing.T) {
 		var out bytes.Buffer
 		require.NoError(t, runGraderEval(context.Background(), graderEvalOptions{casesPath: cases, versions: []string{"v1"}, runs: 1}, newFakeGrader, &out))
@@ -167,6 +193,14 @@ func TestRunGraderEval(t *testing.T) {
 			{name: "no runs", opts: graderEvalOptions{casesPath: cases, versions: []string{"v1"}}, wantErr: "--runs must be at least 1"},
 			{name: "missing file", opts: graderEvalOptions{casesPath: filepath.Join(t.TempDir(), "none.yml"), versions: []string{"v1"}, runs: 1}, wantErr: "read case file"},
 			{name: "empty file", opts: graderEvalOptions{casesPath: writeCases(t, "[]"), versions: []string{"v1"}, runs: 1}, wantErr: "has no cases"},
+			{name: "no recorded answers to grade", opts: graderEvalOptions{
+				loadRecorded: func(context.Context) ([]quiz.EvalCase, error) { return nil, nil },
+				source:       "the recorded answers of my-handle", versions: []string{"v1"}, runs: 1,
+			}, wantErr: "the recorded answers of my-handle include no answers to grade"},
+			{name: "recorded answers can't be read", opts: graderEvalOptions{
+				loadRecorded: func(context.Context) ([]quiz.EvalCase, error) { return nil, errors.New("connection refused") },
+				source:       "the recorded answers of my-handle", versions: []string{"v1"}, runs: 1,
+			}, wantErr: "read the recorded answers of my-handle: connection refused"},
 			{name: "invalid case", opts: graderEvalOptions{casesPath: writeCases(t, "- quiz_type: standard\n  expression: x\n  meaning: y\n"), versions: []string{"v1"}, runs: 1}, wantErr: `case 1 ("x"): expected (true or false) is missing`},
 		}
 		for _, tt := range tests {
@@ -188,7 +222,11 @@ func TestEvalGraderCommand_APIKey(t *testing.T) {
 		{name: "openai key missing", args: []string{"--cases", cases}, wantErr: "OPENAI_API_KEY is not set: export the openai API key to grade with openai"},
 		{name: "gemini key missing", args: []string{"--cases", cases, "--provider", "gemini"}, wantErr: "GEMINI_API_KEY is not set"},
 		{name: "unknown provider", args: []string{"--cases", cases, "--provider", "other"}, wantErr: "--provider must be one of openai, gemini"},
-		{name: "no case file", args: []string{}, wantErr: "--cases is required"},
+		{name: "no case file or user", args: []string{}, wantErr: "--cases or --user is required"},
+		{name: "case file and user", args: []string{"--cases", cases, "--user", "my-handle"}, wantErr: "--cases and --user cannot be used together"},
+		{name: "since without user", args: []string{"--cases", cases, "--since", "2026-12-01"}, wantErr: "--since and --overridden-only need --user"},
+		{name: "overridden-only without user", args: []string{"--cases", cases, "--overridden-only"}, wantErr: "--since and --overridden-only need --user"},
+		{name: "bad since", args: []string{"--user", "my-handle", "--since", "12/01"}, wantErr: "--since must be YYYY-MM-DD"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

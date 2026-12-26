@@ -51,15 +51,17 @@ func TestExportCases(t *testing.T) {
 		{ID: 6, QuizType: "root_family", Expression: "ducere", ReferenceMeaning: "to lead", GradedBy: "no_group", CreatedAt: day},
 		{ID: 7, QuizType: "reverse", Expression: "call it a day", ReferenceMeaning: "to stop working", Answer: "called it a day",
 			GradedBy: "matcher", GraderCorrect: true, GraderClassification: "same_word", GradedCorrect: true, FinalCorrect: true, CreatedAt: day},
+		{ID: 8, QuizType: "standard", Expression: "hit the road", Answer: "to leave", GradedBy: "model", GraderCorrect: true,
+			Provider: "openai", Model: "gpt-4o-mini", GradedCorrect: true, FinalCorrect: true, CreatedAt: day},
 	}
 	repo := &pagedGrades{grades: grades}
 	since := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	var out bytes.Buffer
 	n, err := exportCases(context.Background(), repo, exportCasesOptions{userID: 9, since: since, overriddenOnly: true, pageSize: 2}, &out)
 	require.NoError(t, err)
-	assert.Equal(t, 4, n, "Don't know, empty answers and unmatched Roots families have nothing to grade")
+	assert.Equal(t, 4, n, "Don't know, empty answers, unmatched Roots families and words with no meaning have nothing to grade")
 
-	require.Len(t, repo.queries, 4, "pages of 2 until a short page")
+	require.Len(t, repo.queries, 5, "pages of 2 until a short page")
 	for _, q := range repo.queries {
 		assert.Equal(t, int64(9), q.UserID)
 		assert.True(t, q.OverriddenOnly)
@@ -67,6 +69,7 @@ func TestExportCases(t *testing.T) {
 		assert.Equal(t, 2, q.Limit)
 	}
 	assert.Equal(t, learning.AnswerGradeCursor{CreatedAt: day, ID: 6}, repo.queries[3].After)
+	assert.Equal(t, learning.AnswerGradeCursor{CreatedAt: day, ID: 8}, repo.queries[4].After)
 
 	assert.Contains(t, out.String(), "# PRIVATE:")
 	var got []quiz.EvalCase
