@@ -114,6 +114,7 @@ func (f rootFamilyFixture) newHandler() (*quiz.Service, *QuizHandler) {
 	svc.SetNotebookACL(repos.ACL)
 	svc.SetRootFamilyRepository(repos.RootFamily)
 	svc.SetAnswerGradeRepository(repos.AnswerGrades)
+	svc.SetIntervalSchedules(repos.Intervals)
 	h := NewQuizHandler(svc)
 	h.SetNoteRepository(repos.Note)
 	return svc, h
