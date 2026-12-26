@@ -142,6 +142,28 @@ type GradeResult struct {
 	// other quiz type.
 	CorrectedSentence string
 	GrammarNote       string
+	// Grading is how the answer was graded, recorded with the saved attempt
+	// (answer_grades). Every grader fills it.
+	Grading Grading
+}
+
+// Grading is how one answer was graded: by the model, or by a deterministic
+// rule that settled it without asking the model (learning.GradedBy*).
+type Grading struct {
+	Answer string
+	// FirstAnswer is a Meaning → Word answer the grader called a synonym,
+	// before the learner's retry (Answer).
+	FirstAnswer string
+	By          string
+	// Correct, Classification and Reason are the grader's own verdict, before
+	// any app rule (a synonym accepted on retry) or text the app adds to the
+	// reason shown.
+	Correct        bool
+	Classification string
+	Reason         string
+	// Grader is the provider, model and prompt version when By is
+	// learning.GradedByModel.
+	Grader inference.GraderInfo
 }
 
 // NotFoundError is returned when a requested notebook does not exist.

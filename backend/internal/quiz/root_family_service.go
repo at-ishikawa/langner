@@ -431,6 +431,9 @@ type RootFamilyResult struct {
 	// Counted is true when the Roots quiz saved this result: the family is a
 	// target of the round. A companion's result is shown only.
 	Counted bool
+	// meaningGrading is how the typed meaning was graded, recorded with the
+	// saved attempt.
+	meaningGrading Grading
 }
 
 // RootFamilyLookAlikeResult is the feedback for one look-alike of a round.
@@ -534,35 +537,27 @@ func rootFamilyCanonicals(keys []learning.RootFamilyKey) []string {
 	return out
 }
 
-// rootFamilyMeaningGrade is the grade of one typed root meaning.
-type rootFamilyMeaningGrade struct {
-	correct bool
-	reason  string
-}
-
 // gradeRootFamilyMeanings grades the meaning typed for each family's matched
 // group with the lenient meaning grader (one request for the round). An empty
 // meaning, or a family with no matched group, is wrong without asking the
-// grader.
-func (s *Service) gradeRootFamilyMeanings(ctx context.Context, userID int64, families []RootFamily, matched []int, groups []RootFamilyGroup) ([]rootFamilyMeaningGrade, error) {
-	grades := make([]rootFamilyMeaningGrade, len(families))
+// grader. Each grade's Grading says which of these graded it.
+func (s *Service) gradeRootFamilyMeanings(ctx context.Context, userID int64, families []RootFamily, matched []int, groups []RootFamilyGroup) ([]GradeResult, error) {
+	grades := make([]GradeResult, len(families))
 	var asks []inference.Expression
 	var askFamily []int
 	for f, g := range matched {
-		grades[f] = rootFamilyMeaningGrade{reason: "No meaning was given for this group."}
 		if g < 0 {
-			grades[f].reason = "None of your groups matched this family."
+			const reason = "None of your groups matched this family."
+			grades[f] = GradeResult{Reason: reason, Grading: Grading{By: learning.GradedByNoGroup, Reason: reason}}
 			continue
 		}
 		answer := strings.TrimSpace(groups[g].Meaning)
 		if answer == "" {
+			const reason = "No meaning was given for this group."
+			grades[f] = GradeResult{Reason: reason, Grading: Grading{By: learning.GradedByEmptyAnswer, Reason: reason}}
 			continue
 		}
-		asks = append(asks, inference.Expression{
-			Expression:       fmt.Sprintf("%s (%s root)", families[f].Origin, families[f].Language),
-			Meaning:          answer,
-			ReferenceMeaning: families[f].Meaning,
-		})
+		asks = append(asks, rootMeaningAsk(families[f].Origin, families[f].Language, families[f].Meaning, answer))
 		askFamily = append(askFamily, f)
 	}
 	if len(asks) == 0 {
@@ -581,11 +576,22 @@ func (s *Service) gradeRootFamilyMeanings(ctx context.Context, userID int64, fam
 	if len(res.Answers) != len(asks) {
 		return nil, apperr.Errorf(apperr.RootFamilyGradeFailed, "grader returned %d answers for %d root meanings", len(res.Answers), len(asks))
 	}
+	grader := inference.DescribeGrader(client)
 	for i, f := range askFamily {
-		correct, reason, _ := extractAnswerResult(res.Answers[i])
-		grades[f] = rootFamilyMeaningGrade{correct: correct, reason: ensureActionableReason(correct, reason, families[f].Meaning)}
+		grades[f] = meaningGradeResult(res.Answers[i], asks[i].Meaning, families[f].Meaning, grader)
 	}
 	return grades, nil
+}
+
+// rootMeaningAsk is the meaning grader's question for the meaning answer typed
+// for a root: the origin named with its language, graded against the root's
+// stored meaning.
+func rootMeaningAsk(origin, language, meaning, answer string) inference.Expression {
+	return inference.Expression{
+		Expression:       fmt.Sprintf("%s (%s root)", origin, language),
+		Meaning:          answer,
+		ReferenceMeaning: meaning,
+	}
 }
 
 // gradeRootFamilyRound resolves a submitted round against catalog and grades
@@ -610,8 +616,9 @@ func (s *Service) gradeRootFamilyRound(ctx context.Context, userID int64, catalo
 			Family:          family,
 			MatchedGroup:    sorting.matched[f],
 			SortedCorrectly: sorting.sorted[f],
-			MeaningCorrect:  meanings[f].correct,
-			MeaningReason:   meanings[f].reason,
+			MeaningCorrect:  meanings[f].Correct,
+			MeaningReason:   meanings[f].Reason,
+			meaningGrading:  meanings[f].Grading,
 		}
 		if g := sorting.matched[f]; g >= 0 {
 			r.MeaningAnswer = strings.TrimSpace(sub.Groups[g].Meaning)
@@ -701,6 +708,7 @@ func (s *Service) SubmitRootFamilyRound(ctx context.Context, userID int64, sub R
 	}
 	for i, f := range saved {
 		result.Families[f].AttemptID = ids[i]
+		s.recordAnswerGrade(ctx, rootFamilyAnswerGrade(userID, result.Families[f], ids[i]))
 	}
 	return result, nil
 }

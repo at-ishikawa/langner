@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/at-ishikawa/langner/internal/inference"
+	"github.com/at-ishikawa/langner/internal/learning"
 	"github.com/at-ishikawa/langner/internal/notebook"
 )
 
@@ -150,7 +151,7 @@ func (s *Service) GradeSentenceAnswerBatch(ctx context.Context, userID int64, ca
 	reqIdx := make([]int, 0, len(cards))
 	for i := range cards {
 		if strings.TrimSpace(sentences[i]) == "" {
-			results[i] = emptyAnswerGrade()
+			results[i] = emptyAnswerGrade(sentences[i])
 			continue
 		}
 		reqs = append(reqs, inference.GradeSentenceRequest{
@@ -178,8 +179,9 @@ func (s *Service) GradeSentenceAnswerBatch(ctx context.Context, userID int64, ca
 	if len(graded) != len(reqs) {
 		return nil, fmt.Errorf("sentence grading returned %d results for %d sentences: %w", len(graded), len(reqs), inference.ErrMalformedResponse)
 	}
+	grader := inference.DescribeGrader(client)
 	for k, g := range graded {
-		results[reqIdx[k]] = sentenceGradeResult(g, reqs[k].Sentence)
+		results[reqIdx[k]] = sentenceGradeResult(g, reqs[k].Sentence, grader)
 	}
 	return results, nil
 }
@@ -197,7 +199,8 @@ func (s *Service) GradeSentenceAnswer(ctx context.Context, userID int64, card Ca
 // sentenceGradeResult turns a model grade into a GradeResult. Quality follows
 // the verdict (a miss is QualityWrong; a correct usage is 3–5, 4 when the model
 // gave none), and a missing correction means the sentence needed none.
-func sentenceGradeResult(g inference.GradeSentenceResponse, sentence string) GradeResult {
+// Grading keeps the model's verdict and grader.
+func sentenceGradeResult(g inference.GradeSentenceResponse, sentence string, grader inference.GraderInfo) GradeResult {
 	quality := g.Quality
 	switch {
 	case !g.Correct:
@@ -213,12 +216,14 @@ func sentenceGradeResult(g inference.GradeSentenceResponse, sentence string) Gra
 	if corrected == "" {
 		corrected = sentence
 	}
+	reason := strings.TrimSpace(g.Reason)
 	return GradeResult{
 		Correct:           g.Correct,
-		Reason:            strings.TrimSpace(g.Reason),
+		Reason:            reason,
 		Quality:           quality,
 		CorrectedSentence: corrected,
 		GrammarNote:       strings.TrimSpace(g.GrammarNote),
+		Grading:           Grading{Answer: sentence, By: learning.GradedByModel, Correct: g.Correct, Reason: reason, Grader: grader},
 	}
 }
 

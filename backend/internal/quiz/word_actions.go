@@ -637,6 +637,7 @@ func (s *Service) overrideAttempt(ctx context.Context, userID, attemptID int64, 
 	if err != nil {
 		return OverrideResult{}, fmt.Errorf("override learning log %d: %w", attemptID, err)
 	}
+	s.recordOverride(ctx, userID, learning.AttemptRef{LearningLogID: attemptID}, markCorrect)
 	return OverrideResult{
 		NextReviewDate:       res.NewNextReviewDate,
 		OriginalQuality:      res.OriginalQuality,
@@ -659,6 +660,7 @@ func (s *Service) undoOverrideAttempt(ctx context.Context, userID, attemptID int
 	if err != nil {
 		return false, "", fmt.Errorf("undo override learning log %d: %w", attemptID, err)
 	}
+	s.recordUndo(ctx, userID, learning.AttemptRef{LearningLogID: attemptID})
 	return res.NewQuality >= 3, res.NewNextReviewDate, nil
 }
 

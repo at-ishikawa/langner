@@ -13,6 +13,7 @@
 package gemini
 
 import (
+	"github.com/at-ishikawa/langner/internal/inference"
 	"github.com/at-ishikawa/langner/internal/inference/openai"
 )
 
@@ -22,6 +23,9 @@ const DefaultBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
 
 // NewClient builds an inference client that talks to Gemini through its
 // OpenAI-compatible endpoint, reusing the shared openai.Client implementation.
-func NewClient(apiKey, model string, retryAttempts uint) *openai.Client {
-	return openai.NewClient(apiKey, model, retryAttempts, openai.WithBaseURL(DefaultBaseURL))
+// opts are applied after the Gemini base URL and provider name (e.g.
+// openai.WithPromptVersion).
+func NewClient(apiKey, model string, retryAttempts uint, opts ...openai.Option) *openai.Client {
+	opts = append([]openai.Option{openai.WithBaseURL(DefaultBaseURL), openai.WithProvider(inference.ProviderGemini)}, opts...)
+	return openai.NewClient(apiKey, model, retryAttempts, opts...)
 }
