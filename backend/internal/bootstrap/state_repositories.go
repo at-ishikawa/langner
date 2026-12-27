@@ -52,6 +52,11 @@ type StateRepositories struct {
 	// non-nil only in DB mode. Nil makes playing a root fail with a coded
 	// error.
 	Pronunciation pronunciation.Repository
+	// Intervals resolves each user's review schedule (their own setting, else
+	// the quiz config default). Always non-nil; without a database every user
+	// gets the default. Installed on the quiz service so every interval it
+	// computes for a user uses that user's schedule.
+	Intervals *learning.IntervalSchedules
 }
 
 // BuildStateRepositories wires the user-state repositories the way
@@ -80,8 +85,9 @@ func BuildStateRepositories(notebooksCfg config.NotebooksConfig, quizCfg config.
 			defsDir = notebooksCfg.DefinitionsDirectories[0]
 		}
 		return StateRepositories{
-			Learning: learning.NewYAMLLearningRepository(notebooksCfg.LearningNotesDirectory, calculator),
-			Note:     notebook.NewYAMLNoteRepositoryWithDefsDir(defsDir),
+			Learning:  learning.NewYAMLLearningRepository(notebooksCfg.LearningNotesDirectory, calculator),
+			Note:      notebook.NewYAMLNoteRepositoryWithDefsDir(defsDir),
+			Intervals: learning.NewIntervalSchedules(nil, quizCfg),
 		}
 	}
 
@@ -111,5 +117,6 @@ func BuildStateRepositories(notebooksCfg config.NotebooksConfig, quizCfg config.
 		RootFamily:    learning.NewDBRootFamilyRepository(db),
 		AnswerGrades:  learning.NewDBAnswerGradeRepository(db),
 		Pronunciation: pronunciation.NewDBRepository(db),
+		Intervals:     learning.NewIntervalSchedules(db, quizCfg),
 	}
 }

@@ -138,6 +138,12 @@ const (
 	// QuizServiceGetPronunciationProcedure is the fully-qualified name of the QuizService's
 	// GetPronunciation RPC.
 	QuizServiceGetPronunciationProcedure = "/api.v1.QuizService/GetPronunciation"
+	// QuizServiceGetIntervalSettingsProcedure is the fully-qualified name of the QuizService's
+	// GetIntervalSettings RPC.
+	QuizServiceGetIntervalSettingsProcedure = "/api.v1.QuizService/GetIntervalSettings"
+	// QuizServiceUpdateIntervalSettingsProcedure is the fully-qualified name of the QuizService's
+	// UpdateIntervalSettings RPC.
+	QuizServiceUpdateIntervalSettingsProcedure = "/api.v1.QuizService/UpdateIntervalSettings"
 )
 
 // QuizServiceClient is a client for the api.v1.QuizService service.
@@ -240,6 +246,12 @@ type QuizServiceClient interface {
 	// stored audio with no key and no model call. Every failure is a coded
 	// error ("... (Error PRN-1xx)").
 	GetPronunciation(context.Context, *connect.Request[v1.GetPronunciationRequest]) (*connect.Response[v1.GetPronunciationResponse], error)
+	// Review schedule — the signed-in user's choice of how far apart reviews
+	// are (Settings). A user who never saved one follows the server default
+	// (quiz.algorithm / quiz.fixed_intervals). Changing it schedules future
+	// answers only; past answers keep the dates they were given.
+	GetIntervalSettings(context.Context, *connect.Request[v1.GetIntervalSettingsRequest]) (*connect.Response[v1.GetIntervalSettingsResponse], error)
+	UpdateIntervalSettings(context.Context, *connect.Request[v1.UpdateIntervalSettingsRequest]) (*connect.Response[v1.UpdateIntervalSettingsResponse], error)
 }
 
 // NewQuizServiceClient constructs a client for the api.v1.QuizService service. By default, it uses
@@ -469,6 +481,18 @@ func NewQuizServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(quizServiceMethods.ByName("GetPronunciation")),
 			connect.WithClientOptions(opts...),
 		),
+		getIntervalSettings: connect.NewClient[v1.GetIntervalSettingsRequest, v1.GetIntervalSettingsResponse](
+			httpClient,
+			baseURL+QuizServiceGetIntervalSettingsProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("GetIntervalSettings")),
+			connect.WithClientOptions(opts...),
+		),
+		updateIntervalSettings: connect.NewClient[v1.UpdateIntervalSettingsRequest, v1.UpdateIntervalSettingsResponse](
+			httpClient,
+			baseURL+QuizServiceUpdateIntervalSettingsProcedure,
+			connect.WithSchema(quizServiceMethods.ByName("UpdateIntervalSettings")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -510,6 +534,8 @@ type quizServiceClient struct {
 	overrideRootFamilyMeaning    *connect.Client[v1.OverrideRootFamilyMeaningRequest, v1.OverrideRootFamilyMeaningResponse]
 	undoRootFamilyOverride       *connect.Client[v1.UndoRootFamilyOverrideRequest, v1.UndoRootFamilyOverrideResponse]
 	getPronunciation             *connect.Client[v1.GetPronunciationRequest, v1.GetPronunciationResponse]
+	getIntervalSettings          *connect.Client[v1.GetIntervalSettingsRequest, v1.GetIntervalSettingsResponse]
+	updateIntervalSettings       *connect.Client[v1.UpdateIntervalSettingsRequest, v1.UpdateIntervalSettingsResponse]
 }
 
 // GetQuizOptions calls api.v1.QuizService.GetQuizOptions.
@@ -692,6 +718,16 @@ func (c *quizServiceClient) GetPronunciation(ctx context.Context, req *connect.R
 	return c.getPronunciation.CallUnary(ctx, req)
 }
 
+// GetIntervalSettings calls api.v1.QuizService.GetIntervalSettings.
+func (c *quizServiceClient) GetIntervalSettings(ctx context.Context, req *connect.Request[v1.GetIntervalSettingsRequest]) (*connect.Response[v1.GetIntervalSettingsResponse], error) {
+	return c.getIntervalSettings.CallUnary(ctx, req)
+}
+
+// UpdateIntervalSettings calls api.v1.QuizService.UpdateIntervalSettings.
+func (c *quizServiceClient) UpdateIntervalSettings(ctx context.Context, req *connect.Request[v1.UpdateIntervalSettingsRequest]) (*connect.Response[v1.UpdateIntervalSettingsResponse], error) {
+	return c.updateIntervalSettings.CallUnary(ctx, req)
+}
+
 // QuizServiceHandler is an implementation of the api.v1.QuizService service.
 type QuizServiceHandler interface {
 	GetQuizOptions(context.Context, *connect.Request[v1.GetQuizOptionsRequest]) (*connect.Response[v1.GetQuizOptionsResponse], error)
@@ -792,6 +828,12 @@ type QuizServiceHandler interface {
 	// stored audio with no key and no model call. Every failure is a coded
 	// error ("... (Error PRN-1xx)").
 	GetPronunciation(context.Context, *connect.Request[v1.GetPronunciationRequest]) (*connect.Response[v1.GetPronunciationResponse], error)
+	// Review schedule — the signed-in user's choice of how far apart reviews
+	// are (Settings). A user who never saved one follows the server default
+	// (quiz.algorithm / quiz.fixed_intervals). Changing it schedules future
+	// answers only; past answers keep the dates they were given.
+	GetIntervalSettings(context.Context, *connect.Request[v1.GetIntervalSettingsRequest]) (*connect.Response[v1.GetIntervalSettingsResponse], error)
+	UpdateIntervalSettings(context.Context, *connect.Request[v1.UpdateIntervalSettingsRequest]) (*connect.Response[v1.UpdateIntervalSettingsResponse], error)
 }
 
 // NewQuizServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -1017,6 +1059,18 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(quizServiceMethods.ByName("GetPronunciation")),
 		connect.WithHandlerOptions(opts...),
 	)
+	quizServiceGetIntervalSettingsHandler := connect.NewUnaryHandler(
+		QuizServiceGetIntervalSettingsProcedure,
+		svc.GetIntervalSettings,
+		connect.WithSchema(quizServiceMethods.ByName("GetIntervalSettings")),
+		connect.WithHandlerOptions(opts...),
+	)
+	quizServiceUpdateIntervalSettingsHandler := connect.NewUnaryHandler(
+		QuizServiceUpdateIntervalSettingsProcedure,
+		svc.UpdateIntervalSettings,
+		connect.WithSchema(quizServiceMethods.ByName("UpdateIntervalSettings")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/api.v1.QuizService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case QuizServiceGetQuizOptionsProcedure:
@@ -1091,6 +1145,10 @@ func NewQuizServiceHandler(svc QuizServiceHandler, opts ...connect.HandlerOption
 			quizServiceUndoRootFamilyOverrideHandler.ServeHTTP(w, r)
 		case QuizServiceGetPronunciationProcedure:
 			quizServiceGetPronunciationHandler.ServeHTTP(w, r)
+		case QuizServiceGetIntervalSettingsProcedure:
+			quizServiceGetIntervalSettingsHandler.ServeHTTP(w, r)
+		case QuizServiceUpdateIntervalSettingsProcedure:
+			quizServiceUpdateIntervalSettingsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1242,4 +1300,12 @@ func (UnimplementedQuizServiceHandler) UndoRootFamilyOverride(context.Context, *
 
 func (UnimplementedQuizServiceHandler) GetPronunciation(context.Context, *connect.Request[v1.GetPronunciationRequest]) (*connect.Response[v1.GetPronunciationResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.GetPronunciation is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) GetIntervalSettings(context.Context, *connect.Request[v1.GetIntervalSettingsRequest]) (*connect.Response[v1.GetIntervalSettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.GetIntervalSettings is not implemented"))
+}
+
+func (UnimplementedQuizServiceHandler) UpdateIntervalSettings(context.Context, *connect.Request[v1.UpdateIntervalSettingsRequest]) (*connect.Response[v1.UpdateIntervalSettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.QuizService.UpdateIntervalSettings is not implemented"))
 }
