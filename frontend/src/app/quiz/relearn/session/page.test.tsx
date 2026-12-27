@@ -520,7 +520,7 @@ describe("RelearnSessionPage", () => {
     expect(post).toHaveTextContent("to write");
     expect(post).toHaveTextContent("describe");
     expect(post).toHaveTextContent("inscribe");
-    expect(screen.getByText(/Etymology/)).toBeInTheDocument();
+    expect(screen.getByText(/Word roots — type each word/)).toBeInTheDocument();
 
     // Answer one word wrong → its pinned feedback shows the origin breakdown +
     // literal gloss (the etymology feedback), keyed to that word.

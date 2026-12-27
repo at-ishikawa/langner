@@ -3,11 +3,11 @@ Feature: Browse an etymology notebook
 
   Scenario: Open the Word Roots etymology notebook
     Given I am on the Learn page
-    When I switch to the "Etymology" tab
+    When I switch to the "Word roots" tab
     And I open the "Word Roots" notebook
-    # The etymology detail page header is literally "Etymology" — the
+    # The etymology detail page header is literally "Word roots" — the
     # notebook name is not shown in a heading; origins are listed as cards.
-    Then I see the heading "Etymology"
+    Then I see the heading "Word roots"
     And I see the origin "graph"
     And I see the origin "tele"
 

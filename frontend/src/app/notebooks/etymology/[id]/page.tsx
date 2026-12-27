@@ -93,6 +93,7 @@ import { FormsTable } from "@/components/FormsTable";
 import { ConceptCard } from "@/components/ConceptCard";
 import ExcludedRootFamilies from "@/components/ExcludedRootFamilies";
 import { RootPronounceButton, isSpokenPart } from "@/components/RootPronounceButton";
+import { WORD_ROOTS } from "@/lib/quizTypeLabels";
 
 type Tab = "origins" | "meanings";
 
@@ -607,7 +608,7 @@ function EtymologyNotebookPage() {
           </Link>
         </Box>
         <Box px={4} pb={3} textAlign="center">
-          <Heading size="md">Etymology</Heading>
+          <Heading size="md">{WORD_ROOTS}</Heading>
         </Box>
       </Box>
 

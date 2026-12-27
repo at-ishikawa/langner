@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Box, Heading, Spinner, Text, VStack } from "@chakra-ui/react";
 import { quizClient, type NotebookSummary } from "@/lib/client";
+import { WORD_ROOTS } from "@/lib/quizTypeLabels";
 
 type Tab = "vocabulary" | "journals" | "etymology";
 
 const TAB_LABELS: { key: Tab; label: string }[] = [
   { key: "vocabulary", label: "Vocabulary" },
   { key: "journals", label: "Journals" },
-  { key: "etymology", label: "Etymology" },
+  { key: "etymology", label: WORD_ROOTS },
 ];
 
 export default function LearnHubPage() {
