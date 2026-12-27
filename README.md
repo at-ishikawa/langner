@@ -248,6 +248,10 @@ well the grader agrees with you:
   (`--concurrency`, default 8; lower it if the provider rate-limits you). A
   request may take up to `--timeout` (default 3m); one that fails or times
   out is listed as an error and the rest of the evaluation still finishes.
+  The app grades with `v1`. `v2` is a stricter Meaning → Word grader to try
+  out: a multi-word answer counts only when it differs from the expression by
+  a tense, number, article, preposition or spelling slip (or a filled-in
+  "one's" / "someone"); adding a word or changing a fixed pronoun is wrong.
 - **A case file** is a YAML list; each case has `quiz_type` (`standard`,
   `reverse`, `sentence` or `root_family`), `expression`, `meaning`, `answer`,
   `expected` (`true` or `false`), and optionally `contexts`, `accepted_forms`,

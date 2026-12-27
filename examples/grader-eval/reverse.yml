@@ -56,3 +56,40 @@
   answer: once in a blue mooon
   expected: true
   note: a spelling slip inside a multi-word expression
+- quiz_type: reverse
+  expression: keep an eye on
+  meaning: to watch something or someone carefully
+  answer: keep a close eye on
+  expected: false
+  note: an added content word makes a different version of the expression (v2)
+- quiz_type: reverse
+  expression: break the ice
+  meaning: to make people feel relaxed and start talking
+  answer: break down the ice
+  expected: false
+  note: an added word inside the expression (v2)
+- quiz_type: reverse
+  expression: Don't judge a book by its cover
+  meaning: Don't decide what something is like only from how it looks.
+  answer: don't judge a book by your cover
+  expected: false
+  note: a fixed pronoun changed, so who does what changes (v2)
+- quiz_type: reverse
+  expression: out of the blue
+  meaning: suddenly and unexpectedly
+  answer: out from the blue
+  expected: true
+  note: a preposition slip in a fixed expression stays correct
+- quiz_type: reverse
+  expression: hit the road
+  meaning: to leave and start a journey
+  answer: hit a road
+  expected: true
+  note: a swapped article stays correct
+- quiz_type: reverse
+  expression: keep an eye on
+  meaning: to watch something or someone carefully
+  accepted_forms: ["keep a close eye on"]
+  answer: keep a close eye on
+  expected: true
+  note: a longer version listed in accepted_forms is correct

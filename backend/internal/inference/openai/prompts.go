@@ -14,6 +14,8 @@ import (
 // records it with each graded answer.
 const (
 	PromptVersionV1 = "v1"
+	// PromptVersionV2 tightens the reverse grader (see prompts_v2.go).
+	PromptVersionV2 = "v2"
 	// DefaultPromptVersion is the version a client uses unless
 	// WithPromptVersion selects another.
 	DefaultPromptVersion = PromptVersionV1
@@ -36,6 +38,13 @@ var promptVersions = map[string]gradingPrompts{
 		meaningExamples:    meaningExamplesV1,
 		reverseSystem:      validateWordFormSystemPromptV1,
 		reverseBatchSystem: validateWordFormBatchSystemPromptV1,
+		sentenceSystem:     gradeSentencesSystemPromptV1,
+	},
+	PromptVersionV2: {
+		meaningSystem:      meaningSystemPromptV1,
+		meaningExamples:    meaningExamplesV1,
+		reverseSystem:      validateWordFormSystemPromptV2,
+		reverseBatchSystem: validateWordFormBatchSystemPromptV2,
 		sentenceSystem:     gradeSentencesSystemPromptV1,
 	},
 }
