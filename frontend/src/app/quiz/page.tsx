@@ -31,7 +31,7 @@ import { useRootFamilyStore } from "@/store/rootFamilyStore";
 import RelearnStart from "@/components/RelearnStart";
 import GrammarStart from "@/components/GrammarStart";
 import { useSession } from "@/components/SessionProvider";
-import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTypeLabels";
+import { FREE_PRACTICE, MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTypeLabels";
 import { mixSession } from "@/lib/sessionMix";
 
 type Tab = "vocabulary" | "relearn" | "grammar";
@@ -81,7 +81,7 @@ type PartSelection = { notebookId: string; sectionTitles: string[] }[];
 
 const vocabularyModes: { key: VocabMode; title: string; description: string }[] = [
   { key: "words", title: "Notebook words", description: "Recall words from your notebooks" },
-  { key: "freeform", title: "Freeform", description: "Type any word and its meaning" },
+  { key: "freeform", title: FREE_PRACTICE, description: "Type any word and its meaning" },
 ];
 
 const partOptions: { key: Part; title: string; description: string }[] = [

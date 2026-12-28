@@ -14,6 +14,7 @@ import { RootPronounceButton } from "@/components/RootPronounceButton";
 import { YourAnswer } from "@/components/YourAnswer";
 import RelearnContext from "@/components/RelearnContext";
 import { responseTimeSince } from "@/lib/responseTime";
+import { WORD_ROOTS } from "@/lib/quizTypeLabels";
 
 // RelearnOriginPost presents ONE etymology origin the way the etymology family
 // card does: the origin (with its meaning) heads the screen, and every missed
@@ -201,7 +202,7 @@ export function RelearnOriginPost({
     <Box pb={{ base: selected ? 80 : 0, md: 0 }} maxW="100%">
       <Box display="flex" justifyContent="space-between" mb={2}>
         <Text fontSize="xs" color="brand.fg" fontWeight="medium">
-          Etymology — recall each word
+          {WORD_ROOTS} — type each word
         </Text>
         <Text fontSize="xs" color="fg.muted" aria-live="polite">
           {correctCount} / {orderedKeys.length} correct

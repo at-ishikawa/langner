@@ -41,7 +41,7 @@ Feature: Browse a vocabulary notebook
     Given I am on the "Idioms" notebook detail page
     When I open the "Common Idioms" story
     And I open the "break the ice" word card
-    And I check the "Standard" skip for "break the ice"
-    Then the "Standard" skip for "break the ice" is checked
-    When I uncheck the "Standard" skip for "break the ice"
-    Then the "Standard" skip for "break the ice" is not checked
+    And I check the "Word → Meaning" skip for "break the ice"
+    Then the "Word → Meaning" skip for "break the ice" is checked
+    When I uncheck the "Word → Meaning" skip for "break the ice"
+    Then the "Word → Meaning" skip for "break the ice" is not checked

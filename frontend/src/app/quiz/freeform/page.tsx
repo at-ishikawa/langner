@@ -17,6 +17,7 @@ import { PageShell } from "@/components/PageShell";
 import { BatchFeedback } from "@/components/BatchFeedback";
 import { freeformResultToItem } from "@/lib/quizResultItems";
 import { useQuizResultActions } from "@/lib/useQuizResultActions";
+import { FREE_PRACTICE } from "@/lib/quizTypeLabels";
 
 export default function FreeformQuizPage() {
   const router = useRouter();
@@ -133,7 +134,7 @@ export default function FreeformQuizPage() {
   };
 
   return (
-    <PageShell title="Freeform Quiz" maxW="xl">
+    <PageShell title={FREE_PRACTICE} maxW="xl">
       <Text mb={4} color="fg.muted">
         Type any word you&apos;re learning and its meaning
       </Text>

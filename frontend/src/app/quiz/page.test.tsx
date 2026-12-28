@@ -96,7 +96,7 @@ describe("QuizHubPage", () => {
     await waitFor(() => {
       expect(screen.getByText("Notebook words")).toBeInTheDocument();
     });
-    expect(screen.getByText("Freeform")).toBeInTheDocument();
+    expect(screen.getByText("Free practice")).toBeInTheDocument();
     // Standard and Reverse are directions of one option, not separate options.
     expect(screen.queryByText("Word → Meaning")).not.toBeInTheDocument();
     expect(screen.queryByText("Meaning → Word")).not.toBeInTheDocument();
@@ -133,7 +133,7 @@ describe("QuizHubPage", () => {
     await waitFor(() => {
       expect(screen.getByText("Quiz")).toBeInTheDocument();
       expect(screen.getByText("Notebook words")).toBeInTheDocument();
-      expect(screen.getByText("Freeform")).toBeInTheDocument();
+      expect(screen.getByText("Free practice")).toBeInTheDocument();
     });
   });
 });

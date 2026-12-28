@@ -6,7 +6,7 @@ import { WordDetailView } from "./WordDetailView";
 import { OriginBreakdown, type OriginPartDisplay } from "./OriginBreakdown";
 import { PronounceButton } from "./PronounceButton";
 import { ResultCardActions, type ResultAction } from "./ResultCardActions";
-import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTypeLabels";
+import { FREE_PRACTICE, MEANING_TO_WORD, WORD_ROOTS, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTypeLabels";
 import { SentenceFeedback, type ModelSentence } from "./SentenceFeedback";
 import { StatusChip, YourAnswer, type AnswerStatus } from "./YourAnswer";
 import { highlightExpression } from "@/lib/highlight";
@@ -70,7 +70,7 @@ export interface ResultItem {
 const QUIZ_TYPE_LABEL: Record<ResultQuizType, string> = {
   standard: WORD_TO_MEANING,
   reverse: MEANING_TO_WORD,
-  freeform: "Freeform",
+  freeform: FREE_PRACTICE,
   sentence: WORD_TO_SENTENCE,
 };
 
@@ -249,7 +249,7 @@ export function QuizResultCard({
           word's own note (how it got its meaning from its root) as written. */}
       {item.originBreakdown && item.originBreakdown.length > 0 && (
         <Box mb={2}>
-          <Text fontSize="xs" color="fg.muted" mb={1}>Etymology</Text>
+          <Text fontSize="xs" color="fg.muted" mb={1}>{WORD_ROOTS}</Text>
           <OriginBreakdown parts={item.originBreakdown} />
           {item.wordDetail?.note && (
             <Text data-testid="word-note" fontSize="sm" color="fg.muted" mt={1} whiteSpace="pre-wrap">

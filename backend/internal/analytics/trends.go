@@ -383,15 +383,16 @@ var quizTypeOrder = []string{
 	string(notebook.QuizTypeGrammar),
 }
 
-// quizTypeLabels are the user-facing names of the quiz types. The internal
+// quizTypeLabels are the user-facing names of the quiz types, the same names
+// the web app uses (frontend/src/lib/quizTypeLabels.ts). The internal
 // "notebook" (Standard), "reverse" and "sentence" types are named by what is
-// shown and what is typed.
+// shown and what is typed; "freeform" and "etymology_origin" in plain words.
 var quizTypeLabels = map[string]string{
 	string(notebook.QuizTypeNotebook):        "Word → Meaning",
 	string(notebook.QuizTypeReverse):         "Meaning → Word",
 	string(notebook.QuizTypeSentence):        "Word → Sentence",
-	string(notebook.QuizTypeFreeform):        "Freeform",
-	string(notebook.QuizTypeEtymologyOrigin): "Etymology",
+	string(notebook.QuizTypeFreeform):        "Free practice",
+	string(notebook.QuizTypeEtymologyOrigin): "Word roots",
 	string(notebook.QuizTypeGrammar):         "Grammar",
 }
 
