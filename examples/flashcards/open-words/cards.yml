@@ -1,0 +1,17 @@
+# Invented card. The meaning and origin come from alpha (the meaning's ref has
+# spaces), the first example from beta, the second is the author's own.
+- title: "Kitchen idioms"
+  date: 2025-03-01T00:00:00Z
+  cards:
+    - expression: "keep the kettle warm"
+      id: keep-the-kettle-warm
+      meaning: "to stay ready for something that may happen soon"
+      origin: "From keeping water near the boil so tea can be made at once."
+      sources:
+        meaning: "alpha:keep the kettle warm"
+        origin: "alpha:keep the kettle warm"
+      examples:
+        - text: "We kept the kettle warm all week in case the offer came through."
+          highlight: "kept the kettle warm"
+          source: beta
+        - "Mira keeps the kettle warm for her brother's visits."

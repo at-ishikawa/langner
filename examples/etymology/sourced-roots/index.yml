@@ -1,0 +1,14 @@
+# An etymology notebook whose origin meanings name their source (invented).
+id: sourced-roots
+kind: Etymology
+name: "Sourced Roots (attribution demo)"
+license: "CC BY-SA 4.0"
+license_url: "https://creativecommons.org/licenses/by-sa/4.0/"
+sources:
+  - id: alpha
+    name: Alpha Dictionary
+    url: "https://alpha.example.org/"
+    link: "https://alpha.example.org/wiki/{ref}"
+    license: "CC BY-SA 4.0"
+notebooks:
+  - ./origins.yml

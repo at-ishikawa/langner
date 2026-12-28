@@ -1,0 +1,18 @@
+# A definitions book with its own sources (invented placeholders). Each family
+# of a notebook declares its own sources; refs resolve only against them.
+id: sourced-words
+name: "Sourced Words (attribution demo)"
+license: "CC BY-SA 4.0"
+license_url: "https://creativecommons.org/licenses/by-sa/4.0/"
+sources:
+  - id: alpha
+    name: Alpha Dictionary
+    url: "https://alpha.example.org/"
+    link: "https://alpha.example.org/wiki/{ref}"
+    license: "CC BY-SA 4.0"
+  - id: gamma
+    name: Gamma Public Domain Novels
+    url: "https://gamma.example.org/"
+    license: "Public domain"
+notebooks:
+  - ./definitions.yml

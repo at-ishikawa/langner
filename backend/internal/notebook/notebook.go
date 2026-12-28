@@ -79,6 +79,12 @@ type Note struct {
 	References         []Reference `yaml:"references,omitempty"`
 	Links              []string    `yaml:"links,omitempty"` // what's this?
 
+	// Sources names where a field's text came from: field name (meaning,
+	// origin, …; see NoteSourceFields) → "<source-id>" or "<source-id>:<ref>",
+	// a source declared in the family's index.yml (see Reader.Sources). A field
+	// without an entry is the author's own writing. Display only.
+	Sources map[string]string `yaml:"sources,omitempty"`
+
 	// the index of a dictionary result + 1
 	DictionaryNumber int `yaml:"dictionary_number,omitempty"`
 
@@ -95,12 +101,15 @@ type Note struct {
 
 // Example is a single usage sentence for a note. In YAML it accepts EITHER a
 // plain scalar string (the sentence, unchanged legacy form) OR a mapping
-// {text, highlight}. Highlight names the exact surface word/phrase to bold in
-// standard quizzes and mask in reverse quizzes — required for irregular
-// inflections the lemma can't derive (e.g. lemma "go", highlight "went").
+// {text, highlight, source}. Highlight names the exact surface word/phrase to
+// bold in standard quizzes and mask in reverse quizzes — required for
+// irregular inflections the lemma can't derive (e.g. lemma "go", highlight
+// "went"). Source names where the sentence came from ("<source-id>" or
+// "<source-id>:<ref>"); empty means the author wrote it.
 type Example struct {
 	Text      string `yaml:"text,omitempty"`
 	Highlight string `yaml:"highlight,omitempty"`
+	Source    string `yaml:"source,omitempty"`
 }
 
 // UnmarshalYAML accepts a scalar string or a {text, highlight} mapping so
@@ -119,11 +128,11 @@ func (e *Example) UnmarshalYAML(node *yaml.Node) error {
 	return nil
 }
 
-// MarshalYAML round-trips a highlight-less example back to a plain scalar so
-// unchanged files stay byte-stable; only examples with a highlight serialize
-// as a {text, highlight} mapping.
+// MarshalYAML round-trips an example with neither a highlight nor a source
+// back to a plain scalar so unchanged files stay byte-stable; the others
+// serialize as a {text, highlight, source} mapping.
 func (e Example) MarshalYAML() (interface{}, error) {
-	if e.Highlight == "" {
+	if e.Highlight == "" && e.Source == "" {
 		return e.Text, nil
 	}
 	type rawExample Example

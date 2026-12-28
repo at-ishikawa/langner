@@ -51,6 +51,10 @@ type EtymologyOrigin struct {
 	// reference it). Optional.
 	LookAlikes []LookAlike `yaml:"look_alikes,omitempty"`
 
+	// Sources names where the meaning / note came from (see Note.Sources);
+	// the allowed keys are OriginSourceFields.
+	Sources map[string]string `yaml:"sources,omitempty"`
+
 	// SessionTitle is the parent session's title. Set at read time from
 	// the surrounding event/metadata block; not serialised.
 	SessionTitle string `yaml:"-"`
@@ -123,6 +127,8 @@ type EtymologyDefinitionEntry struct {
 	OriginParts  []OriginPartRef `yaml:"origin_parts"`
 	NotebookName string          `yaml:"-"` // set at read time
 	SessionTitle string          `yaml:"-"` // set at read time from session metadata.title
+	// Sources names where a field's text came from (see Note.Sources).
+	Sources map[string]string `yaml:"sources,omitempty"`
 }
 
 // GetExpression returns the expression, falling back to the definition field.

@@ -1,0 +1,24 @@
+# open-words is a COMPOSITE notebook: this flashcards family, the definitions
+# family under examples/definitions/open-words and the etymology family under
+# examples/etymology/open-words share one id. Each family declares its own
+# sources; a ref resolves only against the sources of its own family. The
+# notebook as a whole is CC BY-SA 4.0. All sources are invented placeholders.
+id: open-words
+kind: Flashcard
+name: "Open Words (composite attribution demo)"
+license: "CC BY-SA 4.0"
+license_url: "https://creativecommons.org/licenses/by-sa/4.0/"
+sources:
+  - id: alpha
+    name: Alpha Dictionary
+    url: "https://alpha.example.org/"
+    link: "https://alpha.example.org/wiki/{ref}"
+    license: "CC BY-SA 4.0"
+    license_url: "https://creativecommons.org/licenses/by-sa/4.0/"
+  - id: beta
+    name: Beta Sentences
+    url: "https://beta.example.org/"
+    license: "CC BY 2.0 FR"
+    license_url: "https://creativecommons.org/licenses/by/2.0/fr/"
+notebooks:
+  - ./cards.yml

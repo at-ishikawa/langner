@@ -1,0 +1,19 @@
+# An invented word built on the invented root glorbare (declared in the
+# etymology family of this notebook).
+- metadata:
+    title: "UNIT ONE"
+  scenes:
+    - metadata:
+        index: 0
+        title: "glorb (to gleam)"
+      expressions:
+        - expression: glorbant
+          id: glorbant-open-words
+          meaning: "softly gleaming"
+          part_of_speech: adjective
+          examples:
+            - text: "The glorbant lamps lined the harbour wall."
+              highlight: glorbant
+              source: "beta:harbour-tales/chapter-2"
+          origin_parts:
+            - { origin: glorbare, language: Latin }

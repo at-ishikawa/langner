@@ -1,0 +1,16 @@
+# Invented idioms and sentences. The meaning comes from the alpha source (the
+# ref is the headword, which is why the reverse quiz never shows it before the
+# answer); one example comes from beta, the other is the author's own.
+- title: "Evening idioms"
+  date: 2025-03-01T00:00:00Z
+  cards:
+    - expression: "leave the porch light on"
+      id: leave-the-porch-light-on
+      meaning: "to stay welcoming to someone who may come back"
+      sources:
+        meaning: "alpha:leave the porch light on"
+      examples:
+        - text: "After the argument she still left the porch light on for her old friend."
+          highlight: "left the porch light on"
+          source: "beta:31415"
+        - "The club leaves the porch light on for members who drift away."

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -542,4 +543,76 @@ func (m MapDictionary) Responses(_ context.Context, words []string) (map[string]
 		}
 	}
 	return out, nil
+}
+
+// SourceResolver returns the resolver for notebookID's content references,
+// over the sources the given families declare, tried in that order. Pass the
+// family the content being shown was read from (plus, for a story, the
+// definitions family merged into its scenes). A directory Reader, a notebook
+// that can't be loaded and a family without sources resolve nothing.
+func (r *Reader) SourceResolver(notebookID string, families ...string) SourceResolver {
+	nc := r.loadedContent(notebookID)
+	if nc == nil {
+		return SourceResolver{}
+	}
+	var declared [][]NotebookSource
+	for _, family := range families {
+		if fc := nc.Family(family); fc != nil && len(fc.Sources) > 0 {
+			declared = append(declared, fc.Sources)
+		}
+	}
+	return NewSourceResolver(declared...)
+}
+
+// NotebookLicense is what a notebook's attribution footer shows: the license
+// of the notebook as a whole and every source it declares.
+type NotebookLicense struct {
+	License    string
+	LicenseURL string
+	Sources    []NotebookSource
+}
+
+// NotebookLicense returns notebookID's license and sources. The license is the
+// first one declared, trying the given families first and then the others in
+// family order; the sources are every family's, in the same order, each
+// listed once. Empty for a directory Reader or a notebook without either.
+func (r *Reader) NotebookLicense(notebookID string, families ...string) NotebookLicense {
+	nc := r.loadedContent(notebookID)
+	if nc == nil {
+		return NotebookLicense{}
+	}
+	order := append([]string{}, families...)
+	for _, f := range Families {
+		if !containsString(order, f) {
+			order = append(order, f)
+		}
+	}
+	var out NotebookLicense
+	for _, family := range order {
+		fc := nc.Family(family)
+		if fc == nil {
+			continue
+		}
+		if out.License == "" && out.LicenseURL == "" {
+			out.License, out.LicenseURL = fc.License, fc.LicenseURL
+		}
+		for _, s := range fc.Sources {
+			if !slices.Contains(out.Sources, s) {
+				out.Sources = append(out.Sources, s)
+			}
+		}
+	}
+	return out
+}
+
+// loadedContent returns notebookID's content for a content Reader, or nil.
+func (r *Reader) loadedContent(notebookID string) *NotebookContent {
+	if r == nil || r.content == nil {
+		return nil
+	}
+	nc, err := r.content.get(notebookID)
+	if err != nil {
+		return nil
+	}
+	return nc
 }

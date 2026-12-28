@@ -1,0 +1,11 @@
+# An invented root; its meaning comes from alpha.
+- event: "UNIT ONE"
+  scenes:
+    - scene: "glorb (to gleam)"
+      origins:
+        - origin: glorbare
+          type: root
+          language: Latin
+          meaning: "to gleam"
+          sources:
+            meaning: "alpha:glorbare"
