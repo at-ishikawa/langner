@@ -287,6 +287,7 @@ export default function VocabularyQuizPage() {
           meaning: res.meaning,
           reason: res.reason,
           contexts: a.card.examples.map((ex) => (ex.speaker ? `${ex.speaker}: "${ex.text}"` : `"${ex.text}"`)),
+          contextSources: a.card.examples.map((ex) => ex.source),
           wordDetail: res.wordDetail,
           learnedAt: res.learnedAt || undefined,
           attemptId: res.attemptId || undefined,

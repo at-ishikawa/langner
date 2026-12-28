@@ -20,6 +20,7 @@ import { RelearnOriginPost } from "@/components/RelearnOriginPost";
 import RootFamilyRoundCard from "@/components/RootFamilyRoundCard";
 import { YourAnswer } from "@/components/YourAnswer";
 import { SentenceFeedback } from "@/components/SentenceFeedback";
+import { ExampleAttribution } from "@/components/Attribution";
 import { relearnCountLabel, rootFamilyRetryItems, useRelearnStore } from "@/store/relearnStore";
 import { rootFamilyKeyId } from "@/lib/rootFamily";
 import RelearnContext from "@/components/RelearnContext";
@@ -304,10 +305,14 @@ export default function RelearnSessionPage() {
         {!isReverse && !isSentence && current.examples.length > 0 && (
           <Box mt={3} display="flex" flexDirection="column" gap={1}>
             {current.examples.map((ex, i) => (
-              <Text key={i} fontSize="sm" color="fg.muted">
-                {ex.speaker ? `${ex.speaker}: ` : ""}
-                {ex.text}
-              </Text>
+              <Box key={i}>
+                <Text fontSize="sm" color="fg.muted">
+                  {ex.speaker ? `${ex.speaker}: ` : ""}
+                  {ex.text}
+                </Text>
+                {/* Where the example came from, once the answer is revealed. */}
+                {phase !== "answering" && <ExampleAttribution source={ex.source} />}
+              </Box>
             ))}
           </Box>
         )}

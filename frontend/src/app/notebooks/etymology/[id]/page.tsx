@@ -20,6 +20,15 @@ import {
   type EtymologyMeaningGroup,
   type SemanticConcept,
 } from "@/lib/client";
+import { ExampleAttribution, FieldSource, SourcesFooter, type NotebookSourceInfo } from "@/components/Attribution";
+
+// NotebookLicenseInfo is the notebook's own license and declared sources, for
+// the attribution footer every viewer sees.
+interface NotebookLicenseInfo {
+  license: string;
+  licenseUrl: string;
+  sources: NotebookSourceInfo[];
+}
 
 // ETYMOLOGY_ORIGIN_SKIP_TYPE is the quiz-type string the backend writes into
 // EtymologyDefinition.skipped_quiz_types when a word is excluded from the
@@ -218,6 +227,7 @@ function OriginDetailView({
   notebookId,
   onBack,
   onSelectOrigin,
+  licenseInfo,
 }: {
   selectedOrigin: string;
   origins: EtymologyOriginPart[];
@@ -225,6 +235,7 @@ function OriginDetailView({
   notebookId: string;
   onBack: () => void;
   onSelectOrigin: (origin: string) => void;
+  licenseInfo: NotebookLicenseInfo;
 }) {
   const originData = origins.find((o) => o.origin === selectedOrigin);
   const relatedDefs = definitions.filter((d) =>
@@ -273,6 +284,7 @@ function OriginDetailView({
               <LanguageBadge language={originData.language} />
             </Box>
             <Text color="fg.muted">{originData.meaning}</Text>
+            <FieldSource source={originData.fieldSources?.["meaning"]} />
             {originData.forms && originData.forms.length > 0 && (
               <FormsTable forms={originData.forms} />
             )}
@@ -313,9 +325,12 @@ function OriginDetailView({
               <Text fontSize="md" fontWeight="semibold" mb={1}>
                 {def.expression}
               </Text>
-              <Text fontSize="sm" color="fg.muted" mb={2}>
-                {def.meaning}
-              </Text>
+              <Box mb={2}>
+                <Text fontSize="sm" color="fg.muted">
+                  {def.meaning}
+                </Text>
+                <FieldSource source={def.fieldSources?.["meaning"]} />
+              </Box>
               {def.note && (
                 <Text fontSize="xs" color="fg.muted" mb={2} fontStyle="italic">
                   {def.note}
@@ -324,9 +339,12 @@ function OriginDetailView({
               {def.examples && def.examples.length > 0 && (
                 <Box mb={2} pl={3} borderLeftWidth="2px" borderColor="border">
                   {def.examples.map((ex, k) => (
-                    <Text key={k} fontSize="xs" color="fg.muted" fontStyle="italic">
-                      {ex}
-                    </Text>
+                    <Box key={k}>
+                      <Text fontSize="xs" color="fg.muted" fontStyle="italic">
+                        {ex}
+                      </Text>
+                      <ExampleAttribution source={def.exampleDetails?.[k]?.source} />
+                    </Box>
                   ))}
                 </Box>
               )}
@@ -404,6 +422,7 @@ function OriginDetailView({
             Tap a highlighted origin to navigate to its page
           </Text>
         )}
+        <SourcesFooter {...licenseInfo} />
       </Box>
     </Box>
   );
@@ -508,6 +527,7 @@ function EtymologyNotebookPage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<Tab>("origins");
+  const [licenseInfo, setLicenseInfo] = useState<NotebookLicenseInfo>({ license: "", licenseUrl: "", sources: [] });
 
   const selectOrigin = useCallback(
     (origin: string) => {
@@ -530,6 +550,7 @@ function EtymologyNotebookPage() {
         setConcepts(res.concepts ?? []);
         setOriginCount(res.originCount);
         setDefinitionCount(res.definitionCount);
+        setLicenseInfo({ license: res.license ?? "", licenseUrl: res.licenseUrl ?? "", sources: res.sources ?? [] });
       })
       .catch(() => setError("Failed to load etymology notebook"))
       .finally(() => setLoading(false));
@@ -590,6 +611,7 @@ function EtymologyNotebookPage() {
         notebookId={id}
         onBack={clearOrigin}
         onSelectOrigin={selectOrigin}
+        licenseInfo={licenseInfo}
       />
     );
   }
@@ -751,6 +773,10 @@ function EtymologyNotebookPage() {
             onSelectOrigin={selectOrigin}
           />
         )}
+      </Box>
+
+      <Box px={4} pb={4}>
+        <SourcesFooter {...licenseInfo} />
       </Box>
 
       {/* Summary footer */}

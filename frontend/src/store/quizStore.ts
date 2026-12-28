@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { SessionStep } from "@/lib/sessionMix";
+import type { AttributionInfo } from "@/components/Attribution";
 
 // ResultQuizType is the quiz type one answer is graded and logged under.
 export type ResultQuizType = "standard" | "reverse" | "freeform" | "sentence";
@@ -34,6 +35,9 @@ export interface Example {
   // (e.g. "went" for lemma "go"). Empty falls back to the auto whole-word
   // lemma rule in highlightExpression.
   highlight?: string;
+  // source is where the sentence came from (unset for the author's own); shown
+  // only once the answer is revealed.
+  source?: AttributionInfo;
 }
 
 export interface Flashcard {
@@ -93,6 +97,8 @@ export interface QuizResult {
   meaning: string;
   reason: string;
   contexts?: string[];
+  // contextSources[i] is where contexts[i] came from (unset for the author's own).
+  contextSources?: (AttributionInfo | undefined)[];
   wordDetail?: WordDetail;
   nextReviewDate?: string;
   learnedAt?: string;

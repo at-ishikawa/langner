@@ -10,6 +10,7 @@ import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTy
 import { SentenceFeedback, type ModelSentence } from "./SentenceFeedback";
 import { StatusChip, YourAnswer, type AnswerStatus } from "./YourAnswer";
 import { highlightExpression } from "@/lib/highlight";
+import { ExampleAttribution, type AttributionInfo } from "./Attribution";
 
 export type { OriginPartDisplay };
 
@@ -27,6 +28,9 @@ export interface ResultItem {
   meaning: string;
   correct: boolean;
   contexts?: string[];
+  /** contextSources[i] is where contexts[i] came from (a Word → Meaning
+   * card's examples); unset for the author's own sentences. */
+  contextSources?: (AttributionInfo | undefined)[];
   noteId?: bigint;
   /** senseId is the stable source-entry identity echoed from the Submit
    * response. Threaded back into OverrideAnswer/UndoOverrideAnswer so the
@@ -228,9 +232,12 @@ export function QuizResultCard({
           mb={2}
         >
           {item.contexts.map((ctx, i) => (
-            <Text key={i} fontSize="sm" fontStyle="italic" color="fg.muted">
-              {highlightExpression(ctx, [item.entry])}
-            </Text>
+            <Box key={i}>
+              <Text fontSize="sm" fontStyle="italic" color="fg.muted">
+                {highlightExpression(ctx, [item.entry])}
+              </Text>
+              <ExampleAttribution source={item.contextSources?.[i]} />
+            </Box>
           ))}
         </Box>
       )}

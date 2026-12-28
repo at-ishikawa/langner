@@ -58,6 +58,31 @@ describe("QuizResultCard", () => {
     expect(screen.getByTestId("result-quiz-type")).toHaveTextContent(label);
   });
 
+  it("shows where a revealed example came from, and nothing for the author's own", () => {
+    renderCard({
+      ...base,
+      quizType: "standard",
+      contexts: ['"We broke the ice with a joke."', '"Nobody broke the ice."'],
+      contextSources: [{ name: "Beta Sentences", license: "CC BY 2.0 FR", link: "https://beta.example.org/s/7" }, undefined],
+    });
+    const lines = screen.getAllByTestId("example-attribution");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toHaveTextContent("— Beta Sentences · CC BY 2.0 FR");
+    expect(lines[0].querySelector("a")).toHaveAttribute("href", "https://beta.example.org/s/7");
+    expect(follows(screen.getByText(/We broke/), lines[0])).toBe(true);
+    expect(follows(lines[0], screen.getByText(/Nobody broke/))).toBe(true);
+  });
+
+  it("shows the model sentence's source in Word → Sentence feedback", () => {
+    renderCard({
+      ...base,
+      quizType: "sentence",
+      modelSentence: { text: "They broke the ice.", source: { name: "Gamma Novels", license: "Public domain", link: "" } },
+    });
+    expect(screen.getByTestId("example-attribution")).toHaveTextContent("— Gamma Novels · Public domain");
+    expect(screen.getByTestId("example-attribution").querySelector("a")).toBeNull();
+  });
+
   it("marks a wrong typed meaning, not the word", () => {
     renderCard({ ...base, quizType: "standard", correct: false, originalCorrect: false, userAnswer: "to break something" });
     const status = screen.getByTestId("result-status");

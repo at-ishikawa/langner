@@ -117,6 +117,63 @@ A bundle is a directory with an `index.yml` and the files it references (see `ex
   ✓ origin_parts: 2 reference(s) resolve
 ```
 
+**Share a notebook with everyone** - A notebook you push is private. To let every signed-in user read and quiz it, make it public; you stay its owner and can keep pushing updates (later pushes keep the visibility). Other users see its content, sources and license, but never your learning history.
+
+```sh
+langner notebooks set-visibility <notebook-id> public   # or: private
+langner notebooks push --visibility public ./my-notebook/   # push and publish in one step
+```
+
+If the change can't be made you get a short message with an error code: `NBV-101` (you don't own the notebook), `NBV-102` (no notebook has that id), `NBV-103` (the visibility isn't `public` or `private`).
+
+### Sources and licenses
+
+A notebook built from openly licensed material can say where each part came from, so readers see the attribution the licenses ask for. Declare the sources once in `index.yml` (in a notebook with several folders such as `flashcards/`, `definitions/` and `etymology/`, each folder's `index.yml` declares its own):
+
+```yaml
+id: open-idioms
+kind: Flashcard
+name: "Everyday idioms"
+license: "CC BY-SA 4.0"                 # optional: the notebook's own license
+license_url: "https://creativecommons.org/licenses/by-sa/4.0/"
+sources:
+  - id: dictionary                      # id and name are required
+    name: Example Dictionary
+    url: "https://dictionary.example.org/"
+    link: "https://dictionary.example.org/wiki/{ref}"   # optional per-item link
+    license: "CC BY-SA 4.0"
+    license_url: "https://creativecommons.org/licenses/by-sa/4.0/"
+  - id: sentences
+    name: Example Sentences
+    url: "https://sentences.example.org/"
+    license: "CC BY 2.0 FR"
+notebooks:
+  - ./cards.yml
+```
+
+Then refer to a source as `"<source-id>"` or `"<source-id>:<ref>"`: an example takes `source:`, and a word (or an etymology origin) takes a `sources:` map from field to source.
+
+```yaml
+- expression: "keep the kettle warm"
+  meaning: "to stay ready for something that may happen soon"
+  sources:                                   # meaning, definition, origin, note,
+    meaning: "dictionary:keep the kettle warm"  # pronunciation, synonyms, antonyms
+  examples:                                  # (an origin: meaning, note)
+    - text: "We kept the kettle warm all week."
+      highlight: "kept the kettle warm"
+      source: sentences
+    - "Mira keeps the kettle warm for her brother."   # no source: your own writing
+```
+
+Anything without a source is your own writing and shows no attribution. The ref after the first `:` can contain spaces and more colons; it is URL-encoded into the source's `link` (`{ref}`), and a source without a `link` links its `url`. The notebook page shows a small "— Example Sentences · CC BY 2.0 FR" line under each sourced example, "Source: Example Dictionary" next to a sourced meaning or origin, and a footer listing every source and the notebook's license. Quizzes show an example's source only after you answer; Meaning → Word never shows it, because a ref is often the word itself.
+
+`langner validate` and `langner notebooks push` check sources:
+
+- Errors (the notebook isn't pushed): a ref to a source the folder's `index.yml` doesn't declare (the message names the file, the word and the ref), a `sources:` key outside the list above, and a source declared twice or without an `id` or `name`.
+- Warnings: a declared source nothing refers to, and a `<source-id>:<ref>` whose source has no `link` to turn the ref into a link.
+
+See `examples/flashcards/sourced-idioms/` and the three-folder notebook `open-words` (`examples/flashcards/open-words/`, `examples/definitions/open-words/`, `examples/etymology/open-words/`).
+
 Saved words from all sources appear in the Learn section and are available for quizzes.
 
 ## Features

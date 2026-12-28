@@ -485,3 +485,97 @@ describe("NotebookDetailPage — word origins", () => {
     expect(screen.queryByRole("button", { name: /pronunciation of sub$/ })).not.toBeInTheDocument();
   });
 });
+
+describe("NotebookDetailPage — sources and license", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const beta = { sourceId: "beta", name: "Beta Sentences", license: "CC BY 2.0 FR", link: "https://beta.example.org/s/1" };
+  const alpha = { sourceId: "alpha", name: "Alpha Dictionary", license: "CC BY-SA 4.0", link: "https://alpha.example.org/wiki/keep%20the%20kettle%20warm" };
+  const sourcedNotebook = {
+    notebookId: "nb-3",
+    name: "Open Words",
+    totalWordCount: 1,
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    sources: [
+      { id: "alpha", name: "Alpha Dictionary", url: "https://alpha.example.org/", license: "CC BY-SA 4.0", licenseUrl: "" },
+      { id: "beta", name: "Beta Sentences", url: "https://beta.example.org/", license: "CC BY 2.0 FR", licenseUrl: "" },
+    ],
+    stories: [
+      {
+        event: "Kitchen idioms",
+        metadata: { series: "", season: 0, episode: 0 },
+        date: "",
+        scenes: [
+          {
+            title: "",
+            statements: [],
+            conversations: [],
+            definitions: [
+              {
+                expression: "keep the kettle warm",
+                definition: "",
+                meaning: "to stay ready for something that may happen soon",
+                partOfSpeech: "",
+                pronunciation: "",
+                examples: ["We kept the kettle warm all week.", "Mira keeps the kettle warm."],
+                exampleDetails: [
+                  { text: "We kept the kettle warm all week.", highlight: "", source: beta },
+                  { text: "Mira keeps the kettle warm.", highlight: "" },
+                ],
+                fieldSources: { meaning: alpha },
+                synonyms: [],
+                antonyms: [],
+                learningStatus: "",
+                learnedLogs: [],
+                nextReviewDate: "",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  it("shows each example's source under it, the meaning's source, and the footer", async () => {
+    vi.mocked(client.notebookClient.getNotebookDetail).mockResolvedValue(sourcedNotebook as never);
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Kitchen idioms")).toBeInTheDocument());
+
+    // The story list carries the footer for every viewer.
+    const footer = screen.getByTestId("sources-footer");
+    expect(footer).toHaveTextContent("This notebook is licensed under CC BY-SA 4.0.");
+    expect(footer).toHaveTextContent("Alpha Dictionary · CC BY-SA 4.0");
+    expect(footer).toHaveTextContent("Beta Sentences · CC BY 2.0 FR");
+
+    fireEvent.click(screen.getByText("Kitchen idioms"));
+    const meaningSource = await screen.findByTestId("field-source");
+    expect(meaningSource).toHaveTextContent("Source: Alpha Dictionary");
+    expect(meaningSource.querySelector("a")).toHaveAttribute("href", alpha.link);
+    expect(screen.getByTestId("sources-footer")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("keep the kettle warm"));
+    const lines = await screen.findAllByTestId("example-attribution");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toHaveTextContent("— Beta Sentences · CC BY 2.0 FR");
+    expect(lines[0].querySelector("a")).toHaveAttribute("href", beta.link);
+    // The attribution sits right under its own example.
+    const sourced = screen.getByText("We kept the kettle warm all week.");
+    expect(sourced.parentElement).toContainElement(lines[0]);
+    expect(screen.getByText("Mira keeps the kettle warm.").parentElement).not.toContainElement(lines[0]);
+  });
+
+  it("renders a notebook without sources exactly as before", async () => {
+    vi.mocked(client.notebookClient.getNotebookDetail).mockResolvedValue(mockStoryNotebook);
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Episode One")).toBeInTheDocument());
+    expect(screen.queryByTestId("sources-footer")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Episode One"));
+    fireEvent.click(await screen.findByText("Opening Scene"));
+    await waitFor(() => expect(screen.getAllByText("break the ice").length).toBeGreaterThan(0));
+    fireEvent.click(screen.getAllByText("break the ice").find((el) => el.tagName === "P")!);
+    await screen.findByText("She told a joke to break the ice.");
+    expect(screen.queryByTestId("example-attribution")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("field-source")).not.toBeInTheDocument();
+  });
+});
