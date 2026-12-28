@@ -171,10 +171,13 @@ func (h *QuizHandler) BatchSubmitSentenceAnswers(ctx context.Context, req *conne
 	return connect.NewResponse(&apiv1.BatchSubmitSentenceAnswersResponse{Responses: responses}), nil
 }
 
+// examplesToProto converts card examples with their attribution. Only use it
+// for a card that shows the word itself: a card that asks for the word must not
+// carry the attribution, whose ref or link often is the word.
 func examplesToProto(examples []quiz.Example) []*apiv1.Example {
 	out := make([]*apiv1.Example, 0, len(examples))
 	for _, ex := range examples {
-		out = append(out, &apiv1.Example{Text: ex.Text, Speaker: ex.Speaker, Highlight: ex.Highlight})
+		out = append(out, &apiv1.Example{Text: ex.Text, Speaker: ex.Speaker, Highlight: ex.Highlight, Source: attributionToProto(ex.Source)})
 	}
 	return out
 }

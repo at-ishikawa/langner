@@ -163,12 +163,8 @@ func (h *QuizHandler) StartQuiz(ctx context.Context, req *connect.Request[apiv1.
 			nextID++
 			localStore[noteID] = card
 		}
-		var examples []*apiv1.Example
-		for _, ex := range card.Examples {
-			examples = append(examples, &apiv1.Example{Text: ex.Text, Speaker: ex.Speaker, Highlight: ex.Highlight})
-		}
 		flashcards = append(flashcards, &apiv1.Flashcard{
-			NoteId: noteID, Entry: card.Entry, Examples: examples, OriginalEntry: card.OriginalEntry,
+			NoteId: noteID, Entry: card.Entry, Examples: examplesToProto(card.Examples), OriginalEntry: card.OriginalEntry,
 			ConceptHead: card.ConceptHead, ConceptMembers: card.ConceptMembers, ConceptMeaning: card.ConceptMeaning,
 			NotebookName: card.NotebookName,
 		})

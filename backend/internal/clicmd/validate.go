@@ -89,6 +89,10 @@ func NewValidateCommand() *cobra.Command {
 				}
 			}
 
+			if err := addSourceIssues(cfg, result); err != nil {
+				return err
+			}
+
 			// Display results
 			displayValidationResults(result)
 
@@ -130,6 +134,7 @@ func validateBundlePath(w io.Writer, path string, fix bool) error {
 			return fmt.Errorf("validation failed: %w", err)
 		}
 		_, _ = fmt.Fprintf(w, "✓ %s notebook %q parses cleanly (%d file(s))\n", meta.Kind, meta.ID, len(files))
+		printSourceWarnings(w, files, meta)
 		return nil
 	}
 	if fix {
@@ -155,6 +160,10 @@ func validateBundlePath(w io.Writer, path string, fix bool) error {
 		_, _ = fmt.Fprintf(w, "  ✓ %-*s %d file(s) parse cleanly\n", width, family+":", fileCount[family])
 	}
 	_, _ = fmt.Fprintf(w, "  ✓ ids match (%s)\n", meta.ID)
+	// Each family's source references resolve against its own sources.
+	if _, err := notebook.ParseBundle(meta.ID, bundleNotebookFiles(files, meta)); err != nil {
+		return fmt.Errorf("validation failed: %w", err)
+	}
 
 	if fileCount[notebook.FamilyDefinitions] == 0 || fileCount[notebook.FamilyEtymology] == 0 {
 		return nil
@@ -236,6 +245,33 @@ func describeOriginRef(ref notebook.OriginPartRef) string {
 		return fmt.Sprintf("%q", ref.Origin)
 	}
 	return fmt.Sprintf("%q (%s)", ref.Origin, strings.Join(qualifiers, ", "))
+}
+
+// addSourceIssues checks the sources and source references of every notebook
+// the config names (see notebook.CheckSources): an error for a reference to an
+// undeclared source, a bad `sources:` key or a bad declaration, a warning for
+// an unused source or a ref that can't become a link. A notebook that doesn't
+// parse is left to the other checks.
+func addSourceIssues(cfg *config.Config, result *notebook.ValidationResult) error {
+	bundles, err := notebook.CollectBundles(configContentDirs(cfg))
+	if err != nil {
+		return fmt.Errorf("read notebooks: %w", err)
+	}
+	for _, b := range bundles {
+		issues, err := notebook.CheckBundleSources(b.ID, b.Files)
+		if err != nil {
+			continue
+		}
+		for _, issue := range issues {
+			ve := notebook.ValidationError{File: b.ID, Message: issue.Message}
+			if issue.Warning {
+				result.AddWarning(ve)
+				continue
+			}
+			result.AddError("consistency", ve)
+		}
+	}
+	return nil
 }
 
 // isDBConfigured returns true if the database password is set.

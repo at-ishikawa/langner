@@ -239,6 +239,11 @@ func (h *NotebookHandler) GetNotebookDetail(
 	// frontend can render one card per concept with shared skip controls.
 	conceptByExpression, conceptByHead := reader.GetDefinitionsBookConceptInfo(notebookID)
 
+	// A story's scenes carry its own words plus the definitions merged into
+	// them, so a reference resolves against either family's sources.
+	storyFamilies := []string{notebook.FamilyStories, notebook.FamilyBooks, notebook.FamilyJournals, notebook.FamilyDefinitions}
+	sources := reader.SourceResolver(notebookID, storyFamilies...)
+
 	var totalWordCount int32
 	var stories []*apiv1.StoryEntry
 	for _, nb := range storyNotebooks {
@@ -278,6 +283,8 @@ func (h *NotebookHandler) GetNotebookDetail(
 					ConceptHead:      conceptHead,
 					ConceptMembers:   conceptMembers,
 					ConceptMeaning:   conceptMeaning,
+					ExampleDetails:   exampleDetailsToProto(sources, def.Examples),
+					FieldSources:     fieldSourcesToProto(sources, def.Sources),
 				})
 				totalWordCount++
 			}
@@ -310,11 +317,15 @@ func (h *NotebookHandler) GetNotebookDetail(
 		})
 	}
 
+	license := reader.NotebookLicense(notebookID, storyFamilies...)
 	return connect.NewResponse(&apiv1.GetNotebookDetailResponse{
 		NotebookId:     notebookID,
 		Name:           indexName,
 		Stories:        stories,
 		TotalWordCount: totalWordCount,
+		License:        license.License,
+		LicenseUrl:     license.LicenseURL,
+		Sources:        notebookSourcesToProto(license.Sources),
 	}), nil
 }
 
@@ -339,6 +350,7 @@ func (h *NotebookHandler) getFlashcardNotebookDetail(
 	if idx, ok := reader.GetFlashcardIndexes()[notebookID]; ok {
 		indexName = idx.Name
 	}
+	sources := reader.SourceResolver(notebookID, notebook.FamilyFlashcards)
 
 	var totalWordCount int32
 	var stories []*apiv1.StoryEntry
@@ -372,6 +384,8 @@ func (h *NotebookHandler) getFlashcardNotebookDetail(
 				IsSkipped:        info.isSkipped,
 				SkippedQuizTypes: info.skippedTypes,
 				NoteId:           info.noteID,
+				ExampleDetails:   exampleDetailsToProto(sources, card.Examples),
+				FieldSources:     fieldSourcesToProto(sources, card.Sources),
 			})
 			totalWordCount++
 		}
@@ -386,11 +400,15 @@ func (h *NotebookHandler) getFlashcardNotebookDetail(
 		})
 	}
 
+	license := reader.NotebookLicense(notebookID, notebook.FamilyFlashcards)
 	return connect.NewResponse(&apiv1.GetNotebookDetailResponse{
 		NotebookId:     notebookID,
 		Name:           indexName,
 		Stories:        stories,
 		TotalWordCount: totalWordCount,
+		License:        license.License,
+		LicenseUrl:     license.LicenseURL,
+		Sources:        notebookSourcesToProto(license.Sources),
 	}), nil
 }
 
@@ -412,6 +430,7 @@ func (h *NotebookHandler) getDefinitionsBookDetail(
 	}
 
 	conceptByExpression, conceptByHead := reader.GetDefinitionsBookConceptInfo(notebookID)
+	sources := reader.SourceResolver(notebookID, notebook.FamilyDefinitions)
 
 	var totalWordCount int32
 	var stories []*apiv1.StoryEntry
@@ -461,6 +480,8 @@ func (h *NotebookHandler) getDefinitionsBookDetail(
 					ConceptHead:      conceptHead,
 					ConceptMembers:   conceptMembers,
 					ConceptMeaning:   conceptMeaning,
+					ExampleDetails:   exampleDetailsToProto(sources, note.Examples),
+					FieldSources:     fieldSourcesToProto(sources, note.Sources),
 				})
 				totalWordCount++
 			}
@@ -477,11 +498,15 @@ func (h *NotebookHandler) getDefinitionsBookDetail(
 		})
 	}
 
+	license := reader.NotebookLicense(notebookID, notebook.FamilyDefinitions)
 	return connect.NewResponse(&apiv1.GetNotebookDetailResponse{
 		NotebookId:     notebookID,
 		Name:           notebookID,
 		Stories:        stories,
 		TotalWordCount: totalWordCount,
+		License:        license.License,
+		LicenseUrl:     license.LicenseURL,
+		Sources:        notebookSourcesToProto(license.Sources),
 	}), nil
 }
 
@@ -888,9 +913,22 @@ func (h *NotebookHandler) GetEtymologyNotebook(
 	// the definition's parent metadata.title; under strict mode an empty
 	// sessionTitle means the definition cannot bind to any origin's sense
 	// and is silently skipped.
+	// A definition can come from any notebook; its references resolve against
+	// the sources of the family it was read from.
+	resolvers := make(map[string]notebook.SourceResolver)
+	resolverFor := func(nbName, family string) notebook.SourceResolver {
+		key := nbName + "\x00" + family
+		r, ok := resolvers[key]
+		if !ok {
+			r = reader.SourceResolver(nbName, family)
+			resolvers[key] = r
+		}
+		return r
+	}
+
 	var definitions []*apiv1.EtymologyDefinition
 	seen := make(map[string]bool)
-	addDefinition := func(expr, meaning, partOfSpeech, note string, examples, contexts []string, originParts []notebook.OriginPartRef, nbName, sessionTitle, id string) {
+	addDefinition := func(expr, meaning, partOfSpeech, note string, examples notebook.Examples, sourceRefs map[string]string, family string, contexts []string, originParts []notebook.OriginPartRef, nbName, sessionTitle, id string) {
 		key := strings.ToLower(expr) + "|" + nbName + "|" + sessionTitle
 		if seen[key] {
 			return
@@ -945,12 +983,15 @@ func (h *NotebookHandler) GetEtymologyNotebook(
 		if ids := noteIDsFor(nbName); len(ids) > 0 {
 			noteID = ids[strings.ToLower(strings.TrimSpace(expr))]
 		}
+		sources := resolverFor(nbName, family)
 		definitions = append(definitions, &apiv1.EtymologyDefinition{
 			Expression:       expr,
 			Meaning:          meaning,
 			PartOfSpeech:     partOfSpeech,
 			Note:             note,
-			Examples:         examples,
+			Examples:         examples.Texts(),
+			ExampleDetails:   exampleDetailsToProto(sources, examples),
+			FieldSources:     fieldSourcesToProto(sources, sourceRefs),
 			Contexts:         contexts,
 			OriginParts:      parts,
 			NotebookName:     nbName,
@@ -979,7 +1020,7 @@ func (h *NotebookHandler) GetEtymologyNotebook(
 					for _, conv := range scene.Conversations {
 						contexts = append(contexts, conv.Speaker+": "+conv.Quote)
 					}
-					addDefinition(def.Expression, def.Meaning, def.PartOfSpeech, def.Memo, def.Examples.Texts(), contexts, def.OriginParts, nbID, "", def.ID)
+					addDefinition(def.Expression, def.Meaning, def.PartOfSpeech, def.Memo, def.Examples, def.Sources, notebook.FamilyStories, contexts, def.OriginParts, nbID, "", def.ID)
 				}
 			}
 		}
@@ -991,7 +1032,7 @@ func (h *NotebookHandler) GetEtymologyNotebook(
 		if len(def.OriginParts) == 0 {
 			continue
 		}
-		addDefinition(def.GetExpression(), def.Meaning, def.PartOfSpeech, def.Note, nil, nil, def.OriginParts, def.NotebookName, def.SessionTitle, "")
+		addDefinition(def.GetExpression(), def.Meaning, def.PartOfSpeech, def.Note, nil, def.Sources, notebook.FamilyEtymology, nil, def.OriginParts, def.NotebookName, def.SessionTitle, "")
 	}
 
 	for nbID := range reader.GetFlashcardIndexes() {
@@ -1004,7 +1045,7 @@ func (h *NotebookHandler) GetEtymologyNotebook(
 				if len(card.OriginParts) == 0 {
 					continue
 				}
-				addDefinition(card.Expression, card.Meaning, card.PartOfSpeech, card.Memo, card.Examples.Texts(), nil, card.OriginParts, nbID, "", card.ID)
+				addDefinition(card.Expression, card.Meaning, card.PartOfSpeech, card.Memo, card.Examples, card.Sources, notebook.FamilyFlashcards, nil, card.OriginParts, nbID, "", card.ID)
 			}
 		}
 	}
@@ -1031,7 +1072,7 @@ func (h *NotebookHandler) GetEtymologyNotebook(
 					if len(note.OriginParts) == 0 {
 						continue
 					}
-					addDefinition(note.Expression, note.Meaning, note.PartOfSpeech, note.Memo, note.Examples.Texts(), nil, note.OriginParts, nbID, sessionTitle, note.ID)
+					addDefinition(note.Expression, note.Meaning, note.PartOfSpeech, note.Memo, note.Examples, note.Sources, notebook.FamilyDefinitions, nil, note.OriginParts, nbID, sessionTitle, note.ID)
 				}
 			}
 		}
@@ -1048,6 +1089,7 @@ func (h *NotebookHandler) GetEtymologyNotebook(
 	}
 
 	// Build proto origins with per-sense word counts
+	originSources := reader.SourceResolver(notebookID, notebook.FamilyEtymology)
 	var protoOrigins []*apiv1.EtymologyOriginPart
 	for _, o := range origins {
 		var forms []*apiv1.EtymologyOriginForm
@@ -1073,6 +1115,7 @@ func (h *NotebookHandler) GetEtymologyNotebook(
 			Forms:        forms,
 			ConceptKeys:  conceptKeys,
 			SessionTitle: o.SessionTitle,
+			FieldSources: fieldSourcesToProto(originSources, o.Sources),
 		})
 	}
 
@@ -1095,6 +1138,7 @@ func (h *NotebookHandler) GetEtymologyNotebook(
 		})
 	}
 
+	license := reader.NotebookLicense(notebookID, notebook.FamilyEtymology)
 	return connect.NewResponse(&apiv1.GetEtymologyNotebookResponse{
 		Origins:         protoOrigins,
 		Definitions:     definitions,
@@ -1102,6 +1146,9 @@ func (h *NotebookHandler) GetEtymologyNotebook(
 		OriginCount:     int32(len(origins)),
 		DefinitionCount: int32(len(definitions)),
 		Concepts:        concepts,
+		License:         license.License,
+		LicenseUrl:      license.LicenseURL,
+		Sources:         notebookSourcesToProto(license.Sources),
 	}), nil
 }
 

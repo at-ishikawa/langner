@@ -960,20 +960,20 @@ func originEnglishForms(originMap map[string]notebook.EtymologyOrigin, origin, l
 func relearnExampleHints(fc FreeformCard) []Example {
 	var out []Example
 	seen := map[string]bool{}
-	add := func(text, speaker, highlight string) {
+	add := func(text, speaker, highlight string, source *notebook.Attribution) {
 		text = strings.TrimSpace(text)
 		if text == "" || seen[strings.ToLower(text)] {
 			return
 		}
 		seen[strings.ToLower(text)] = true
-		out = append(out, Example{Text: text, Speaker: speaker, Highlight: highlight})
+		out = append(out, Example{Text: text, Speaker: speaker, Highlight: highlight, Source: source})
 	}
-	// Examples first so a sentence in both lists keeps its highlight.
+	// Examples first so a sentence in both lists keeps its highlight and source.
 	for _, ex := range fc.Examples {
-		add(ex.Text, ex.Speaker, ex.Highlight)
+		add(ex.Text, ex.Speaker, ex.Highlight, ex.Source)
 	}
 	for _, c := range fc.Contexts {
-		add(c.Context, "", "")
+		add(c.Context, "", "", nil)
 	}
 	return out
 }

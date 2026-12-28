@@ -283,6 +283,10 @@ message Example {
   // (e.g. "went" for lemma "go"). Empty means fall back to the auto
   // whole-word lemma rule on the client.
   string highlight = 3;
+  // source is where the sentence came from (nil for the author's own). Show
+  // it only once the answer is revealed. Never set on a card that asks for
+  // the word (Meaning → Word), where the reference could give it away.
+  Attribution source = 4;
 }
 
 message WordDetail {

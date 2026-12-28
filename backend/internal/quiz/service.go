@@ -1080,6 +1080,7 @@ func (s *Service) loadFlashcardCards(
 		return nil, fmt.Errorf("failed to filter flashcard notebook %q: %w", notebookID, err)
 	}
 
+	sources := reader.SourceResolver(notebookID, notebook.FamilyFlashcards)
 	var cards []Card
 	for _, nb := range filtered {
 		if !inSectionFilter(sectionFilter, nb.Title) {
@@ -1094,10 +1095,7 @@ func (s *Service) loadFlashcardCards(
 				originalEntry = card.Expression
 			}
 
-			var examples []Example
-			for _, ex := range card.Examples {
-				examples = append(examples, Example{Text: ex.Text, Highlight: ex.Highlight})
-			}
+			examples := noteExamples(card.Examples, sources)
 
 			cards = append(cards, Card{
 				ID:            card.ID,
@@ -2868,10 +2866,7 @@ func appendEtymologyNotebookWords(reader *notebook.Reader, cards []FreeformCard,
 		// The word's own usage sentences from the etymology note's `examples:`,
 		// carried onto the card so it shows an example when quizzed or re-drilled
 		// in Relearn — the same as a definitions-book word.
-		var examples []Example
-		for _, ex := range def.Examples {
-			examples = append(examples, Example{Text: ex.Text, Highlight: ex.Highlight})
-		}
+		examples := noteExamples(def.Examples, reader.SourceResolver(def.NotebookName, notebook.FamilyEtymology))
 		if existing, ok := byExpr[key]; ok {
 			// Another loader already owns this word's canonical series. MERGE the
 			// etymology notebook's resolved origin parts onto that card, adding any
@@ -2989,6 +2984,7 @@ func loadFlashcardWords(reader *notebook.Reader, notebookID string, originMap ma
 	if err != nil {
 		return nil, err
 	}
+	sources := reader.SourceResolver(notebookID, notebook.FamilyFlashcards)
 
 	var cards []FreeformCard
 	for _, nb := range notebooks {
@@ -3006,14 +3002,13 @@ func loadFlashcardWords(reader *notebook.Reader, notebookID string, originMap ma
 			// Contexts feed the grader; Examples carry each sentence's highlight
 			// so reverse surfaces (Relearn) can mask the exact surface form.
 			var contexts []inference.Context
-			var examples []Example
 			for _, ex := range card.Examples {
 				contexts = append(contexts, inference.Context{
 					Context:             ex.Text,
 					ReferenceDefinition: card.Meaning,
 				})
-				examples = append(examples, Example{Text: ex.Text, Highlight: ex.Highlight})
 			}
+			examples := noteExamples(card.Examples, sources)
 
 			cards = append(cards, FreeformCard{
 				ID:           card.ID,
@@ -3549,6 +3544,7 @@ func loadDefinitionCards(reader *notebook.Reader, bookID string, learningHistori
 	}
 	conceptHeads, byHead := reader.GetDefinitionsBookConceptInfo(bookID)
 	byMember := reader.GetDefinitionsBookConceptByMember(bookID)
+	sources := reader.SourceResolver(bookID, notebook.FamilyDefinitions)
 
 	var cards []Card
 	seenFamily := make(map[string]bool)
@@ -3589,10 +3585,7 @@ func loadDefinitionCards(reader *notebook.Reader, bookID string, learningHistori
 				// Mirror loadFlashcardCards: surface each entry's example
 				// sentences so definitions-book / etymology-derived words
 				// show their examples in the standard quiz.
-				var examples []Example
-				for _, ex := range note.Examples {
-					examples = append(examples, Example{Text: ex.Text, Highlight: ex.Highlight})
-				}
+				examples := noteExamples(note.Examples, sources)
 				card := Card{
 					ID:            note.ID,
 					NotebookName:  bookID,
@@ -3720,6 +3713,7 @@ func loadDefinitionWords(reader *notebook.Reader, bookID string, originMap map[s
 		return nil
 	}
 	conceptHeads, _ := reader.GetDefinitionsBookConceptInfo(bookID)
+	sources := reader.SourceResolver(bookID, notebook.FamilyDefinitions)
 
 	histories := learningHistories[bookID]
 	var cards []FreeformCard
@@ -3740,10 +3734,7 @@ func loadDefinitionWords(reader *notebook.Reader, bookID string, originMap map[s
 				// (not story scene prose), so surface them on the card — this is
 				// what lets Relearn show a definitions word's example, masked while
 				// asking (reverse) and full in feedback, like the normal quiz.
-				var examples []Example
-				for _, ex := range note.Examples {
-					examples = append(examples, Example{Text: ex.Text, Highlight: ex.Highlight})
-				}
+				examples := noteExamples(note.Examples, sources)
 				card := FreeformCard{
 					ID:                 note.ID,
 					NotebookName:       bookID,

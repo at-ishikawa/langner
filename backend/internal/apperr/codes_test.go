@@ -75,3 +75,22 @@ func TestSentenceCodes(t *testing.T) {
 		})
 	}
 }
+
+// TestNotebookVisibilityCodes pins what an author reads when a notebook's
+// visibility can't be changed.
+func TestNotebookVisibilityCodes(t *testing.T) {
+	tests := []struct {
+		code Code
+		want string
+	}{
+		{code: NotebookVisibilityNotOwner, want: "Couldn't change who sees this notebook. Only the notebook's owner can change who sees it. (Error NBV-101)"},
+		{code: NotebookVisibilityNotFound, want: "Couldn't change who sees this notebook. No notebook has this id — find yours with langner notebooks list. (Error NBV-102)"},
+		{code: NotebookVisibilityInvalid, want: "Couldn't change who sees this notebook. Choose public or private. (Error NBV-103)"},
+		{code: NotebookVisibilityFailed, want: "Couldn't change who sees this notebook. (Error NBV-100)"},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.code), func(t *testing.T) {
+			assert.Equal(t, tt.want, Message("Couldn't change who sees this notebook.", tt.code))
+		})
+	}
+}

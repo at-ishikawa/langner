@@ -263,6 +263,17 @@ func containsString(list []string, s string) bool {
 	return false
 }
 
+// CheckBundleSources parses a notebook bundle without failing on its sources
+// and returns CheckSources' issues, for `langner validate`. The error is a
+// parse failure unrelated to sources.
+func CheckBundleSources(id string, files []NotebookFile) ([]SourceIssue, error) {
+	content, err := parseBundleFiles(id, files)
+	if err != nil {
+		return nil, err
+	}
+	return CheckSources(content), nil
+}
+
 // sourceErrors returns CheckSources' errors as one error, or nil.
 func sourceErrors(nc NotebookContent) error {
 	var msgs []string

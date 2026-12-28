@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -574,8 +573,9 @@ type NotebookLicense struct {
 
 // NotebookLicense returns notebookID's license and sources. The license is the
 // first one declared, trying the given families first and then the others in
-// family order; the sources are every family's, in the same order, each
-// listed once. Empty for a directory Reader or a notebook without either.
+// family order; the sources are every family's, in the same order, a source
+// two families declare alike (same id, name and url) listed once. Empty for a
+// directory Reader or a notebook without either.
 func (r *Reader) NotebookLicense(notebookID string, families ...string) NotebookLicense {
 	nc := r.loadedContent(notebookID)
 	if nc == nil {
@@ -588,6 +588,8 @@ func (r *Reader) NotebookLicense(notebookID string, families ...string) Notebook
 		}
 	}
 	var out NotebookLicense
+	type sourceKey struct{ id, name, url string }
+	listed := make(map[sourceKey]bool)
 	for _, family := range order {
 		fc := nc.Family(family)
 		if fc == nil {
@@ -597,9 +599,12 @@ func (r *Reader) NotebookLicense(notebookID string, families ...string) Notebook
 			out.License, out.LicenseURL = fc.License, fc.LicenseURL
 		}
 		for _, s := range fc.Sources {
-			if !slices.Contains(out.Sources, s) {
-				out.Sources = append(out.Sources, s)
+			key := sourceKey{s.ID, s.Name, s.URL}
+			if listed[key] {
+				continue
 			}
+			listed[key] = true
+			out.Sources = append(out.Sources, s)
 		}
 	}
 	return out

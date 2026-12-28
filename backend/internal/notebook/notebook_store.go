@@ -353,6 +353,18 @@ func (r *NotebookStore) DeleteUserNotebook(ctx context.Context, notebookID strin
 	})
 }
 
+// SetVisibility changes a notebook's visibility, keeping its owner. The caller
+// must have checked the notebook exists and is the caller's.
+func (r *NotebookStore) SetVisibility(ctx context.Context, notebookID, visibility string) error {
+	if visibility != VisibilityPublic && visibility != VisibilityPrivate {
+		return fmt.Errorf("invalid visibility %q (want %q or %q)", visibility, VisibilityPublic, VisibilityPrivate)
+	}
+	if _, err := r.db.ExecContext(ctx, `UPDATE notebooks SET visibility = $2 WHERE notebook_id = $1`, notebookID, visibility); err != nil {
+		return fmt.Errorf("set visibility of %s: %w", notebookID, err)
+	}
+	return nil
+}
+
 const userNotebookColumns = `n.notebook_id, n.owner_user_id, n.visibility,
 		        COALESCE(n.kind, '')         AS kind,
 		        COALESCE(n.display_name, '') AS display_name,

@@ -177,6 +177,7 @@ func resolveCompositeBundle(dir string) ([]bundleFile, bundleMeta, error) {
 		if err := validateBundleLocally(subFiles, vMeta); err != nil {
 			return nil, bundleMeta{}, fmt.Errorf("family %s: %w", family, err)
 		}
+		printSourceWarnings(os.Stderr, subFiles, vMeta)
 		sid := strings.TrimSpace(subMeta.ID)
 		if id == "" {
 			id = sid
@@ -205,12 +206,8 @@ func resolveCompositeBundle(dir string) ([]bundleFile, bundleMeta, error) {
 // an upload. Returns a descriptive error on failure so `push` can fail fast.
 func validateBundleLocally(files []bundleFile, meta bundleMeta) error {
 	family := notebook.FamilyForKind(meta.Kind)
-	nbFiles := make([]notebook.NotebookFile, 0, len(files))
-	for _, f := range files {
-		nbFiles = append(nbFiles, notebook.NotebookFile{Family: family, Path: f.RelPath, Content: f.Content})
-	}
 	id := meta.ID
-	content, err := notebook.ParseBundle(id, nbFiles)
+	content, err := notebook.ParseBundle(id, bundleNotebookFiles(files, meta))
 	if err != nil {
 		return fmt.Errorf("parse notebook: %w", err)
 	}
@@ -252,6 +249,31 @@ func validateBundleLocally(files []bundleFile, meta bundleMeta) error {
 	return nil
 }
 
+// printSourceWarnings prints the bundle's source warnings (an unused source, a
+// ref its source can't link); errors already failed validateBundleLocally.
+func printSourceWarnings(w io.Writer, files []bundleFile, meta bundleMeta) {
+	issues, err := notebook.CheckBundleSources(meta.ID, bundleNotebookFiles(files, meta))
+	if err != nil {
+		return
+	}
+	for _, issue := range issues {
+		if issue.Warning {
+			_, _ = fmt.Fprintf(w, "warning: %s\n", issue.Message)
+		}
+	}
+}
+
+// bundleNotebookFiles converts a single-family bundle's files into the parser's
+// input, under the family its kind names.
+func bundleNotebookFiles(files []bundleFile, meta bundleMeta) []notebook.NotebookFile {
+	family := notebook.FamilyForKind(meta.Kind)
+	out := make([]notebook.NotebookFile, 0, len(files))
+	for _, f := range files {
+		out = append(out, notebook.NotebookFile{Family: family, Path: f.RelPath, Content: f.Content})
+	}
+	return out
+}
+
 // newNotebookClient builds a bearer-authenticated NotebookService client for a
 // server, reusing the shared credential store + BearerInterceptor (#80).
 func newNotebookClient(store *CredentialStore, server string) apiv1connect.NotebookServiceClient {
@@ -267,9 +289,10 @@ func newNotebookClient(store *CredentialStore, server string) apiv1connect.Noteb
 func NewNotebooksCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "notebooks",
-		Short: "Manage your own notebooks on a langner server (push / pull / list)",
+		Short: "Manage your own notebooks on a langner server (push / pull / list / set-visibility)",
 	}
-	cmd.AddCommand(newNotebooksPushCommand(), newNotebooksPullCommand(), newNotebooksListCommand(), newNotebooksDeleteCommand())
+	cmd.AddCommand(newNotebooksPushCommand(), newNotebooksPullCommand(), newNotebooksListCommand(), newNotebooksDeleteCommand(),
+		newNotebooksSetVisibilityCommand())
 	return cmd
 }
 
@@ -311,13 +334,51 @@ const compositeLayoutHint = `A notebook with several families is pushed from one
   <dir>/etymology/index.yml   (+ the files it lists)
 Every family's index.yml declares the same id:. Family folders may be symlinks.`
 
+func newNotebooksSetVisibilityCommand() *cobra.Command {
+	var server string
+	cmd := &cobra.Command{
+		Use:   "set-visibility <nb_id> public|private",
+		Short: "Make one of your notebooks public or private",
+		Long: `Make a notebook you own public (every signed-in user can read and quiz it)
+or private (only you). You stay its owner either way and can keep pushing
+updates; later pushes keep the visibility. Other users see a public notebook's
+content and its sources and license, never your learning history.
+
+Find the id with 'langner notebooks list' (the NOTEBOOK ID column).`,
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			visibility := strings.ToLower(strings.TrimSpace(args[1]))
+			if visibility != notebook.VisibilityPublic && visibility != notebook.VisibilityPrivate {
+				return fmt.Errorf("visibility must be %q or %q, got %q", notebook.VisibilityPublic, notebook.VisibilityPrivate, args[1])
+			}
+			store, err := LoadCredentials()
+			if err != nil {
+				return err
+			}
+			client := newNotebookClient(store, store.ResolveServer(server))
+			resp, err := client.SetNotebookVisibility(cmd.Context(), connect.NewRequest(&apiv1.SetNotebookVisibilityRequest{
+				NotebookId: args[0],
+				Visibility: visibility,
+			}))
+			if err != nil {
+				return fmt.Errorf("set visibility: %w", err)
+			}
+			fmt.Printf("Notebook %s is now %s\n", resp.Msg.NotebookId, resp.Msg.Visibility)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&server, "server", "", "server base URL")
+	return cmd
+}
+
 func newNotebooksPushCommand() *cobra.Command {
-	var server, notebookID string
+	var server, notebookID, visibility string
 	var replaceFamilies, forceID bool
 	cmd := &cobra.Command{
 		Use:   "push <dir|index.yml>",
 		Short: "Validate and upload a notebook bundle (private by default)",
-		Long: `Validate and upload a notebook bundle, private by default.
+		Long: `Validate and upload a notebook bundle, private by default (--visibility public
+makes it visible to every signed-in user; see also 'set-visibility').
 
 Point at a single-family notebook dir (containing index.yml), or at a COMPOSITE
 notebook: a parent dir whose subdirs are family buckets (definitions/, etymology/,
@@ -331,6 +392,10 @@ purpose. With --id, a bundle whose index.yml declares another notebook of yours
 is refused; pass --force-id to store it under --id anyway.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			visibility = strings.ToLower(strings.TrimSpace(visibility))
+			if visibility != "" && visibility != notebook.VisibilityPublic && visibility != notebook.VisibilityPrivate {
+				return fmt.Errorf("--visibility must be %q or %q", notebook.VisibilityPublic, notebook.VisibilityPrivate)
+			}
 			files, meta, err := resolveNotebookBundle(args[0])
 			if err != nil {
 				return err
@@ -341,6 +406,7 @@ is refused; pass --force-id to store it under --id anyway.`,
 				if err := validateBundleLocally(files, meta); err != nil {
 					return fmt.Errorf("bundle validation failed: %w", err)
 				}
+				printSourceWarnings(cmd.ErrOrStderr(), files, meta)
 			}
 
 			store, err := LoadCredentials()
@@ -362,6 +428,7 @@ is refused; pass --force-id to store it under --id anyway.`,
 				ContentHash:     bundleContentHash(files),
 				ReplaceFamilies: replaceFamilies,
 				ForceId:         forceID,
+				Visibility:      visibility,
 			}))
 			if err != nil {
 				if strings.Contains(err.Error(), string(apperr.PushFamiliesMissing)) {
@@ -377,6 +444,7 @@ is refused; pass --force-id to store it under --id anyway.`,
 	cmd.Flags().StringVar(&notebookID, "id", "", "existing nb_ id to update (default: create a new notebook)")
 	cmd.Flags().BoolVar(&replaceFamilies, "replace-families", false, "drop the notebook's families this bundle leaves out")
 	cmd.Flags().BoolVar(&forceID, "force-id", false, "push into --id even when the bundle declares another notebook of yours")
+	cmd.Flags().StringVar(&visibility, "visibility", "", "public or private (default: private for a new notebook; an updated one keeps its visibility)")
 	return cmd
 }
 
