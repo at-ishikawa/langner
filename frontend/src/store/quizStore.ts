@@ -25,6 +25,8 @@ export interface WordDetail {
     meaning: string;
     forms?: { form: string; role: string; note?: string }[];
     fromForm?: string;
+    // fieldSources["meaning"] is where the origin's meaning came from.
+    fieldSources?: { [field: string]: AttributionInfo };
   }[];
 }
 

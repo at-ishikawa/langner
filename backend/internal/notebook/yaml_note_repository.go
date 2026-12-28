@@ -254,18 +254,17 @@ func (r *YAMLNoteRepository) FindAll(ctx context.Context) ([]NoteRecord, error) 
 	// and the notebook detail page couldn't surface per-word skip
 	// controls for them. The bookID matches the request's notebook_id.
 	//
-	// Skip bookIDs that are also story/flashcard indexes — some books
-	// (e.g. epistolary novels) appear under both books/ and
-	// definitions/books/, and we'd otherwise emit two notebook_notes
-	// rows with identical (note_id, notebook_type=book, notebook_id,
-	// group) tuples and trip the DB unique key.
+	// Skip bookIDs that are also story indexes — some books (e.g.
+	// epistolary novels) appear under both books/ and definitions/books/,
+	// and we'd otherwise emit two notebook_notes rows with identical
+	// (note_id, notebook_type=book, notebook_id, group) tuples and trip the
+	// DB unique key. A flashcard notebook's definitions family (composite
+	// notebook) has words of its own: the reader already dropped any word
+	// its flashcards also have.
 	bookIDs := r.reader.GetDefinitionsBookIDs()
 	sort.Strings(bookIDs)
 	for _, bookID := range bookIDs {
 		if _, isStory := storyIndexes[bookID]; isStory {
-			continue
-		}
-		if _, isFlashcard := flashcardIndexes[bookID]; isFlashcard {
 			continue
 		}
 		books, ok := r.reader.GetDefinitionsBook(bookID)

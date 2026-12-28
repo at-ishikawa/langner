@@ -13,6 +13,7 @@ function buildOriginBreakdown(detail?: WordDetail): OriginPartDisplay[] | undefi
     meaning: p.meaning,
     language: p.language,
     type: p.type,
+    fieldSources: p.fieldSources,
   }));
 }
 

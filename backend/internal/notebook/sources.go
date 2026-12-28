@@ -163,11 +163,35 @@ type SourceIssue struct {
 // key outside the allowed list, a source declared twice or without an id or
 // name. Warnings: a declared source nothing references, and a reference with
 // a ":<ref>" part to a source without a link template.
+//
+// It also warns about a word that is in both the flashcards and the
+// definitions family: the flashcard is the word, so the definitions entry —
+// and any attribution on it — is ignored (see Reader.withoutFlashcardWords).
 func CheckSources(nc NotebookContent) []SourceIssue {
 	var issues []SourceIssue
 	for fi := range nc.Families {
 		issues = append(issues, checkFamilySources(&nc.Families[fi])...)
 	}
+	return append(issues, checkFlashcardDuplicates(nc)...)
+}
+
+func checkFlashcardDuplicates(nc NotebookContent) []SourceIssue {
+	cards, defs := nc.Family(FamilyFlashcards), nc.Family(FamilyDefinitions)
+	if cards == nil || defs == nil {
+		return nil
+	}
+	taken := make(map[string]bool)
+	forEachFamilyItem(cards, func(_ string, n *Note) {
+		taken[strings.ToLower(strings.TrimSpace(n.Expression))] = true
+	}, func(string, *EtymologyOrigin) {}, func(string, *EtymologyDefinitionEntry) {})
+	var issues []SourceIssue
+	forEachFamilyItem(defs, func(file string, n *Note) {
+		if taken[strings.ToLower(strings.TrimSpace(n.Expression))] {
+			issues = append(issues, SourceIssue{Warning: true, Message: fmt.Sprintf(
+				"%s/%s: expression %q is also a card in %s/; the card is the word and this entry is ignored",
+				FamilyDefinitions, file, n.Expression, FamilyFlashcards)})
+		}
+	}, func(string, *EtymologyOrigin) {}, func(string, *EtymologyDefinitionEntry) {})
 	return issues
 }
 

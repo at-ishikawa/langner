@@ -195,6 +195,28 @@ describe("RootFamilyRoundCard", () => {
     expect(screen.getByText("from an unrelated word for a small cup")).toBeInTheDocument();
   });
 
+  it("shows where a root's meaning and its words' root parts came from, only in the feedback", async () => {
+    const alpha = { sourceId: "alpha", name: "Alpha Dictionary", license: "CC BY-SA 4.0", link: "https://alpha.example.org/wiki/glorbare" };
+    const sourced = structuredClone(response) as unknown as SubmitRootFamilyRoundResponse;
+    sourced.families[0].fieldSources = { meaning: alpha } as never;
+    sourced.families[0].members[1].parts[0].fieldSources = { meaning: alpha } as never;
+    vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(sourced);
+    renderCard();
+    sortAll();
+    nameGroups();
+    expect(screen.queryByTestId("field-source")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+    const [glorbCard, vexanCard] = await screen.findAllByTestId("root-family-feedback");
+    const rootSource = within(glorbCard).getAllByTestId("field-source")[0];
+    expect(rootSource).toHaveTextContent("Source: Alpha Dictionary");
+    expect(rootSource.querySelector("a")).toHaveAttribute("href", alpha.link);
+    // The meaning's source follows the meaning; the note is the author's own.
+    expect(screen.getAllByText("“to shine”")[0].compareDocumentPosition(rootSource) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(glorbCard).getByTestId("origin-part-source")).toHaveTextContent("glorbareSource: Alpha Dictionary");
+    expect(within(vexanCard).queryByTestId("field-source")).not.toBeInTheDocument();
+  });
+
   it("puts Check answers on the left of Back to sorting", () => {
     renderCard();
     sortAll();

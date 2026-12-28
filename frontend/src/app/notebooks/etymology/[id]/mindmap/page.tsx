@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Box, Spinner, Text } from "@chakra-ui/react";
 import { RootPronounceButton } from "@/components/RootPronounceButton";
+import { FieldSource } from "@/components/Attribution";
 import {
   notebookClient,
   type EtymologyOriginPart,
@@ -124,6 +125,10 @@ function MindmapPage() {
           <RootPronounceButton text={origin} language={origins.find((o) => o.origin === origin)?.language} />
         </Box>
         <Box w="70px" />
+      </Box>
+      {/* Where the focused origin's meaning (shown on its node) came from. */}
+      <Box px={4} flexShrink={0}>
+        <FieldSource source={origins.find((o) => o.origin === origin)?.fieldSources?.["meaning"]} />
       </Box>
 
       {/* Mindmap fills remaining space */}

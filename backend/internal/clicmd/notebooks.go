@@ -177,7 +177,6 @@ func resolveCompositeBundle(dir string) ([]bundleFile, bundleMeta, error) {
 		if err := validateBundleLocally(subFiles, vMeta); err != nil {
 			return nil, bundleMeta{}, fmt.Errorf("family %s: %w", family, err)
 		}
-		printSourceWarnings(os.Stderr, subFiles, vMeta)
 		sid := strings.TrimSpace(subMeta.ID)
 		if id == "" {
 			id = sid
@@ -198,7 +197,11 @@ func resolveCompositeBundle(dir string) ([]bundleFile, bundleMeta, error) {
 	if id == "" {
 		return nil, bundleMeta{}, fmt.Errorf("composite notebook families must each declare the same id")
 	}
-	return files, bundleMeta{ID: id, Kind: compositeBundleKind, Name: name}, nil
+	meta := bundleMeta{ID: id, Kind: compositeBundleKind, Name: name}
+	// Once for the whole notebook: each family's sources, and the words its
+	// flashcards and definitions families share.
+	printSourceWarnings(os.Stderr, files, meta)
+	return files, meta, nil
 }
 
 // validateBundleLocally parses the bundle the way the server stores it and
@@ -269,6 +272,11 @@ func bundleNotebookFiles(files []bundleFile, meta bundleMeta) []notebook.Noteboo
 	family := notebook.FamilyForKind(meta.Kind)
 	out := make([]notebook.NotebookFile, 0, len(files))
 	for _, f := range files {
+		if meta.Kind == compositeBundleKind {
+			// A composite file names its own family and carries it as a path prefix.
+			out = append(out, notebook.NotebookFile{Family: f.Family, Path: strings.TrimPrefix(f.RelPath, f.Family+"/"), Content: f.Content})
+			continue
+		}
 		out = append(out, notebook.NotebookFile{Family: family, Path: f.RelPath, Content: f.Content})
 	}
 	return out

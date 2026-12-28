@@ -84,6 +84,7 @@ func newSourcesFixture(t *testing.T) sourcesFixture {
 	svc.SetHistoryStore(repos.HistoryStore)
 	svc.SetSkipStores(repos.SkipFlags, repos.Note, repos.Origin)
 	svc.SetNotebookACL(repos.ACL)
+	svc.SetRootFamilyRepository(repos.RootFamily)
 	content := notebook.NewContentRepository(db)
 	svc.SetContent(content, nil)
 
@@ -480,4 +481,179 @@ func catalogBundle(t *testing.T, family, id string) []*apiv1.NotebookFile {
 		files = append(files, &apiv1.NotebookFile{Path: e.Name(), Content: content})
 	}
 	return files
+}
+
+// countWord counts the notebook page's entries for expression.
+func countWord(resp *apiv1.GetNotebookDetailResponse, expression string) int {
+	n := 0
+	for _, story := range resp.Stories {
+		for _, scene := range story.Scenes {
+			for _, w := range scene.Definitions {
+				if w.Expression == expression {
+					n++
+				}
+			}
+		}
+	}
+	return n
+}
+
+// In a composite notebook with both flashcards/ and definitions/, the
+// definitions family's words are words of the notebook like the flashcards':
+// on the notebook page (with their own family's attribution), in the quiz list
+// counts, and in Word → Meaning, Meaning → Word, Word → Sentence and Relearn. A
+// word in both families ("keep the kettle warm") is the flashcard's: listed
+// and quizzed once, and its learning history is the flashcard's alone.
+func TestNotebookSources_CompositeDefinitionsFamily_LivePostgres_Integration(t *testing.T) {
+	f := newSourcesFixture(t)
+	ctx := context.Background()
+	ownerCtx := testutil.WithTestUser(ctx, f.ownerID)
+	nbID := f.pushOpenWords(t, ownerCtx, "")
+
+	// --- Notebook page: both families, the duplicate once ---
+	detail, err := f.notebookHandler.GetNotebookDetail(ownerCtx, connect.NewRequest(&apiv1.GetNotebookDetailRequest{NotebookId: nbID}))
+	require.NoError(t, err)
+	assert.EqualValues(t, 3, detail.Msg.TotalWordCount)
+	assert.Equal(t, 1, countWord(detail.Msg, "keep the kettle warm"))
+	assert.Equal(t, "to stay ready for something that may happen soon", findWord(t, detail.Msg, "keep the kettle warm").Meaning,
+		"the duplicate is the flashcard's word")
+	glorbant := findWord(t, detail.Msg, "glorbant")
+	assert.Equal(t, "softly gleaming", glorbant.Meaning)
+	assert.NotZero(t, glorbant.NoteId, "the word has a note, so it can be excluded and answered")
+	require.Len(t, glorbant.ExampleDetails, 1)
+	assert.Equal(t, &apiv1.Attribution{SourceId: "beta", Name: "Beta Novels", License: "Public domain",
+		Link: "https://beta-novels.example.org/books/harbour-tales/chapter-2"},
+		glorbant.ExampleDetails[0].Source, "resolved against the definitions family's beta, not the flashcards family's")
+
+	// --- Quiz list: one row for the notebook, counting both families ---
+	options, err := f.quizHandler.GetQuizOptions(ownerCtx, connect.NewRequest(&apiv1.GetQuizOptionsRequest{IncludeUnstudied: true}))
+	require.NoError(t, err)
+	rows := 0
+	for _, nb := range options.Msg.Notebooks {
+		if nb.NotebookId == nbID && nb.Kind != "Etymology" {
+			rows++
+			assert.EqualValues(t, 3, nb.VocabularyCount)
+			assert.EqualValues(t, 3, nb.ReviewCount)
+			assert.EqualValues(t, 3, nb.ReverseReviewCount)
+		}
+	}
+	assert.Equal(t, 1, rows)
+
+	// --- Word → Meaning ---
+	start, err := f.quizHandler.StartQuiz(ownerCtx, connect.NewRequest(&apiv1.StartQuizRequest{NotebookIds: []string{nbID}, IncludeUnstudied: true}))
+	require.NoError(t, err)
+	var entries []string
+	var glorbantCard *apiv1.Flashcard
+	for _, c := range start.Msg.Flashcards {
+		entries = append(entries, c.Entry)
+		if c.Entry == "glorbant" {
+			glorbantCard = c
+		}
+	}
+	assert.ElementsMatch(t, []string{"keep the kettle warm", "glorbant", "glorbish"}, entries)
+	require.NotNil(t, glorbantCard)
+	require.Len(t, glorbantCard.Examples, 1)
+	assert.Equal(t, "Beta Novels", glorbantCard.Examples[0].GetSource().GetName())
+
+	// --- Meaning → Word: the word is asked, without attribution ---
+	reverse, err := f.quizHandler.StartReverseQuiz(ownerCtx, connect.NewRequest(&apiv1.StartReverseQuizRequest{NotebookIds: []string{nbID}, IncludeUnstudied: true}))
+	require.NoError(t, err)
+	var reverseMeanings []string
+	for _, c := range reverse.Msg.Flashcards {
+		reverseMeanings = append(reverseMeanings, c.Meaning)
+	}
+	assert.ElementsMatch(t, []string{"to stay ready for something that may happen soon", "softly gleaming", "faintly shining"}, reverseMeanings)
+	assertNoAttribution(t, reverse.Msg)
+
+	// --- Answering it writes one series that every surface reads back (L2/L3) ---
+	answer, err := f.quizHandler.SubmitAnswer(ownerCtx, connect.NewRequest(&apiv1.SubmitAnswerRequest{
+		NoteId: glorbantCard.NoteId, Answer: "softly gleaming", ResponseTimeMs: 1000, NotebookName: glorbantCard.NotebookName,
+	}))
+	require.NoError(t, err)
+	assert.True(t, answer.Msg.Correct)
+	assert.Empty(t, answer.Msg.Error)
+	assert.NotEmpty(t, answer.Msg.LearnedAt, "the attempt is found under the key it was written with")
+	// The feedback's origin breakdown names where the root's meaning came from.
+	require.Len(t, answer.Msg.WordDetail.GetOriginParts(), 1)
+	assert.Equal(t, "https://alpha.example.org/wiki/glorbare", answer.Msg.WordDetail.OriginParts[0].FieldSources["meaning"].GetLink())
+	detail, err = f.notebookHandler.GetNotebookDetail(ownerCtx, connect.NewRequest(&apiv1.GetNotebookDetailRequest{NotebookId: nbID}))
+	require.NoError(t, err)
+	assert.Len(t, findWord(t, detail.Msg, "glorbant").LearnedLogs, 1)
+	assert.Empty(t, findWord(t, detail.Msg, "keep the kettle warm").LearnedLogs, "another word's series is untouched")
+
+	// --- Word → Sentence: the answered word is asked, its model sentence attributed ---
+	sentence, err := f.quizHandler.StartSentenceQuiz(ownerCtx, connect.NewRequest(&apiv1.StartSentenceQuizRequest{NotebookIds: []string{nbID}}))
+	require.NoError(t, err)
+	require.Len(t, sentence.Msg.Cards, 1)
+	assert.Equal(t, "glorbant", sentence.Msg.Cards[0].Entry)
+	require.Len(t, sentence.Msg.Cards[0].Examples, 1)
+	assert.Equal(t, "Beta Novels", sentence.Msg.Cards[0].Examples[0].GetSource().GetName())
+
+	// --- Relearn: a Word → Meaning miss is re-drilled with its attribution ---
+	miss, err := f.quizHandler.SubmitAnswer(ownerCtx, connect.NewRequest(&apiv1.SubmitAnswerRequest{
+		NoteId: glorbantCard.NoteId, Answer: "wrong guess", ResponseTimeMs: 1000, NotebookName: glorbantCard.NotebookName,
+	}))
+	require.NoError(t, err)
+	require.False(t, miss.Msg.Correct)
+	relearn, err := f.quizHandler.StartRelearnQuiz(ownerCtx, connect.NewRequest(&apiv1.StartRelearnQuizRequest{WindowHours: 24}))
+	require.NoError(t, err)
+	var relearnCard *apiv1.RelearnCard
+	for _, c := range relearn.Msg.Cards {
+		if c.Entry == "glorbant" {
+			relearnCard = c
+		}
+	}
+	require.NotNil(t, relearnCard, "the miss is in Relearn")
+	require.NotEmpty(t, relearnCard.Examples)
+	assert.Equal(t, "https://beta-novels.example.org/books/harbour-tales/chapter-2", relearnCard.Examples[0].GetSource().GetLink())
+}
+
+// The Roots quiz (and its Relearn round) reveals a root's meaning and note only
+// in feedback, so the root's attribution travels only there: the round names no
+// source; the result names the meaning's source (the note is the author's own),
+// and each member's origin breakdown carries it too.
+func TestNotebookSources_RootsFeedback_LivePostgres_Integration(t *testing.T) {
+	f := newSourcesFixture(t)
+	ownerCtx := testutil.WithTestUser(context.Background(), f.ownerID)
+	nbID := f.pushOpenWords(t, ownerCtx, "")
+
+	start, err := f.quizHandler.StartRootFamilyQuiz(ownerCtx, connect.NewRequest(&apiv1.StartRootFamilyQuizRequest{NotebookIds: []string{nbID}}))
+	require.NoError(t, err)
+	require.Len(t, start.Msg.Rounds, 1)
+	round := start.Msg.Rounds[0]
+	assert.ElementsMatch(t, []string{"glorbant", "glorbish", "globe"}, round.Words)
+	assertNoAttribution(t, start.Msg)
+
+	// Sorted right, named wrong: a miss that Relearn re-drills.
+	submit := func() *apiv1.SubmitRootFamilyRoundRequest {
+		return &apiv1.SubmitRootFamilyRoundRequest{
+			Families: round.Families, Targets: round.Targets, NotRelated: []string{"globe"},
+			Groups: []*apiv1.RootFamilyGroup{{Words: []string{"glorbant", "glorbish"}, Meaning: "wrong guess"}},
+		}
+	}
+	res, err := f.quizHandler.SubmitRootFamilyRound(ownerCtx, connect.NewRequest(submit()))
+	require.NoError(t, err)
+	assertRootAttribution := func(t *testing.T, families []*apiv1.RootFamilyResult) {
+		t.Helper()
+		require.Len(t, families, 1)
+		root := families[0]
+		assert.Equal(t, "Look for glorb in words about soft light.", root.Note)
+		assert.Equal(t, map[string]*apiv1.Attribution{"meaning": {SourceId: "alpha", Name: "Alpha Dictionary", License: "CC BY-SA 4.0", Link: "https://alpha.example.org/wiki/glorbare"}},
+			root.FieldSources, "the meaning's source; the note is the author's own")
+		require.NotEmpty(t, root.Members)
+		for _, m := range root.Members {
+			require.Len(t, m.Parts, 1, m.Word)
+			assert.Equal(t, "Alpha Dictionary", m.Parts[0].FieldSources["meaning"].GetName(), m.Word)
+		}
+	}
+	assertRootAttribution(t, res.Msg.Families)
+	require.False(t, res.Msg.Families[0].Correct)
+
+	relearn, err := f.quizHandler.StartRelearnQuiz(ownerCtx, connect.NewRequest(&apiv1.StartRelearnQuizRequest{WindowHours: 24}))
+	require.NoError(t, err)
+	require.Len(t, relearn.Msg.RootFamilyRounds, 1)
+	assertNoAttribution(t, relearn.Msg.RootFamilyRounds[0])
+	relearnRes, err := f.quizHandler.SubmitRelearnRootFamilyRound(ownerCtx, connect.NewRequest(relearnRequest(submit())))
+	require.NoError(t, err)
+	assertRootAttribution(t, relearnRes.Msg.Families)
 }

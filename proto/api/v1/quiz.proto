@@ -307,6 +307,9 @@ message WordOriginPart {
   string type = 2;
   string language = 3;
   string meaning = 4;
+  // field_sources is where the origin's meaning / note came from, keyed by
+  // field; empty for the author's own. Shown wherever the meaning is.
+  map<string, Attribution> field_sources = 5;
 }
 
 message SubmitAnswerRequest {
@@ -1295,6 +1298,10 @@ message RootFamilyResult {
   // the round's targets); false for a companion, whose result is shown only.
   // Always false in Relearn, which saves nothing.
   bool counted = 18;
+  // field_sources is where the root's meaning / note came from, keyed by
+  // field; empty for the author's own. Only in feedback: the round itself
+  // never carries a meaning or its source.
+  map<string, Attribution> field_sources = 19;
 }
 
 message RootFamilyMemberResult {

@@ -572,9 +572,6 @@ func (s *Service) LoadNotebookSummaries(userID int64, includeUnstudied bool) ([]
 		if _, isStory := storyIndexes[nbID]; isStory {
 			continue
 		}
-		if _, isFlashcard := flashcardIndexes[nbID]; isFlashcard {
-			continue
-		}
 		defs, ok := reader.GetDefinitionsNotesByTitle(nbID)
 		if !ok {
 			continue
@@ -591,7 +588,7 @@ func (s *Service) LoadNotebookSummaries(userID int64, includeUnstudied bool) ([]
 		if vocabularyCount == 0 {
 			continue
 		}
-		summaries = append(summaries, NotebookSummary{
+		summary := NotebookSummary{
 			NotebookID: nbID,
 			// A definitions book's index.yml carries no name in the reader, so
 			// resolve it from a sibling family index (a composite notebook shares
@@ -606,7 +603,16 @@ func (s *Service) LoadNotebookSummaries(userID int64, includeUnstudied bool) ([]
 			Kind:                 "Books",
 			LatestDate:           reader.GetDefinitionsLatestDate(nbID),
 			Sections:             definitionsSectionSummaries(defs, order, learningHistories[nbID], includeUnstudied, conceptHeads),
-		})
+		}
+		// A composite notebook's definitions family counts toward its flashcard
+		// notebook's row: one notebook, one row.
+		if _, isFlashcard := flashcardIndexes[nbID]; isFlashcard {
+			if i := slices.IndexFunc(summaries, func(s NotebookSummary) bool { return s.NotebookID == nbID }); i >= 0 {
+				mergeNotebookSummary(&summaries[i], summary)
+				continue
+			}
+		}
+		summaries = append(summaries, summary)
 	}
 
 	// Add etymology notebooks so they stay browsable from the Learn hub's
@@ -639,6 +645,24 @@ func (s *Service) LoadNotebookSummaries(userID int64, includeUnstudied bool) ([]
 	summaries = append(summaries, grammarSummaries...)
 
 	return summaries, nil
+}
+
+// mergeNotebookSummary adds a composite notebook's definitions-family summary
+// to its flashcards-family one. The families share no word (see
+// notebook.Reader's withoutFlashcardWords), so their counts add up.
+func mergeNotebookSummary(dst *NotebookSummary, src NotebookSummary) {
+	dst.ReviewCount += src.ReviewCount
+	dst.ReverseReviewCount += src.ReverseReviewCount
+	dst.CombinedReviewCount += src.CombinedReviewCount
+	dst.SentenceReviewCounts.Due += src.SentenceReviewCounts.Due
+	dst.SentenceReviewCounts.WithoutStandard += src.SentenceReviewCounts.WithoutStandard
+	dst.SentenceReviewCounts.WithoutReverse += src.SentenceReviewCounts.WithoutReverse
+	dst.SentenceReviewCounts.WithoutBoth += src.SentenceReviewCounts.WithoutBoth
+	dst.VocabularyCount += src.VocabularyCount
+	if src.LatestDate.After(dst.LatestDate) {
+		dst.LatestDate = src.LatestDate
+	}
+	dst.Sections = append(dst.Sections, src.Sections...)
 }
 
 // notebookDisplayName resolves the human name for a notebook id. Definitions
@@ -688,12 +712,25 @@ func buildOriginMap(reader *notebook.Reader) map[string]notebook.EtymologyOrigin
 		if err != nil {
 			continue
 		}
-		for _, o := range origins {
+		for _, o := range withOriginSources(reader, id, origins) {
 			key := strings.ToLower(o.Origin + "|" + o.Language)
 			originMap[key] = o
 		}
 	}
 	return originMap
+}
+
+// withOriginSources returns a copy of an etymology notebook's origins with
+// each one's sources resolved against that notebook's etymology family, so
+// feedback can say where an origin's meaning / note came from.
+func withOriginSources(reader *notebook.Reader, etymologyID string, origins []notebook.EtymologyOrigin) []notebook.EtymologyOrigin {
+	sources := reader.SourceResolver(etymologyID, notebook.FamilyEtymology)
+	out := make([]notebook.EtymologyOrigin, len(origins))
+	for i, o := range origins {
+		o.FieldAttributions = sources.ResolveFields(o.Sources)
+		out[i] = o
+	}
+	return out
 }
 
 // resolveOriginParts resolves OriginPartRef references to full WordOriginPart data.
@@ -705,12 +742,12 @@ func resolveOriginParts(refs []notebook.OriginPartRef, originMap map[string]note
 	for _, ref := range refs {
 		key := strings.ToLower(ref.Origin + "|" + ref.Language)
 		if o, ok := originMap[key]; ok {
-			parts = append(parts, WordOriginPart{Origin: o.Origin, Type: o.Type, Language: o.Language, Meaning: o.Meaning})
+			parts = append(parts, WordOriginPart{Origin: o.Origin, Type: o.Type, Language: o.Language, Meaning: o.Meaning, FieldSources: o.FieldAttributions})
 		} else {
 			// Try matching by origin only
 			for k, o := range originMap {
 				if strings.HasPrefix(k, strings.ToLower(ref.Origin)+"|") {
-					parts = append(parts, WordOriginPart{Origin: o.Origin, Type: o.Type, Language: o.Language, Meaning: o.Meaning})
+					parts = append(parts, WordOriginPart{Origin: o.Origin, Type: o.Type, Language: o.Language, Meaning: o.Meaning, FieldSources: o.FieldAttributions})
 					break
 				}
 			}
@@ -950,6 +987,9 @@ func (s *Service) buildCards(reader *notebook.Reader, userID int64, notebookIDs 
 				return nil, fmt.Errorf("failed to load flashcard cards for notebook %q: %w", notebookID, err)
 			}
 			cards = append(cards, flashCards...)
+			// A composite notebook's definitions family is quizzed with its
+			// flashcards (nil when the notebook has none).
+			cards = append(cards, loadDefinitionCards(reader, notebookID, learningHistories, originMap, sectionFilter, includeUnstudied)...)
 		}
 	}
 
@@ -1919,6 +1959,8 @@ func (s *Service) loadReverseCards(userID int64, notebookIDs []string, listMissi
 				return nil, nil, fmt.Errorf("failed to load flashcard reverse cards for notebook %q: %w", notebookID, err)
 			}
 			cards = append(cards, reverseCards...)
+			// A composite notebook's definitions family (see buildCards).
+			cards = append(cards, loadDefinitionReverseCards(reader, notebookID, learningHistories, originMap, sectionFilter, includeUnstudied)...)
 		}
 	}
 
@@ -2784,10 +2826,9 @@ func (s *Service) LoadAllWords(userID int64) ([]FreeformCard, error) {
 		if !visible(nbID) {
 			continue
 		}
+		// A story merges its definitions into its scenes; a flashcard notebook's
+		// definitions family is words of its own (composite notebook).
 		if _, isStory := storyIndexes[nbID]; isStory {
-			continue
-		}
-		if _, isFlashcard := flashcardIndexes[nbID]; isFlashcard {
 			continue
 		}
 		defWords := loadDefinitionWords(reader, nbID, originMap, skipStates)

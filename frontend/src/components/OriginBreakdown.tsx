@@ -2,6 +2,7 @@
 
 import { Box, Text } from "@chakra-ui/react";
 import { RootPronounceButton, isSpokenPart } from "@/components/RootPronounceButton";
+import { FieldSource, type AttributionInfo } from "@/components/Attribution";
 
 /** OriginPartDisplay is one resolved etymology part (root/prefix/suffix) with
  * its meaning and optional language/type — the shape the origin breakdown row
@@ -12,6 +13,9 @@ export interface OriginPartDisplay {
   meaning: string;
   language?: string;
   type?: string;
+  /** fieldSources["meaning"] is where the part's meaning came from; unset for
+   * the author's own. */
+  fieldSources?: { [field: string]: AttributionInfo };
 }
 
 function getTypeBadgeColors(type: string): { bg: string; darkBg: string; color: string; darkColor: string } {
@@ -33,6 +37,22 @@ function getTypeBadgeColors(type: string): { bg: string; darkBg: string; color: 
  * rendered once the word is revealed. The surrounding label (e.g. "Breakdown"
  * / "Etymology") stays with the caller. */
 export function OriginBreakdown({ parts }: { parts: OriginPartDisplay[] }) {
+  const sourced = parts.filter((p) => p.fieldSources?.["meaning"]);
+  return (
+    <Box>
+      <OriginRow parts={parts} />
+      {/* Where each part's meaning came from, under the row. */}
+      {sourced.map((p, i) => (
+        <Box key={i} display="flex" gap={1} alignItems="baseline" data-testid="origin-part-source">
+          <Text fontSize="xs" color="fg.muted" fontFamily="mono">{p.origin}</Text>
+          <FieldSource source={p.fieldSources?.["meaning"]} />
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+function OriginRow({ parts }: { parts: OriginPartDisplay[] }) {
   return (
     <Box display="flex" gap={1} alignItems="center" flexWrap="wrap">
       {parts.map((p, i) => {

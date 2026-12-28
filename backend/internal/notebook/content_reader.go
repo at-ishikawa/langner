@@ -406,9 +406,11 @@ func (r *Reader) ensureDefinitions(bookID string) {
 	nc, err := r.content.get(bookID)
 	if err == nil {
 		if fc := nc.Family(FamilyDefinitions); fc != nil {
+			var defs []Definitions
 			for _, f := range fc.Files {
-				addDefinitions(deepCopy(f.Definitions), bookID, r.definitionsMap, r.definitionsRaw, r.definitionsDates)
+				defs = append(defs, deepCopy(f.Definitions)...)
 			}
+			addDefinitions(r.withoutFlashcardWords(bookID, defs), bookID, r.definitionsMap, r.definitionsRaw, r.definitionsDates)
 		}
 	}
 	r.content.mu.Lock()

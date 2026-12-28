@@ -16,7 +16,11 @@ func attributionToProto(a *notebook.Attribution) *apiv1.Attribution {
 
 // fieldSourcesToProto resolves a note's or origin's `sources:` map.
 func fieldSourcesToProto(resolver notebook.SourceResolver, refs map[string]string) map[string]*apiv1.Attribution {
-	resolved := resolver.ResolveFields(refs)
+	return resolvedFieldSourcesToProto(resolver.ResolveFields(refs))
+}
+
+// resolvedFieldSourcesToProto converts already-resolved field attributions.
+func resolvedFieldSourcesToProto(resolved map[string]notebook.Attribution) map[string]*apiv1.Attribution {
 	if len(resolved) == 0 {
 		return nil
 	}

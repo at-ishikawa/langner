@@ -42,6 +42,9 @@ type RootFamily struct {
 	Forms        []string
 	LookAlikes   []notebook.LookAlike
 	Members      []RootFamilyMember // sorted by word
+	// FieldSources is where the root's meaning / note came from (the first
+	// declaration that names a source for the field); shown in feedback only.
+	FieldSources map[string]notebook.Attribution
 }
 
 // RootFamilyMember is one word of a family.
@@ -182,7 +185,7 @@ func buildRootFamilies(notebooks []rootFamilyOrigins, words []rootFamilyWord) []
 				parts = append(parts, WordOriginPart{Origin: ref.Origin, Language: ref.Language})
 				continue
 			}
-			parts = append(parts, WordOriginPart{Origin: o.Origin, Type: o.Type, Language: o.Language, Meaning: o.Meaning})
+			parts = append(parts, WordOriginPart{Origin: o.Origin, Type: o.Type, Language: o.Language, Meaning: o.Meaning, FieldSources: o.FieldAttributions})
 			if !isRootOrigin(o) || info.families[key.Canonical()] {
 				continue
 			}
@@ -230,6 +233,15 @@ func resolveRootRefInNotebooks(byID map[string]rootFamilyOrigins, sorted []rootF
 func mergeRootOrigin(f *RootFamily, o notebook.EtymologyOrigin) {
 	f.Meaning = appendDistinctText(f.Meaning, o.Meaning, "; ")
 	f.Note = appendDistinctText(f.Note, o.Note, " ")
+	for field, a := range o.FieldAttributions {
+		if _, ok := f.FieldSources[field]; ok {
+			continue
+		}
+		if f.FieldSources == nil {
+			f.FieldSources = make(map[string]notebook.Attribution)
+		}
+		f.FieldSources[field] = a
+	}
 	f.EnglishForms = appendDistinct(f.EnglishForms, o.EnglishForms...)
 	for _, form := range o.Forms {
 		f.Forms = appendDistinct(f.Forms, form.Form)

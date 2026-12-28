@@ -514,6 +514,7 @@ export function RelearnOriginPost({
                   meaning: p.meaning,
                   language: p.language,
                   type: p.type,
+                  fieldSources: p.fieldSources,
                 }))}
               />
             </Box>

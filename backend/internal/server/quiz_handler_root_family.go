@@ -173,6 +173,7 @@ func rootFamilyRoundResultToProto(result quiz.RootFamilyRoundResult) ([]*apiv1.R
 			NextReviewDate:  r.NextReviewDate,
 			AttemptId:       r.AttemptID,
 			Counted:         r.Counted,
+			FieldSources:    resolvedFieldSourcesToProto(r.Family.FieldSources),
 		}
 		for _, m := range r.Members {
 			pr.Members = append(pr.Members, &apiv1.RootFamilyMemberResult{

@@ -1,4 +1,6 @@
-# An invented root; its meaning comes from alpha.
+# An invented root; its meaning comes from alpha, its note is the author's own.
+# glorbant and glorbish (definitions family) make it a Roots quiz family; the
+# look-alike gives the round a "Not related" word to sort out.
 - event: "UNIT ONE"
   scenes:
     - scene: "glorb (to gleam)"
@@ -7,5 +9,9 @@
           type: root
           language: Latin
           meaning: "to gleam"
+          note: "Look for glorb in words about soft light."
           sources:
             meaning: "alpha:glorbare"
+          look_alikes:
+            - word: globe
+              note: "From Latin globus, a ball."

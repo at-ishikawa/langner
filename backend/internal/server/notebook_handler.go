@@ -400,7 +400,13 @@ func (h *NotebookHandler) getFlashcardNotebookDetail(
 		})
 	}
 
-	license := reader.NotebookLicense(notebookID, notebook.FamilyFlashcards)
+	// A composite notebook's definitions family follows its flashcards, each
+	// word attributed against its own family's sources.
+	defStories, defCount := h.definitionsBookStories(notebookID, reader, learningHistory, noteIDByExpr)
+	stories = append(stories, defStories...)
+	totalWordCount += defCount
+
+	license := reader.NotebookLicense(notebookID, notebook.FamilyFlashcards, notebook.FamilyDefinitions)
 	return connect.NewResponse(&apiv1.GetNotebookDetailResponse{
 		NotebookId:     notebookID,
 		Name:           indexName,
@@ -424,11 +430,32 @@ func (h *NotebookHandler) getDefinitionsBookDetail(
 	learningHistory []notebook.LearningHistory,
 	noteIDByExpr map[string]int64,
 ) (*connect.Response[apiv1.GetNotebookDetailResponse], error) {
-	bookDefs, ok := reader.GetDefinitionsBook(notebookID)
-	if !ok {
+	if _, ok := reader.GetDefinitionsBook(notebookID); !ok {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("notebook %s not found", notebookID))
 	}
+	stories, totalWordCount := h.definitionsBookStories(notebookID, reader, learningHistory, noteIDByExpr)
 
+	license := reader.NotebookLicense(notebookID, notebook.FamilyDefinitions)
+	return connect.NewResponse(&apiv1.GetNotebookDetailResponse{
+		NotebookId:     notebookID,
+		Name:           notebookID,
+		Stories:        stories,
+		TotalWordCount: totalWordCount,
+		License:        license.License,
+		LicenseUrl:     license.LicenseURL,
+		Sources:        notebookSourcesToProto(license.Sources),
+	}), nil
+}
+
+// definitionsBookStories renders a notebook's definitions family as stories
+// (one per session, with its scenes). Empty when the notebook has none.
+func (h *NotebookHandler) definitionsBookStories(
+	notebookID string,
+	reader *notebook.Reader,
+	learningHistory []notebook.LearningHistory,
+	noteIDByExpr map[string]int64,
+) ([]*apiv1.StoryEntry, int32) {
+	bookDefs, _ := reader.GetDefinitionsBook(notebookID)
 	conceptByExpression, conceptByHead := reader.GetDefinitionsBookConceptInfo(notebookID)
 	sources := reader.SourceResolver(notebookID, notebook.FamilyDefinitions)
 
@@ -497,17 +524,7 @@ func (h *NotebookHandler) getDefinitionsBookDetail(
 			Scenes: scenes,
 		})
 	}
-
-	license := reader.NotebookLicense(notebookID, notebook.FamilyDefinitions)
-	return connect.NewResponse(&apiv1.GetNotebookDetailResponse{
-		NotebookId:     notebookID,
-		Name:           notebookID,
-		Stories:        stories,
-		TotalWordCount: totalWordCount,
-		License:        license.License,
-		LicenseUrl:     license.LicenseURL,
-		Sources:        notebookSourcesToProto(license.Sources),
-	}), nil
+	return stories, totalWordCount
 }
 
 // learningInfo holds learning status details for a definition.
@@ -1053,13 +1070,11 @@ func (h *NotebookHandler) GetEtymologyNotebook(
 	// Standalone definitions books: the outer map key is the parent
 	// metadata.title — the binding key for matching origin senses to
 	// the definition's source session.
+	// A story merges its definitions into its scenes; a flashcard notebook's
+	// definitions family has words of its own (composite notebook).
 	storyIndexes := reader.GetStoryIndexes()
-	flashcardIndexes := reader.GetFlashcardIndexes()
 	for _, nbID := range reader.GetDefinitionsBookIDs() {
 		if _, isStory := storyIndexes[nbID]; isStory {
-			continue
-		}
-		if _, isFlashcard := flashcardIndexes[nbID]; isFlashcard {
 			continue
 		}
 		defs, ok := reader.GetDefinitionsNotes(nbID)

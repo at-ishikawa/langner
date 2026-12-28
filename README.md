@@ -165,12 +165,14 @@ Then refer to a source as `"<source-id>"` or `"<source-id>:<ref>"`: an example t
     - "Mira keeps the kettle warm for her brother."   # no source: your own writing
 ```
 
-Anything without a source is your own writing and shows no attribution. The ref after the first `:` can contain spaces and more colons; it is URL-encoded into the source's `link` (`{ref}`), and a source without a `link` links its `url`. The notebook page shows a small "— Example Sentences · CC BY 2.0 FR" line under each sourced example, "Source: Example Dictionary" next to a sourced meaning or origin, and a footer listing every source and the notebook's license. Quizzes show an example's source only after you answer; Meaning → Word never shows it, because a ref is often the word itself.
+Anything without a source is your own writing and shows no attribution. The ref after the first `:` can contain spaces and more colons; it is URL-encoded into the source's `link` (`{ref}`), and a source without a `link` links its `url`. The notebook page shows a small "— Example Sentences · CC BY 2.0 FR" line under each sourced example, "Source: Example Dictionary" next to a sourced meaning or origin, and a footer listing every source and the notebook's license. Quizzes show an example's source only after you answer; Meaning → Word never shows it, because a ref is often the word itself. The Roots quiz shows where a root's meaning or note came from in its feedback, never while you are still sorting or naming; every origin breakdown in quiz feedback does the same for each root's meaning.
+
+A notebook can have both a `flashcards/` and a `definitions/` folder: the words of both are on its page and in its quizzes. If the same expression is in both, the flashcard is the word and the definitions entry is ignored, so the word has one learning history.
 
 `langner validate` and `langner notebooks push` check sources:
 
 - Errors (the notebook isn't pushed): a ref to a source the folder's `index.yml` doesn't declare (the message names the file, the word and the ref), a `sources:` key outside the list above, and a source declared twice or without an `id` or `name`.
-- Warnings: a declared source nothing refers to, and a `<source-id>:<ref>` whose source has no `link` to turn the ref into a link.
+- Warnings: a declared source nothing refers to, a `<source-id>:<ref>` whose source has no `link` to turn the ref into a link, and a word that is in both `flashcards/` and `definitions/` (the definitions entry is ignored).
 
 See `examples/flashcards/sourced-idioms/` and the three-folder notebook `open-words` (`examples/flashcards/open-words/`, `examples/definitions/open-words/`, `examples/etymology/open-words/`).
 

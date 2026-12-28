@@ -137,7 +137,7 @@ func NewReader(
 		delete(indexes, id)
 	}
 
-	return &Reader{
+	r := &Reader{
 		indexes:          indexes,
 		flashcardIndexes: flashcardIndexes,
 		etymologyIndexes: etymologyIndexes,
@@ -147,7 +147,18 @@ func NewReader(
 		definitionsMap:   definitionsMap,
 		definitionsRaw:   definitionsRaw,
 		definitionsDates: definitionsDates,
-	}, nil
+	}
+	// A composite notebook's definitions family loses the words its flashcards
+	// family also has (see withoutFlashcardWords).
+	for bookID, defs := range definitionsRaw {
+		if _, ok := flashcardIndexes[bookID]; !ok {
+			continue
+		}
+		delete(definitionsRaw, bookID)
+		delete(definitionsMap, bookID)
+		addDefinitions(r.withoutFlashcardWords(bookID, defs), bookID, definitionsMap, definitionsRaw, definitionsDates)
+	}
+	return r, nil
 }
 
 // GetDefinitionsBook returns the raw Definitions slice for a book ID.

@@ -278,3 +278,50 @@ func TestParseBundle_CompositeSourcesAreFamilyScoped(t *testing.T) {
 	assert.Equal(t, []string{"Beta Sentences", "Alpha Dictionary", "Beta Sentences"}, names,
 		"the definitions family first, then the others; the two different beta sources are both listed")
 }
+
+// A word in both the flashcards and the definitions family of a composite
+// notebook is the flashcard: the reader drops the definitions entry (one word,
+// one learning history) and validation warns about it. Other definitions
+// words stay.
+func TestComposite_FlashcardWinsOverDefinitionsDuplicate(t *testing.T) {
+	definitionsIndex := "id: open-words\nnotebooks:\n  - ./definitions.yml\n"
+	definitions := `- metadata:
+    title: Unit 1
+  scenes:
+    - metadata:
+        title: Kitchen
+      expressions:
+        - expression: Keep the kettle warm
+          meaning: To keep tea water hot.
+        - expression: lose one's temper
+          meaning: To become angry.
+`
+	files := append(sourcedFlashcardBundle(sourcedFlashcardIndex, sourcedFlashcardCards),
+		NotebookFile{Family: FamilyDefinitions, Path: "index.yml", Content: []byte(definitionsIndex)},
+		NotebookFile{Family: FamilyDefinitions, Path: "definitions.yml", Content: []byte(definitions)},
+	)
+	nc, err := ParseBundle("open-words", files)
+	require.NoError(t, err, "a duplicate is a warning, not an error")
+
+	var warnings []string
+	for _, issue := range CheckSources(nc) {
+		if issue.Warning {
+			warnings = append(warnings, issue.Message)
+		}
+	}
+	assert.Contains(t, warnings, `definitions/definitions.yml: expression "Keep the kettle warm" is also a card in flashcards/; the card is the word and this entry is ignored`)
+
+	reader, err := NewContentReader(context.Background(), NewMemoryContent([]NotebookContent{nc}), nil)
+	require.NoError(t, err)
+	books, ok := reader.GetDefinitionsBook("open-words")
+	require.True(t, ok)
+	var kept []string
+	for _, b := range books {
+		for _, s := range b.Scenes {
+			for _, n := range s.Expressions {
+				kept = append(kept, n.Expression)
+			}
+		}
+	}
+	assert.Equal(t, []string{"lose one's temper"}, kept)
+}

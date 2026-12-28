@@ -216,7 +216,7 @@ func toProtoWordDetail(wd quiz.WordDetail) *apiv1.WordDetail {
 func wordOriginPartsToProto(parts []quiz.WordOriginPart) []*apiv1.WordOriginPart {
 	var out []*apiv1.WordOriginPart
 	for _, p := range parts {
-		out = append(out, &apiv1.WordOriginPart{Origin: p.Origin, Type: p.Type, Language: p.Language, Meaning: p.Meaning})
+		out = append(out, &apiv1.WordOriginPart{Origin: p.Origin, Type: p.Type, Language: p.Language, Meaning: p.Meaning, FieldSources: resolvedFieldSourcesToProto(p.FieldSources)})
 	}
 	return out
 }

@@ -14,6 +14,9 @@ type WordOriginPart struct {
 	Type     string
 	Language string
 	Meaning  string
+	// FieldSources is where the origin's meaning / note came from (the
+	// origin's resolved sources); nil for the author's own.
+	FieldSources map[string]notebook.Attribution
 }
 
 // WordDetail holds rich metadata about a word.

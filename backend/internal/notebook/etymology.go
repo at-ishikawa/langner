@@ -55,6 +55,12 @@ type EtymologyOrigin struct {
 	// the allowed keys are OriginSourceFields.
 	Sources map[string]string `yaml:"sources,omitempty"`
 
+	// FieldAttributions is Sources resolved against the etymology family of
+	// the notebook the origin is declared in. The reader leaves it empty; the
+	// quiz sets it on the origins it shows (quiz.withOriginSources). Not
+	// serialised.
+	FieldAttributions map[string]Attribution `yaml:"-"`
+
 	// SessionTitle is the parent session's title. Set at read time from
 	// the surrounding event/metadata block; not serialised.
 	SessionTitle string `yaml:"-"`
