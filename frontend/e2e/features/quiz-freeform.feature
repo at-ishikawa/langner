@@ -11,7 +11,7 @@ Feature: Freeform vocabulary quiz
   # exercises both override directions implicitly via Undo.
   Scenario: All per-card actions on the Freeform feedback view
     Given I am on the Quiz page
-    When I choose the "Freeform" quiz mode
+    When I choose the "Free practice" quiz mode
     And I start the quiz
     Then I see a freeform answer form
 
@@ -31,7 +31,7 @@ Feature: Freeform vocabulary quiz
 
   Scenario: Submit one freeform answer and finish
     Given I am on the Quiz page
-    When I choose the "Freeform" quiz mode
+    When I choose the "Free practice" quiz mode
     And I start the quiz
     Then I see a freeform answer form
 
