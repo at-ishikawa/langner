@@ -271,6 +271,20 @@ func TestNotebookSources_CompositePushToLoad_LivePostgres_Integration(t *testing
 	require.Len(t, kettle.Examples, 2)
 	assert.Equal(t, "Beta Sentences", kettle.Examples[0].GetSource().GetName())
 	assert.Nil(t, kettle.Examples[1].Source)
+	assertNoMeaningSource := func(msg proto.Message) {
+		t.Helper()
+		data, err := protojson.Marshal(msg)
+		require.NoError(t, err)
+		assert.NotContains(t, string(data), "fieldSources", "a question carries no field sources")
+	}
+	assertNoMeaningSource(start.Msg)
+	// The answer's response carries where the meaning and origin came from.
+	answered, err := f.quizHandler.SubmitAnswer(ownerCtx, connect.NewRequest(&apiv1.SubmitAnswerRequest{
+		NoteId: kettle.NoteId, Answer: "to stay ready", NotebookName: kettle.NotebookName,
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "https://alpha.example.org/wiki/keep%20the%20kettle%20warm", answered.Msg.GetWordDetail().GetFieldSources()["meaning"].GetLink())
+	assert.Equal(t, "Alpha Dictionary", answered.Msg.GetWordDetail().GetFieldSources()["origin"].GetName())
 
 	// --- Each family resolves its refs against its own sources, on the
 	// server's Reader over the stored content ---
@@ -288,6 +302,15 @@ func TestNotebookSources_CompositePushToLoad_LivePostgres_Integration(t *testing
 	require.NoError(t, err)
 	require.NotEmpty(t, reverse.Msg.Flashcards)
 	assertNoAttribution(t, reverse.Msg)
+	assertNoMeaningSource(reverse.Msg)
+	// After the answer (a miss, so the word stays due for Relearn below), its
+	// response says where the meaning came from.
+	reverseAnswered, err := f.quizHandler.SubmitReverseAnswer(ownerCtx, connect.NewRequest(&apiv1.SubmitReverseAnswerRequest{
+		NoteId: reverse.Msg.Flashcards[0].NoteId, Answer: "boil the water", NotebookName: reverse.Msg.Flashcards[0].NotebookName,
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "keep the kettle warm", reverseAnswered.Msg.Expression)
+	assert.Equal(t, "https://alpha.example.org/wiki/keep%20the%20kettle%20warm", reverseAnswered.Msg.GetWordDetail().GetFieldSources()["meaning"].GetLink())
 
 	// --- Relearn: a word missed in Meaning → Word carries no attribution; one
 	// missed in Word → Meaning (from the sourced-idioms catalog notebook) does ---

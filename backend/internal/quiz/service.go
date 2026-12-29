@@ -780,8 +780,16 @@ func mergeOriginParts(base, extra []WordOriginPart) []WordOriginPart {
 	return out
 }
 
-func buildWordDetail(note *notebook.Note, originMap map[string]notebook.EtymologyOrigin) WordDetail {
+// storySourceFamilies are the families a story's words are read from: the
+// story itself and the definitions merged into its scenes.
+var storySourceFamilies = []string{notebook.FamilyStories, notebook.FamilyBooks, notebook.FamilyJournals, notebook.FamilyDefinitions}
+
+// buildWordDetail is the word's detail shown in answer feedback, with the
+// sources of its fields (meaning, origin, …) resolved with sources. It only
+// ever reaches an answer response, never a question.
+func buildWordDetail(note *notebook.Note, originMap map[string]notebook.EtymologyOrigin, sources notebook.SourceResolver) WordDetail {
 	return WordDetail{
+		FieldSources:  sources.ResolveFields(note.Sources),
 		Origin:        note.Origin,
 		Pronunciation: note.Pronunciation,
 		PartOfSpeech:  note.PartOfSpeech,
@@ -1086,7 +1094,7 @@ func (s *Service) loadStoryCards(
 					Meaning:       definition.Meaning,
 					Examples:      examples,
 					Contexts:      contexts,
-					WordDetail:    buildWordDetail(&definition, originMap),
+					WordDetail:    buildWordDetail(&definition, originMap, reader.SourceResolver(notebookID, storySourceFamilies...)),
 					Images:        definition.Images,
 				})
 			}
@@ -1145,7 +1153,7 @@ func (s *Service) loadFlashcardCards(
 				OriginalEntry: originalEntry,
 				Meaning:       card.Meaning,
 				Examples:      examples,
-				WordDetail:    buildWordDetail(&card, originMap),
+				WordDetail:    buildWordDetail(&card, originMap, sources),
 				Images:        card.Images,
 			})
 		}
@@ -2109,7 +2117,7 @@ func (s *Service) loadStoryReverseCards(
 					Contexts:     contexts,
 					Expression:   expression,
 					AltForm:      altForm,
-					WordDetail:   buildWordDetail(&definition, originMap),
+					WordDetail:   buildWordDetail(&definition, originMap, reader.SourceResolver(notebookID, storySourceFamilies...)),
 					Images:       definition.Images,
 				})
 			}
@@ -2189,7 +2197,7 @@ func (s *Service) loadFlashcardReverseCards(
 				Contexts:     contexts,
 				Expression:   expression,
 				AltForm:      altForm,
-				WordDetail:   buildWordDetail(&card, originMap),
+				WordDetail:   buildWordDetail(&card, originMap, reader.SourceResolver(notebookID, notebook.FamilyFlashcards)),
 				Images:       card.Images,
 			})
 		}
@@ -2907,7 +2915,8 @@ func appendEtymologyNotebookWords(reader *notebook.Reader, cards []FreeformCard,
 		// The word's own usage sentences from the etymology note's `examples:`,
 		// carried onto the card so it shows an example when quizzed or re-drilled
 		// in Relearn — the same as a definitions-book word.
-		examples := noteExamples(def.Examples, reader.SourceResolver(def.NotebookName, notebook.FamilyEtymology))
+		etymSources := reader.SourceResolver(def.NotebookName, notebook.FamilyEtymology)
+		examples := noteExamples(def.Examples, etymSources)
 		if existing, ok := byExpr[key]; ok {
 			// Another loader already owns this word's canonical series. MERGE the
 			// etymology notebook's resolved origin parts onto that card, adding any
@@ -2966,7 +2975,7 @@ func appendEtymologyNotebookWords(reader *notebook.Reader, cards []FreeformCard,
 			OriginalExpression: def.Expression,
 			Meaning:            def.Meaning,
 			Examples:           examples,
-			WordDetail:         buildWordDetail(&note, originMap),
+			WordDetail:         buildWordDetail(&note, originMap, etymSources),
 			Literal:            def.Note,
 		})
 	}
@@ -3006,7 +3015,7 @@ func loadStoryWords(reader *notebook.Reader, notebookID string, originMap map[st
 					OriginalExpression: definition.Expression,
 					Meaning:            definition.Meaning,
 					Contexts:           contexts,
-					WordDetail:         buildWordDetail(&definition, originMap),
+					WordDetail:         buildWordDetail(&definition, originMap, reader.SourceResolver(notebookID, storySourceFamilies...)),
 					Images:             definition.Images,
 					Literal:            definition.Note,
 				})
@@ -3060,7 +3069,7 @@ func loadFlashcardWords(reader *notebook.Reader, notebookID string, originMap ma
 				Meaning:      card.Meaning,
 				Contexts:     contexts,
 				Examples:     examples,
-				WordDetail:   buildWordDetail(&card, originMap),
+				WordDetail:   buildWordDetail(&card, originMap, sources),
 				Images:       card.Images,
 				Literal:      card.Note,
 			})
@@ -3636,7 +3645,7 @@ func loadDefinitionCards(reader *notebook.Reader, bookID string, learningHistori
 					OriginalEntry: originalEntry,
 					Meaning:       note.Meaning,
 					Examples:      examples,
-					WordDetail:    buildWordDetail(&note, originMap),
+					WordDetail:    buildWordDetail(&note, originMap, sources),
 				}
 				// Decorate via byMember so non-head members of non-family
 				// concepts still get ConceptMembers / ConceptMeaning for
@@ -3724,7 +3733,7 @@ func loadDefinitionReverseCards(reader *notebook.Reader, bookID string, learning
 					Contexts:     contexts,
 					Expression:   expression,
 					AltForm:      altForm,
-					WordDetail:   buildWordDetail(&note, originMap),
+					WordDetail:   buildWordDetail(&note, originMap, reader.SourceResolver(bookID, notebook.FamilyDefinitions)),
 				}
 				if info, ok := byMember[note.Expression]; ok {
 					card.ConceptMeaning = info.Meaning
@@ -3785,7 +3794,7 @@ func loadDefinitionWords(reader *notebook.Reader, bookID string, originMap map[s
 					OriginalExpression: note.Expression,
 					Meaning:            note.Meaning,
 					Examples:           examples,
-					WordDetail:         buildWordDetail(&note, originMap),
+					WordDetail:         buildWordDetail(&note, originMap, sources),
 					Literal:            note.Note,
 				}
 				if head, ok := conceptHeads[note.Expression]; ok && head != "" {

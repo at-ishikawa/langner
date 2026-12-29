@@ -18,6 +18,9 @@ export interface WordDetail {
   memo?: string;
   // note is the word's own definition note (e.g. a "Link: …" sentence), as written.
   note?: string;
+  // fieldSources is where the word's fields (meaning, origin, …) came from;
+  // only in an answer's response.
+  fieldSources?: { [field: string]: AttributionInfo };
   originParts?: {
     origin: string;
     type: string;
@@ -92,6 +95,9 @@ export interface OriginalValues {
 }
 
 export interface QuizResult {
+  // notebookName is the id of the notebook the card was loaded from; the
+  // feedback's Sources list links to its page.
+  notebookName?: string;
   noteId: bigint;
   entry: string;
   answer: string;
@@ -120,6 +126,9 @@ export interface QuizResult {
 }
 
 export interface ReverseQuizResult {
+  // notebookName is the id of the notebook the card was loaded from; the
+  // feedback's Sources list links to its page.
+  notebookName?: string;
   noteId: bigint;
   answer: string;
   correct: boolean;
@@ -147,6 +156,9 @@ export interface ReverseQuizResult {
 // verdict; correctedSentence and grammarNote are the grammar corrections, which
 // never decide it. answer is the learner's sentence ("" for Don't know).
 export interface SentenceResult {
+  // notebookName is the id of the notebook the card was loaded from; the
+  // feedback's Sources list links to its page.
+  notebookName?: string;
   noteId: bigint;
   entry: string;
   originalEntry: string;

@@ -10,7 +10,8 @@ import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTy
 import { SentenceFeedback, type ModelSentence } from "./SentenceFeedback";
 import { StatusChip, YourAnswer, type AnswerStatus } from "./YourAnswer";
 import { highlightExpression } from "@/lib/highlight";
-import { ExampleAttribution, type AttributionInfo } from "./Attribution";
+import type { AttributionInfo } from "./Attribution";
+import { FeedbackSources, notebookPageHref, sourceEntries } from "./FeedbackSources";
 
 export type { OriginPartDisplay };
 
@@ -24,6 +25,9 @@ export interface ResultItem {
    * combined Standard + Reverse session each item keeps its own type. Unset
    * for grammar items, which have their own actions. */
   quizType?: ResultQuizType;
+  /** notebookId is the notebook the word was loaded from; the Sources list
+   * links to its page, which holds the licenses. */
+  notebookId?: string;
   entry: string;
   meaning: string;
   correct: boolean;
@@ -232,12 +236,9 @@ export function QuizResultCard({
           mb={2}
         >
           {item.contexts.map((ctx, i) => (
-            <Box key={i}>
-              <Text fontSize="sm" fontStyle="italic" color="fg.muted">
-                {highlightExpression(ctx, [item.entry])}
-              </Text>
-              <ExampleAttribution source={item.contextSources?.[i]} />
-            </Box>
+            <Text key={i} fontSize="sm" fontStyle="italic" color="fg.muted">
+              {highlightExpression(ctx, [item.entry])}
+            </Text>
           ))}
         </Box>
       )}
@@ -274,6 +275,18 @@ export function QuizResultCard({
           <WordDetailView wordDetail={{ ...item.wordDetail, originParts: undefined }} />
         </Box>
       )}
+
+      {/* Where the card's sourced content came from: one collapsed control. */}
+      <Box mb={2}>
+        <FeedbackSources
+          entries={sourceEntries({
+            fieldSources: item.wordDetail?.fieldSources,
+            examples: item.quizType === "sentence" ? [item.modelSentence?.source] : item.contextSources,
+            parts: item.originBreakdown,
+          })}
+          notebookHref={item.notebookId ? notebookPageHref(item.notebookId, item.entry) : "/learn"}
+        />
+      </Box>
 
       {/* Footer: Mark as correct/Incorrect, Undo when overridden, Exclude/Resume.
           An unsaved answer has nothing to act on, so it shows why instead. */}

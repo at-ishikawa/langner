@@ -14,7 +14,7 @@ import { RootPronounceButton } from "@/components/RootPronounceButton";
 import { YourAnswer } from "@/components/YourAnswer";
 import RelearnContext from "@/components/RelearnContext";
 import { responseTimeSince } from "@/lib/responseTime";
-import { ExampleAttribution } from "@/components/Attribution";
+import { FeedbackSources, notebookPageHref, sourceEntries } from "@/components/FeedbackSources";
 
 // RelearnOriginPost presents ONE etymology origin the way the etymology family
 // card does: the origin (with its meaning) heads the screen, and every missed
@@ -488,23 +488,6 @@ export function RelearnOriginPost({
               {selected.res.reason}
             </Text>
           )}
-          {/* Where the word's examples came from, now that it is answered: the
-              recognition prompt showed them without attribution. A reverse word
-              carries none (its ref could be the answer); examples without a
-              source keep the sheet as it was. */}
-          {!selectedReverse && selectedWord.examples.some((ex) => ex.source) && (
-            <Box mt={2} data-testid="origin-example-sources">
-              {selectedWord.examples.map((ex, i) => (
-                <Box key={i}>
-                  <Text fontSize="sm" color="fg.muted" overflowWrap="anywhere">
-                    {ex.speaker ? `${ex.speaker}: ` : ""}
-                    {ex.text}
-                  </Text>
-                  <ExampleAttribution source={ex.source} />
-                </Box>
-              ))}
-            </Box>
-          )}
           {selected.res.wordDetail?.originParts && selected.res.wordDetail.originParts.length > 0 && (
             <Box mt={2}>
               <Text fontSize="xs" color="fg.muted" mb={1}>Origin</Text>
@@ -531,6 +514,16 @@ export function RelearnOriginPost({
             entry={selectedWord.entry}
             scenes={selected.res.contextScenes ?? []}
             exampleWords={[]}
+          />
+          {/* Where this word's sourced content came from (a Meaning → Word
+              word carries no example source). */}
+          <FeedbackSources
+            entries={sourceEntries({
+              fieldSources: selected.res.wordDetail?.fieldSources,
+              examples: selectedWord.examples.map((ex) => ex.source),
+              parts: selected.res.wordDetail?.originParts,
+            })}
+            notebookHref={selectedWord.notebookName ? notebookPageHref(selectedWord.notebookName, selectedWord.entry) : "/learn"}
           />
         </Box>
       )}

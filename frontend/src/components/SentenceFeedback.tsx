@@ -4,13 +4,14 @@ import { Box, Text } from "@chakra-ui/react";
 import { GrammarCorrectionBody } from "./GrammarCorrectionBody";
 import { PronounceButton } from "./PronounceButton";
 import { highlightExpression } from "@/lib/highlight";
-import { ExampleAttribution, type AttributionInfo } from "./Attribution";
+import type { AttributionInfo } from "./Attribution";
 
 export interface ModelSentence {
   text: string;
   speaker?: string;
   highlight?: string;
-  // source is where the sentence came from; unset for the author's own.
+  // source is where the sentence came from; unset for the author's own. The
+  // card's Sources control lists it.
   source?: AttributionInfo;
 }
 
@@ -106,7 +107,6 @@ export function SentenceFeedback({
             {modelSentence.speaker ? `${modelSentence.speaker}: ` : ""}
             {highlightExpression(modelSentence.text, [originalEntry ?? "", entry], modelSentence.highlight)}
           </Text>
-          <ExampleAttribution source={modelSentence.source} />
         </Box>
       )}
     </Box>

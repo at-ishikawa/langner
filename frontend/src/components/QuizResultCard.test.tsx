@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import { QuizResultCard, type ResultItem } from "./QuizResultCard";
 
@@ -58,29 +59,58 @@ describe("QuizResultCard", () => {
     expect(screen.getByTestId("result-quiz-type")).toHaveTextContent(label);
   });
 
-  it("shows where a revealed example came from, and nothing for the author's own", () => {
-    renderCard({
-      ...base,
-      quizType: "standard",
-      contexts: ['"We broke the ice with a joke."', '"Nobody broke the ice."'],
-      contextSources: [{ name: "Beta Sentences", license: "CC BY 2.0 FR", link: "https://beta.example.org/s/7" }, undefined],
-    });
-    const lines = screen.getAllByTestId("example-attribution");
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toHaveTextContent("— Beta Sentences · CC BY 2.0 FR");
-    expect(lines[0].querySelector("a")).toHaveAttribute("href", "https://beta.example.org/s/7");
-    expect(follows(screen.getByText(/We broke/), lines[0])).toBe(true);
-    expect(follows(lines[0], screen.getByText(/Nobody broke/))).toBe(true);
+  it("has no Sources control when nothing on the card is sourced", () => {
+    renderCard({ ...base, quizType: "standard", contexts: ['"Nobody broke the ice."'], notebookId: "idioms" });
+    expect(screen.queryByTestId("feedback-sources")).not.toBeInTheDocument();
   });
 
-  it("shows the model sentence's source in Word → Sentence feedback", () => {
+  it.each([
+    { quizType: "standard" as const },
+    { quizType: "reverse" as const },
+  ])("lists the card's sources behind one collapsed Sources control, without licenses ($quizType)", async ({ quizType }) => {
+    const user = userEvent.setup();
+    renderCard({
+      ...base,
+      quizType,
+      notebookId: "open-words",
+      contexts: ['"We broke the ice with a joke."', '"Nobody broke the ice."'],
+      contextSources: quizType === "standard" ? [{ name: "Beta Sentences", license: "CC BY 2.0 FR", link: "https://beta.example.org/s/7" }, undefined] : undefined,
+      wordDetail: { fieldSources: { meaning: { name: "Alpha Dictionary", license: "CC BY-SA 4.0", link: "https://alpha.example.org/wiki/break%20the%20ice" } } },
+      originBreakdown: [{ origin: "glorbare", type: "root", meaning: "to gleam", fieldSources: { meaning: { name: "Alpha Dictionary", license: "CC BY-SA 4.0", link: "https://alpha.example.org/wiki/glorbare" } } }],
+    });
+    const control = screen.getByRole("button", { name: /Sources/ });
+    expect(control).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("feedback-sources-list")).not.toBeInTheDocument();
+    // No inline attribution anywhere on the card.
+    expect(screen.queryByText(/Alpha Dictionary/)).not.toBeInTheDocument();
+
+    await user.click(control);
+    const list = screen.getByTestId("feedback-sources-list");
+    const items = within(list).getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toEqual([
+      "Meaning — Alpha Dictionary ↗",
+      ...(quizType === "standard" ? ["Example 1 — Beta Sentences ↗"] : []),
+      "Root glorbare — Alpha Dictionary ↗",
+      "Licenses: see the notebook ›",
+    ]);
+    expect(list).not.toHaveTextContent(/CC BY/);
+    expect(within(list).getByRole("link", { name: "Licenses: see the notebook ›" })).toHaveAttribute("href", "/notebooks/open-words?word=break%20the%20ice");
+    expect(within(list).getAllByRole("link", { name: "Alpha Dictionary ↗" })[0]).toHaveAttribute("href", "https://alpha.example.org/wiki/break%20the%20ice");
+    // It sits after the card's content, before the card's actions.
+    expect(follows(screen.getByText(/Nobody broke/), control)).toBe(true);
+  });
+
+  it("lists the model sentence's source in Word → Sentence feedback", async () => {
+    const user = userEvent.setup();
     renderCard({
       ...base,
       quizType: "sentence",
+      notebookId: "idioms",
       modelSentence: { text: "They broke the ice.", source: { name: "Gamma Novels", license: "Public domain", link: "" } },
     });
-    expect(screen.getByTestId("example-attribution")).toHaveTextContent("— Gamma Novels · Public domain");
-    expect(screen.getByTestId("example-attribution").querySelector("a")).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Sources/ }));
+    expect(screen.getByTestId("feedback-sources-list")).toHaveTextContent("Example 1 — Gamma Novels");
+    expect(screen.getByTestId("feedback-sources-list")).not.toHaveTextContent("Public domain");
   });
 
   it("marks a wrong typed meaning, not the word", () => {

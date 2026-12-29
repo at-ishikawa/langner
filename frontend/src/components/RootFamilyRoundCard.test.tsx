@@ -195,7 +195,7 @@ describe("RootFamilyRoundCard", () => {
     expect(screen.getByText("from an unrelated word for a small cup")).toBeInTheDocument();
   });
 
-  it("shows where a root's meaning and its words' root parts came from, only in the feedback", async () => {
+  it("lists where a root's meaning and its words' root parts came from behind a Sources control, only in the feedback", async () => {
     const alpha = { sourceId: "alpha", name: "Alpha Dictionary", license: "CC BY-SA 4.0", link: "https://alpha.example.org/wiki/glorbare" };
     const sourced = structuredClone(response) as unknown as SubmitRootFamilyRoundResponse;
     sourced.families[0].fieldSources = { meaning: alpha } as never;
@@ -204,17 +204,25 @@ describe("RootFamilyRoundCard", () => {
     renderCard();
     sortAll();
     nameGroups();
-    expect(screen.queryByTestId("field-source")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("feedback-sources")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
     const [glorbCard, vexanCard] = await screen.findAllByTestId("root-family-feedback");
-    const rootSource = within(glorbCard).getAllByTestId("field-source")[0];
-    expect(rootSource).toHaveTextContent("Source: Alpha Dictionary");
-    expect(rootSource.querySelector("a")).toHaveAttribute("href", alpha.link);
-    // The meaning's source follows the meaning; the note is the author's own.
-    expect(screen.getAllByText("“to shine”")[0].compareDocumentPosition(rootSource) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(glorbCard).getByTestId("origin-part-source")).toHaveTextContent("glorbareSource: Alpha Dictionary");
-    expect(within(vexanCard).queryByTestId("field-source")).not.toBeInTheDocument();
+    // No inline attribution; one collapsed Sources control on the sourced card.
+    expect(within(glorbCard).queryByText(/Alpha Dictionary/)).not.toBeInTheDocument();
+    const control = within(glorbCard).getByRole("button", { name: /Sources/ });
+    expect(control).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(control);
+    const list = within(glorbCard).getByTestId("feedback-sources-list");
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Root glorbare — Alpha Dictionary ↗",
+      "Licenses: see the notebook ›",
+    ]);
+    expect(list).not.toHaveTextContent("CC BY");
+    expect(within(list).getByRole("link", { name: "Alpha Dictionary ↗" })).toHaveAttribute("href", alpha.link);
+    expect(within(list).getByRole("link", { name: "Licenses: see the notebook ›" }).getAttribute("href")).toMatch(/^\/notebooks\/etymology\/.+\?origin=glorbare$/);
+    // A card with nothing sourced has no control.
+    expect(within(vexanCard).queryByTestId("feedback-sources")).not.toBeInTheDocument();
   });
 
   it("puts Check answers on the left of Back to sorting", () => {

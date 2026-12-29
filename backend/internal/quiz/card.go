@@ -31,6 +31,9 @@ type WordDetail struct {
 	// word got its meaning from its root), as written.
 	Note        string
 	OriginParts []WordOriginPart
+	// FieldSources is where the word's fields (meaning, origin, …) came
+	// from, keyed by field; nil for the author's own writing. Display only.
+	FieldSources map[string]notebook.Attribution
 }
 
 // Card represents a single quiz card shared between CLI and RPC.

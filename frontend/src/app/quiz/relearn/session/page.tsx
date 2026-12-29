@@ -20,7 +20,7 @@ import { RelearnOriginPost } from "@/components/RelearnOriginPost";
 import RootFamilyRoundCard from "@/components/RootFamilyRoundCard";
 import { YourAnswer } from "@/components/YourAnswer";
 import { SentenceFeedback } from "@/components/SentenceFeedback";
-import { ExampleAttribution } from "@/components/Attribution";
+import { FeedbackSources, notebookPageHref, sourceEntries } from "@/components/FeedbackSources";
 import { relearnCountLabel, rootFamilyRetryItems, useRelearnStore } from "@/store/relearnStore";
 import { rootFamilyKeyId } from "@/lib/rootFamily";
 import RelearnContext from "@/components/RelearnContext";
@@ -305,14 +305,10 @@ export default function RelearnSessionPage() {
         {!isReverse && !isSentence && current.examples.length > 0 && (
           <Box mt={3} display="flex" flexDirection="column" gap={1}>
             {current.examples.map((ex, i) => (
-              <Box key={i}>
-                <Text fontSize="sm" color="fg.muted">
-                  {ex.speaker ? `${ex.speaker}: ` : ""}
-                  {ex.text}
-                </Text>
-                {/* Where the example came from, once the answer is revealed. */}
-                {phase !== "answering" && <ExampleAttribution source={ex.source} />}
-              </Box>
+              <Text key={i} fontSize="sm" color="fg.muted">
+                {ex.speaker ? `${ex.speaker}: ` : ""}
+                {ex.text}
+              </Text>
             ))}
           </Box>
         )}
@@ -410,6 +406,16 @@ export default function RelearnSessionPage() {
                 entry={current.entry}
                 scenes={feedback.contextScenes ?? []}
                 exampleWords={[]}
+              />
+              {/* Where the card's sourced content came from (the server sends
+                  no example source on a Meaning → Word card). */}
+              <FeedbackSources
+                entries={sourceEntries({
+                  fieldSources: feedback.wordDetail?.fieldSources,
+                  examples: current.examples.map((ex) => ex.source),
+                  parts: feedback.wordDetail?.originParts,
+                })}
+                notebookHref={current.notebookName ? notebookPageHref(current.notebookName, current.entry) : "/learn"}
               />
             </FeedbackActions>
           )}
