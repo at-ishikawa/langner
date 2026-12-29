@@ -824,41 +824,80 @@ func (s *Service) ResolveCardsForBatch(userID int64, notes []*notebook.NoteRecor
 			}
 			return cards, err
 		},
-		func(c Card) string { return c.ID })
+		func(c Card) string { return c.ID }, func(c Card) string { return c.NotebookName })
 	return cards, errs, histories
 }
 
 // resolveByNotes finds each note's card (by sense id) among the cards of the
-// notebooks the note resolves to (see resolveNoteNotebooks), loading each
-// distinct notebook set once. errs[i] is nil when note i's card was found;
-// otherwise it is a coded error (apperr.Save*) whose detail names the word, its
-// notebooks and why it has no card: the note belongs to no notebook, has no
-// sense id, its notebooks failed to load, or none of their quiz cards carries
-// its sense id. One note failing never stops the others.
-func resolveByNotes[C any](notes []*notebook.NoteRecord, originNotebookIDs []string, load func(nbIDs []string) ([]C, error), cardID func(C) string) ([]C, []error) {
+// notebooks the note resolves to (see resolveNoteNotebooks). errs[i] is nil
+// when note i's card was found; otherwise it is a coded error (apperr.Save*)
+// whose detail names the word, its notebooks and why it has no card: the note
+// belongs to no notebook, has no sense id, its notebooks failed to load, or
+// none of their quiz cards carries its sense id. One note failing never stops
+// the others.
+//
+// Every load runs a round of queries per content table and reads the
+// learning history, so the cards of all the notes' notebooks are loaded
+// together once. A note whose card that load doesn't hold under one of its
+// own notebooks (cardNotebook) — a word shared across notebooks is one card —
+// falls back to loading its own notebooks, once per distinct set, exactly as
+// a single note would.
+func resolveByNotes[C any](notes []*notebook.NoteRecord, originNotebookIDs []string, load func(nbIDs []string) ([]C, error), cardID func(C) string, cardNotebook func(C) string) ([]C, []error) {
 	type loadResult struct {
 		cards []C
 		err   error
 	}
 	cards := make([]C, len(notes))
 	errs := make([]error, len(notes))
+	noteNotebooks := make([][]string, len(notes))
+	var all []string
+	inAll := make(map[string]bool)
+	for i, note := range notes {
+		nbIDs := resolveNoteNotebooks(note, originNotebookIDs[i])
+		switch {
+		case len(nbIDs) == 0:
+			errs[i] = apperr.Errorf(apperr.SaveNoNotebook, "%q is not in any notebook, so there is nowhere to save the answer", noteWord(note))
+		case note.SenseID == "":
+			errs[i] = apperr.Errorf(apperr.SaveNoSenseID, "%q has no sense id, so its learning history cannot be found", noteWord(note))
+		default:
+			noteNotebooks[i] = nbIDs
+			for _, id := range nbIDs {
+				if !inAll[id] {
+					inAll[id] = true
+					all = append(all, id)
+				}
+			}
+		}
+	}
+	if len(all) == 0 {
+		return cards, errs
+	}
+
+	together, togetherErr := load(all)
 	loaded := make(map[string]loadResult)
 	for i, note := range notes {
-		// Name the word as the learner knows it: the expression (usage); the
-		// entry can be a different form or the definition text.
-		word := note.Usage
-		if word == "" {
-			word = note.Entry
-		}
-		nbIDs := resolveNoteNotebooks(note, originNotebookIDs[i])
-		if len(nbIDs) == 0 {
-			errs[i] = apperr.Errorf(apperr.SaveNoNotebook, "%q is not in any notebook, so there is nowhere to save the answer", word)
+		nbIDs := noteNotebooks[i]
+		if nbIDs == nil {
 			continue
 		}
-		if note.SenseID == "" {
-			errs[i] = apperr.Errorf(apperr.SaveNoSenseID, "%q has no sense id, so its learning history cannot be found", word)
-			continue
+		if togetherErr == nil {
+			own := make(map[string]bool, len(nbIDs))
+			for _, id := range nbIDs {
+				own[id] = true
+			}
+			found := false
+			for _, c := range together {
+				if cardID(c) == note.SenseID && own[cardNotebook(c)] {
+					cards[i] = c
+					found = true
+					break
+				}
+			}
+			if found {
+				continue
+			}
 		}
+		word := noteWord(note)
 		notebooks := strings.Join(nbIDs, ", ")
 		key := strings.Join(nbIDs, "\x00")
 		result, ok := loaded[key]
@@ -880,6 +919,15 @@ func resolveByNotes[C any](notes []*notebook.NoteRecord, originNotebookIDs []str
 		}
 	}
 	return cards, errs
+}
+
+// noteWord names a note's word as the learner knows it: the expression
+// (usage); the entry can be a different form or the definition text.
+func noteWord(note *notebook.NoteRecord) string {
+	if note.Usage != "" {
+		return note.Usage
+	}
+	return note.Entry
 }
 
 // resolveNoteNotebooks returns the notebooks a note's card is loaded from: the
@@ -1839,7 +1887,7 @@ func (s *Service) ResolveReverseCardsForBatch(userID int64, notes []*notebook.No
 			}
 			return cards, err
 		},
-		func(c ReverseCard) string { return c.ID })
+		func(c ReverseCard) string { return c.ID }, func(c ReverseCard) string { return c.NotebookName })
 	return cards, errs, histories
 }
 

@@ -136,7 +136,7 @@ func (s *Service) ResolveSentenceCardsForBatch(userID int64, notes []*notebook.N
 			}
 			return cards, err
 		},
-		func(c Card) string { return c.ID })
+		func(c Card) string { return c.ID }, func(c Card) string { return c.NotebookName })
 	return cards, errs, histories
 }
 

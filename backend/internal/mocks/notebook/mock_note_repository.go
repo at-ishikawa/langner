@@ -155,6 +155,21 @@ func (mr *MockNoteRepositoryMockRecorder) FindByID(ctx, id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindByID", reflect.TypeOf((*MockNoteRepository)(nil).FindByID), ctx, id)
 }
 
+// FindByIDs mocks base method.
+func (m *MockNoteRepository) FindByIDs(ctx context.Context, ids []int64) ([]notebook.NoteRecord, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FindByIDs", ctx, ids)
+	ret0, _ := ret[0].([]notebook.NoteRecord)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FindByIDs indicates an expected call of FindByIDs.
+func (mr *MockNoteRepositoryMockRecorder) FindByIDs(ctx, ids any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindByIDs", reflect.TypeOf((*MockNoteRepository)(nil).FindByIDs), ctx, ids)
+}
+
 // FindIDsBySenseIDs mocks base method.
 func (m *MockNoteRepository) FindIDsBySenseIDs(ctx context.Context, senseIDs []string) (map[string]int64, error) {
 	m.ctrl.T.Helper()

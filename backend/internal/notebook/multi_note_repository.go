@@ -44,6 +44,9 @@ func (m *MultiNoteRepository) FindAll(ctx context.Context) ([]NoteRecord, error)
 func (m *MultiNoteRepository) FindByID(ctx context.Context, id int64) (*NoteRecord, error) {
 	return m.secondary.FindByID(ctx, id)
 }
+func (m *MultiNoteRepository) FindByIDs(ctx context.Context, ids []int64) ([]NoteRecord, error) {
+	return m.secondary.FindByIDs(ctx, ids)
+}
 func (m *MultiNoteRepository) FindIDsBySenseIDs(ctx context.Context, senseIDs []string) (map[string]int64, error) {
 	return m.secondary.FindIDsBySenseIDs(ctx, senseIDs)
 }

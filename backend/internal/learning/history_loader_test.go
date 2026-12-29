@@ -23,6 +23,10 @@ type fakeNoteRepo struct{ notes []notebook.NoteRecord }
 func (f *fakeNoteRepo) FindAll(context.Context) ([]notebook.NoteRecord, error) {
 	return f.notes, nil
 }
+func (f *fakeNoteRepo) FindByIDs(context.Context, []int64) ([]notebook.NoteRecord, error) {
+	return nil, nil
+}
+
 func (f *fakeNoteRepo) FindByID(context.Context, int64) (*notebook.NoteRecord, error) {
 	return nil, nil
 }

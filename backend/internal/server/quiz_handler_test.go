@@ -2107,10 +2107,10 @@ func TestResolveBatch(t *testing.T) {
 	mockRepo := mock_notebook.NewMockNoteRepository(ctrl)
 	handler.SetNoteRepository(mockRepo)
 	store := map[int64]quiz.Card{sessionIDBase + 1: {Entry: "from the session"}}
-	mockRepo.EXPECT().FindByID(gomock.Any(), int64(10)).Return(nil, assert.AnError)
-	mockRepo.EXPECT().FindByID(gomock.Any(), int64(11)).Return(nil, nil)
-	mockRepo.EXPECT().FindByID(gomock.Any(), int64(12)).Return(&notebook.NoteRecord{Entry: "break the ice"}, nil)
-	mockRepo.EXPECT().FindByID(gomock.Any(), int64(13)).Return(&notebook.NoteRecord{Entry: "lose one's temper"}, nil)
+	// One lookup for every answer not in the store; 10 and 11 aren't found.
+	mockRepo.EXPECT().FindByIDs(gomock.Any(), []int64{10, 11, 12, 13}).Return([]notebook.NoteRecord{
+		{ID: 13, Entry: "lose one's temper"}, {ID: 12, Entry: "break the ice"},
+	}, nil)
 
 	noteIDs := []int64{sessionIDBase + 1, sessionIDBase + 2, 10, 11, 12, 13}
 	var gotNotes []string
@@ -2127,12 +2127,25 @@ func TestResolveBatch(t *testing.T) {
 	assert.NoError(t, errs[0])
 	assert.Equal(t, "from the session", cards[0].Entry)
 	assert.Equal(t, apperr.SaveSessionGone, apperr.CodeOf(errs[1]))
-	assert.Equal(t, apperr.SaveNoteLookupFailed, apperr.CodeOf(errs[2]))
-	assert.ErrorIs(t, errs[2], assert.AnError, "the detail keeps the lookup failure for the log")
+	assert.Equal(t, apperr.SaveNoteMissing, apperr.CodeOf(errs[2]))
 	assert.Equal(t, apperr.SaveNoteMissing, apperr.CodeOf(errs[3]))
 	assert.NoError(t, errs[4])
 	assert.Equal(t, "break the ice", cards[4].Entry)
 	assert.EqualError(t, errs[5], "not a quiz card")
+
+	t.Run("a failed lookup is reported on every answer that needed it", func(t *testing.T) {
+		mockRepo.EXPECT().FindByIDs(gomock.Any(), []int64{20, 21}).Return(nil, assert.AnError)
+		_, errs := resolveBatch(context.Background(), handler, store, []int64{sessionIDBase + 1, 20, 21}, make([]string, 3),
+			func([]*notebook.NoteRecord, []string) ([]quiz.Card, []error) {
+				t.Fatal("nothing is resolved when the lookup failed")
+				return nil, nil
+			})
+		assert.NoError(t, errs[0], "a card from the store still resolves")
+		for _, err := range errs[1:] {
+			assert.Equal(t, apperr.SaveNoteLookupFailed, apperr.CodeOf(err))
+			assert.ErrorIs(t, err, assert.AnError, "the detail keeps the lookup failure for the log")
+		}
+	})
 
 	t.Run("no note database", func(t *testing.T) {
 		bare := newTestHandler(t, mock_inference.NewMockClient(ctrl))

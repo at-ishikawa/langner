@@ -387,6 +387,9 @@ func resolveBatch[C any](ctx context.Context, h *QuizHandler, store map[int64]C,
 	var pending []int
 	var notes []*notebook.NoteRecord
 	var origins []string
+	// The answers' notes are fetched in one round of queries, not one per
+	// answer; a note missing from the result is reported per answer below.
+	byID, lookupErr := lookupNotes(ctx, h, store, noteIDs)
 	for i, noteID := range noteIDs {
 		h.mu.Lock()
 		card, ok := store[noteID]
@@ -403,11 +406,11 @@ func resolveBatch[C any](ctx context.Context, h *QuizHandler, store map[int64]C,
 			errs[i] = apperr.Errorf(apperr.SaveNoDatabase, "the server has no note database to look up note %d", noteID)
 			continue
 		}
-		note, err := h.noteRepository.FindByID(ctx, noteID)
-		if err != nil {
-			errs[i] = apperr.Errorf(apperr.SaveNoteLookupFailed, "could not look up note %d: %w", noteID, err)
+		if lookupErr != nil {
+			errs[i] = apperr.Errorf(apperr.SaveNoteLookupFailed, "could not look up note %d: %w", noteID, lookupErr)
 			continue
 		}
+		note := byID[noteID]
 		if note == nil {
 			errs[i] = apperr.Errorf(apperr.SaveNoteMissing, "note %d does not exist", noteID)
 			continue
@@ -424,6 +427,36 @@ func resolveBatch[C any](ctx context.Context, h *QuizHandler, store map[int64]C,
 		cards[i], errs[i] = found[k], foundErrs[k]
 	}
 	return cards, errs
+}
+
+// lookupNotes fetches, in one call, the DB notes of the answers that are not
+// in this instance's store and carry a real note id, keyed by id. It returns
+// nil (and no error) when there is nothing to look up or no note database.
+func lookupNotes[C any](ctx context.Context, h *QuizHandler, store map[int64]C, noteIDs []int64) (map[int64]*notebook.NoteRecord, error) {
+	if h.noteRepository == nil {
+		return nil, nil
+	}
+	var ids []int64
+	h.mu.Lock()
+	for _, id := range noteIDs {
+		if _, ok := store[id]; ok || id <= 0 || id >= sessionIDBase {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	h.mu.Unlock()
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	found, err := h.noteRepository.FindByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]*notebook.NoteRecord, len(found))
+	for i := range found {
+		byID[found[i].ID] = &found[i]
+	}
+	return byID, nil
 }
 
 func (h *QuizHandler) SubmitReverseAnswer(ctx context.Context, req *connect.Request[apiv1.SubmitReverseAnswerRequest]) (*connect.Response[apiv1.SubmitReverseAnswerResponse], error) {

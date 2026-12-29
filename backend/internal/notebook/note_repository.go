@@ -16,6 +16,9 @@ import (
 type NoteRepository interface {
 	FindAll(ctx context.Context) ([]NoteRecord, error)
 	FindByID(ctx context.Context, id int64) (*NoteRecord, error)
+	// FindByIDs returns the notes with the given ids (any order, missing ids
+	// left out), each with its notebook notes, in one round of queries.
+	FindByIDs(ctx context.Context, ids []int64) ([]NoteRecord, error)
 	// FindIDsBySenseIDs maps each given sense_id to its DB note id (sense_id is
 	// globally unique). Used to stamp quiz cards with their real note id so the
 	// submit path can re-resolve them statelessly (no in-memory session store).

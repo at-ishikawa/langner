@@ -75,7 +75,7 @@ func (s *Service) loadRootFamilyCatalog(userID int64) (rootFamilyCatalog, error)
 	}
 	sort.Strings(etymologyIDs)
 	sort.Strings(definitionIDs)
-	if err := reader.Preload(append(append([]string{}, etymologyIDs...), definitionIDs...)...); err != nil {
+	if err := reader.PreloadForOrigins(append(append([]string{}, etymologyIDs...), definitionIDs...)...); err != nil {
 		return rootFamilyCatalog{}, apperr.Errorf(apperr.RootFamilyContentLoadFailed, "load etymology and definitions notebooks: %w", err)
 	}
 
