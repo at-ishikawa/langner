@@ -305,8 +305,15 @@ func TestNotebookSources_CompositePushToLoad_LivePostgres_Integration(t *testing
 	assertNoMeaningSource(reverse.Msg)
 	// After the answer (a miss, so the word stays due for Relearn below), its
 	// response says where the meaning came from.
+	var kettleQuestion *apiv1.ReverseFlashcard
+	for _, c := range reverse.Msg.Flashcards {
+		if c.Meaning == "to stay ready for something that may happen soon" {
+			kettleQuestion = c
+		}
+	}
+	require.NotNil(t, kettleQuestion, "the session asks for the card's word (cards come in no fixed order)")
 	reverseAnswered, err := f.quizHandler.SubmitReverseAnswer(ownerCtx, connect.NewRequest(&apiv1.SubmitReverseAnswerRequest{
-		NoteId: reverse.Msg.Flashcards[0].NoteId, Answer: "boil the water", NotebookName: reverse.Msg.Flashcards[0].NotebookName,
+		NoteId: kettleQuestion.NoteId, Answer: "boil the water", NotebookName: kettleQuestion.NotebookName,
 	}))
 	require.NoError(t, err)
 	assert.Equal(t, "keep the kettle warm", reverseAnswered.Msg.Expression)
