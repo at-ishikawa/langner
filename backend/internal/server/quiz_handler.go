@@ -163,12 +163,8 @@ func (h *QuizHandler) StartQuiz(ctx context.Context, req *connect.Request[apiv1.
 			nextID++
 			localStore[noteID] = card
 		}
-		var examples []*apiv1.Example
-		for _, ex := range card.Examples {
-			examples = append(examples, &apiv1.Example{Text: ex.Text, Speaker: ex.Speaker, Highlight: ex.Highlight})
-		}
 		flashcards = append(flashcards, &apiv1.Flashcard{
-			NoteId: noteID, Entry: card.Entry, Examples: examples, OriginalEntry: card.OriginalEntry,
+			NoteId: noteID, Entry: card.Entry, Examples: examplesToProto(card.Examples), OriginalEntry: card.OriginalEntry,
 			ConceptHead: card.ConceptHead, ConceptMembers: card.ConceptMembers, ConceptMeaning: card.ConceptMeaning,
 			NotebookName: card.NotebookName,
 		})
@@ -211,16 +207,16 @@ func (h *QuizHandler) SubmitAnswer(ctx context.Context, req *connect.Request[api
 }
 
 func toProtoWordDetail(wd quiz.WordDetail) *apiv1.WordDetail {
-	if wd.Origin == "" && wd.Pronunciation == "" && wd.PartOfSpeech == "" && len(wd.Synonyms) == 0 && len(wd.Antonyms) == 0 && wd.Memo == "" && wd.Note == "" && len(wd.OriginParts) == 0 {
+	if wd.Origin == "" && wd.Pronunciation == "" && wd.PartOfSpeech == "" && len(wd.Synonyms) == 0 && len(wd.Antonyms) == 0 && wd.Memo == "" && wd.Note == "" && len(wd.OriginParts) == 0 && len(wd.FieldSources) == 0 {
 		return nil
 	}
-	return &apiv1.WordDetail{Origin: wd.Origin, Pronunciation: wd.Pronunciation, PartOfSpeech: wd.PartOfSpeech, Synonyms: wd.Synonyms, Antonyms: wd.Antonyms, Memo: wd.Memo, Note: wd.Note, OriginParts: wordOriginPartsToProto(wd.OriginParts)}
+	return &apiv1.WordDetail{Origin: wd.Origin, Pronunciation: wd.Pronunciation, PartOfSpeech: wd.PartOfSpeech, Synonyms: wd.Synonyms, Antonyms: wd.Antonyms, Memo: wd.Memo, Note: wd.Note, OriginParts: wordOriginPartsToProto(wd.OriginParts), FieldSources: resolvedFieldSourcesToProto(wd.FieldSources)}
 }
 
 func wordOriginPartsToProto(parts []quiz.WordOriginPart) []*apiv1.WordOriginPart {
 	var out []*apiv1.WordOriginPart
 	for _, p := range parts {
-		out = append(out, &apiv1.WordOriginPart{Origin: p.Origin, Type: p.Type, Language: p.Language, Meaning: p.Meaning})
+		out = append(out, &apiv1.WordOriginPart{Origin: p.Origin, Type: p.Type, Language: p.Language, Meaning: p.Meaning, FieldSources: resolvedFieldSourcesToProto(p.FieldSources)})
 	}
 	return out
 }

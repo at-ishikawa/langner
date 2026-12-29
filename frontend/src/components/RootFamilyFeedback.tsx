@@ -14,6 +14,7 @@ import { PronounceButton } from "@/components/PronounceButton";
 import { RootPronounceButton } from "@/components/RootPronounceButton";
 import { rootFamilyKeyId } from "@/lib/rootFamily";
 import { OriginBreakdown } from "@/components/OriginBreakdown";
+import { FeedbackSources, sourceEntries } from "@/components/FeedbackSources";
 
 // RootFamilyMark is what Undo restores after a family's meaning was marked:
 // the verdict before the mark and, in the Roots quiz, the saved values.
@@ -249,9 +250,11 @@ function FamilyCard({
         </Box>
       )}
       {family.note && (
-        <Text fontSize="sm" color="fg.muted" mt={1}>
-          {family.note}
-        </Text>
+        <Box mt={1}>
+          <Text fontSize="sm" color="fg.muted">
+            {family.note}
+          </Text>
+        </Box>
       )}
 
       <Box display="flex" gap={4} mt={3} flexWrap="wrap" alignItems="center">
@@ -319,6 +322,23 @@ function FamilyCard({
           );
         })}
       </VStack>
+
+      {/* Where the root's and its words' roots' meanings came from. */}
+      <Box mt={2}>
+        <FeedbackSources
+          entries={sourceEntries({
+            parts: [
+              { origin: family.origin, type: "root", fieldSources: family.fieldSources },
+              ...family.members.flatMap((m) => m.parts ?? []),
+            ],
+          })}
+          notebookHref={
+            family.key?.notebookId
+              ? `/notebooks/etymology/${encodeURIComponent(family.key.notebookId)}?origin=${encodeURIComponent(family.origin)}`
+              : "/learn"
+          }
+        />
+      </Box>
 
       {relearn ? (
         <Text fontSize="xs" color="fg.muted" mt={3} data-testid="relearn-family-status">

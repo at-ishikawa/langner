@@ -30,6 +30,7 @@ import { formatReviewDate } from "@/lib/formatReviewDate";
 import { highlightExpression } from "@/lib/highlight";
 import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTypeLabels";
 import { RootPronounceButton, isSpokenPart } from "@/components/RootPronounceButton";
+import { ExampleAttribution, FieldSource, SourcesFooter } from "@/components/Attribution";
 
 type OriginPartsMap = Map<string, { parts: EtymologyOriginPart[]; etymologyNotebookId: string }>;
 
@@ -349,6 +350,7 @@ export default function NotebookDetailPage() {
               ))}
           </VStack>
         )}
+        <SourcesFooter license={data.license ?? ""} licenseUrl={data.licenseUrl ?? ""} sources={data.sources ?? []} />
       </Box>
     );
   }
@@ -468,6 +470,8 @@ export default function NotebookDetailPage() {
           No words match the selected filter.
         </Text>
       )}
+
+      <SourcesFooter license={data.license ?? ""} licenseUrl={data.licenseUrl ?? ""} sources={data.sources ?? []} />
 
       <PdfPreviewModal
         notebookId={id}
@@ -755,6 +759,7 @@ function WordCard({
         <Text color="fg.muted" mt={1}>
           {isConcept ? word.conceptMeaning : (word.meaning || word.definition)}
         </Text>
+        {!isConcept && <FieldSource source={word.meaning ? word.fieldSources?.["meaning"] : word.fieldSources?.["definition"]} />}
         {isConcept && (
           <Box mt={2}>
             <Text fontSize="xs" color="fg.muted" fontStyle="italic" mb={1}>
@@ -876,6 +881,7 @@ function WordCard({
                   Pronunciation:
                 </Text>{" "}
                 {word.pronunciation}
+                <FieldSource source={word.fieldSources?.["pronunciation"]} />
               </Text>
             )}
             {word.origin && (
@@ -884,15 +890,17 @@ function WordCard({
                   Origin:
                 </Text>{" "}
                 {word.origin}
+                <FieldSource source={word.fieldSources?.["origin"]} />
               </Text>
             )}
             {word.examples.length > 0 && (
               <Box>
                 <Text fontWeight="bold">Examples:</Text>
                 {word.examples.map((ex, i) => (
-                  <Text key={i} pl={2} color="fg.muted">
-                    {ex}
-                  </Text>
+                  <Box key={i} pl={2}>
+                    <Text color="fg.muted">{ex}</Text>
+                    <ExampleAttribution source={word.exampleDetails?.[i]?.source} />
+                  </Box>
                 ))}
               </Box>
             )}
@@ -902,6 +910,7 @@ function WordCard({
                   Synonyms:
                 </Text>{" "}
                 {word.synonyms.join(", ")}
+                <FieldSource source={word.fieldSources?.["synonyms"]} />
               </Text>
             )}
             {word.learnedLogs.length > 0 && (

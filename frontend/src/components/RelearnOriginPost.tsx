@@ -14,6 +14,7 @@ import { RootPronounceButton } from "@/components/RootPronounceButton";
 import { YourAnswer } from "@/components/YourAnswer";
 import RelearnContext from "@/components/RelearnContext";
 import { responseTimeSince } from "@/lib/responseTime";
+import { FeedbackSources, notebookPageHref, sourceEntries } from "@/components/FeedbackSources";
 
 // RelearnOriginPost presents ONE etymology origin the way the etymology family
 // card does: the origin (with its meaning) heads the screen, and every missed
@@ -496,6 +497,7 @@ export function RelearnOriginPost({
                   meaning: p.meaning,
                   language: p.language,
                   type: p.type,
+                  fieldSources: p.fieldSources,
                 }))}
               />
             </Box>
@@ -512,6 +514,16 @@ export function RelearnOriginPost({
             entry={selectedWord.entry}
             scenes={selected.res.contextScenes ?? []}
             exampleWords={[]}
+          />
+          {/* Where this word's sourced content came from (a Meaning → Word
+              word carries no example source). */}
+          <FeedbackSources
+            entries={sourceEntries({
+              fieldSources: selected.res.wordDetail?.fieldSources,
+              examples: selectedWord.examples.map((ex) => ex.source),
+              parts: selected.res.wordDetail?.originParts,
+            })}
+            notebookHref={selectedWord.notebookName ? notebookPageHref(selectedWord.notebookName, selectedWord.entry) : "/learn"}
           />
         </Box>
       )}

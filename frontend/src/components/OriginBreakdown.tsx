@@ -2,6 +2,7 @@
 
 import { Box, Text } from "@chakra-ui/react";
 import { RootPronounceButton, isSpokenPart } from "@/components/RootPronounceButton";
+import type { AttributionInfo } from "@/components/Attribution";
 
 /** OriginPartDisplay is one resolved etymology part (root/prefix/suffix) with
  * its meaning and optional language/type — the shape the origin breakdown row
@@ -12,6 +13,9 @@ export interface OriginPartDisplay {
   meaning: string;
   language?: string;
   type?: string;
+  /** fieldSources["meaning"] is where the part's meaning came from; unset for
+   * the author's own. Not shown here: the card's Sources control lists it. */
+  fieldSources?: { [field: string]: AttributionInfo };
 }
 
 function getTypeBadgeColors(type: string): { bg: string; darkBg: string; color: string; darkColor: string } {

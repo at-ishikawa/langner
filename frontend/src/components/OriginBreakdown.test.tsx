@@ -24,4 +24,23 @@ describe("OriginBreakdown", () => {
       "Play Latin pronunciation of facere",
     ]);
   });
+
+  it("shows no source inline: the feedback card's Sources control lists it", () => {
+    render(
+      <ChakraProvider value={defaultSystem}>
+        <OriginBreakdown
+          parts={[
+            { origin: "re", type: "prefix", language: "Latin", meaning: "again" },
+            {
+              origin: "glorbare", type: "root", language: "Latin", meaning: "to gleam",
+              fieldSources: { meaning: { name: "Alpha Dictionary", license: "CC BY-SA 4.0", link: "https://alpha.example.org/wiki/glorbare" } },
+            },
+          ]}
+        />
+      </ChakraProvider>,
+    );
+    expect(screen.getByText("glorbare")).toBeInTheDocument();
+    expect(screen.queryByText(/Alpha Dictionary/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
 });

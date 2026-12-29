@@ -1,0 +1,15 @@
+# Etymology family of the composite open-words notebook (see
+# examples/flashcards/open-words/index.yml).
+id: open-words
+kind: Etymology
+name: "Open Words (composite attribution demo)"
+license: "CC BY-SA 4.0"
+license_url: "https://creativecommons.org/licenses/by-sa/4.0/"
+sources:
+  - id: alpha
+    name: Alpha Dictionary
+    url: "https://alpha.example.org/"
+    link: "https://alpha.example.org/wiki/{ref}"
+    license: "CC BY-SA 4.0"
+notebooks:
+  - ./origins.yml

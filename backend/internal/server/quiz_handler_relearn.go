@@ -133,9 +133,12 @@ func (h *QuizHandler) StartRelearnQuiz(ctx context.Context, req *connect.Request
 	for _, card := range cards {
 		noteID := relearnCardID(card)
 		fresh[noteID] = card
-		var examples []*apiv1.Example
-		for _, ex := range card.Examples {
-			examples = append(examples, &apiv1.Example{Text: ex.Text, Speaker: ex.Speaker, Highlight: ex.Highlight})
+		examples := examplesToProto(card.Examples)
+		if relearnAsksForWord(card) {
+			// The answer is the word; an example's ref or link often is too.
+			for _, ex := range examples {
+				ex.Source = nil
+			}
 		}
 		var contexts []*apiv1.ContextSentence
 		for _, c := range card.Contexts {
@@ -158,6 +161,7 @@ func (h *QuizHandler) StartRelearnQuiz(ctx context.Context, req *connect.Request
 			Incorrect:       card.Incorrect,
 			OriginText:      card.OriginText,
 			OriginMeaning:   card.OriginMeaning,
+			NotebookName:    card.NotebookName,
 			EnglishForms:    card.EnglishForms,
 			OriginDirection: notebookQuizTypeToProto(card.Direction),
 			RelatedWords:    relatedWords,
@@ -433,4 +437,10 @@ func notebookQuizTypeToProto(qt notebook.QuizType) apiv1.QuizType {
 	default:
 		return apiv1.QuizType_QUIZ_TYPE_STANDARD
 	}
+}
+
+// relearnAsksForWord reports whether a Relearn card asks the learner for the
+// word (Meaning → Word, or a word drilled that way on an origin family card).
+func relearnAsksForWord(card quiz.RelearnCard) bool {
+	return card.Format == notebook.QuizTypeReverse || card.Direction == notebook.QuizTypeReverse
 }

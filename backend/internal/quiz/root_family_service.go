@@ -85,7 +85,7 @@ func (s *Service) loadRootFamilyCatalog(userID int64) (rootFamilyCatalog, error)
 		if err != nil {
 			return rootFamilyCatalog{}, apperr.Errorf(apperr.RootFamilyContentLoadFailed, "read etymology notebook %q: %w", id, err)
 		}
-		notebooks = append(notebooks, rootFamilyOrigins{notebookID: id, origins: origins})
+		notebooks = append(notebooks, rootFamilyOrigins{notebookID: id, origins: withOriginSources(reader, id, origins)})
 	}
 
 	var words []rootFamilyWord

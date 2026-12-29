@@ -1,0 +1,34 @@
+# Invented words built on the invented root glorbare (declared in the
+# etymology family of this notebook). "keep the kettle warm" is also a card in
+# the flashcards family: a word in both families is the flashcard's, so this
+# entry is ignored (one word, one learning history).
+- metadata:
+    title: "UNIT ONE"
+  scenes:
+    - metadata:
+        index: 0
+        title: "glorb (to gleam)"
+      expressions:
+        - expression: glorbant
+          id: glorbant-open-words
+          meaning: "softly gleaming"
+          part_of_speech: adjective
+          examples:
+            - text: "The glorbant lamps lined the harbour wall."
+              highlight: glorbant
+              source: "beta:harbour-tales/chapter-2"
+          origin_parts:
+            - { origin: glorbare, language: Latin }
+        - expression: glorbish
+          id: glorbish-open-words
+          meaning: "faintly shining"
+          part_of_speech: adjective
+          origin_parts:
+            - { origin: glorbare, language: Latin }
+    - metadata:
+        index: 1
+        title: "kitchen talk"
+      expressions:
+        - expression: keep the kettle warm
+          id: keep-the-kettle-warm-definitions
+          meaning: "to keep tea water hot"

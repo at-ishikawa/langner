@@ -1,0 +1,13 @@
+# An invented root; its meaning comes from the alpha source, its note is the
+# author's own.
+- event: "UNIT ONE"
+  scenes:
+    - scene: "plimt (to fold)"
+      origins:
+        - origin: plimtare
+          type: root
+          language: Latin
+          meaning: "to fold, to bend over"
+          note: "An invented root for the attribution demo."
+          sources:
+            meaning: "alpha:plimtare"

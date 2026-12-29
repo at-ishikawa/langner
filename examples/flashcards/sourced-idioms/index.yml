@@ -1,0 +1,25 @@
+# A flashcard notebook that says where its content came from. `sources:`
+# declares each source once; a card refers to one from `sources:` (per field)
+# or an example's `source:` as "<id>" or "<id>:<ref>". Content without a
+# source is the author's own writing and shows no attribution. The sources
+# below are invented placeholders, not real sites.
+id: sourced-idioms
+kind: Flashcard
+name: "Sourced Idioms (attribution demo)"
+license: "CC BY-SA 4.0"
+license_url: "https://creativecommons.org/licenses/by-sa/4.0/"
+sources:
+  - id: alpha
+    name: Alpha Dictionary
+    url: "https://alpha.example.org/"
+    link: "https://alpha.example.org/wiki/{ref}"
+    license: "CC BY-SA 4.0"
+    license_url: "https://creativecommons.org/licenses/by-sa/4.0/"
+  - id: beta
+    name: Beta Sentences
+    url: "https://beta.example.org/"
+    link: "https://beta.example.org/sentences/{ref}"
+    license: "CC BY 2.0 FR"
+    license_url: "https://creativecommons.org/licenses/by/2.0/fr/"
+notebooks:
+  - ./cards.yml

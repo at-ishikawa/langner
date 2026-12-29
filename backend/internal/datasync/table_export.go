@@ -81,9 +81,11 @@ func DataTablesInDependencyOrder() []string {
 		"content_origin_concept_members",
 		"content_origin_concepts",
 		"content_definition_concepts",
+		"content_origin_sources",     // migration 048
 		"content_origin_look_alikes", // migration 043
 		"content_origin_forms",
 		"content_origins",
+		"content_note_sources", // migration 048
 		"content_note_references",
 		"content_note_phrases",
 		"content_note_origin_parts",
@@ -93,6 +95,7 @@ func DataTablesInDependencyOrder() []string {
 		"content_scenes",
 		"content_entries",
 		"content_files",
+		"content_sources", // migration 048
 		"content_indexes",
 		"user_library", // -> users, notebooks (migration 046 per-user book library)
 		"notebooks",    // -> users (migration 027 notebook ownership); child of users

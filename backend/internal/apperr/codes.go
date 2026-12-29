@@ -256,6 +256,21 @@ const (
 	PushStoreFailed Code = "PSH-105"
 )
 
+// NBV — a notebook's visibility (public / private) couldn't be changed.
+const (
+	// NotebookVisibilityFailed: an unexpected failure (no database, a
+	// database error) while changing a notebook's visibility.
+	NotebookVisibilityFailed Code = "NBV-100"
+	// NotebookVisibilityNotOwner: the notebook exists but the caller doesn't
+	// own it.
+	NotebookVisibilityNotOwner Code = "NBV-101"
+	// NotebookVisibilityNotFound: no notebook has the given id.
+	NotebookVisibilityNotFound Code = "NBV-102"
+	// NotebookVisibilityInvalid: the visibility is neither "public" nor
+	// "private", or the notebook id is empty.
+	NotebookVisibilityInvalid Code = "NBV-103"
+)
+
 const (
 	hintRestartQuiz       = "This quiz session has expired — start the quiz again."
 	hintRestartRelearn    = "This Relearn session has expired — start Relearn again."
@@ -284,4 +299,7 @@ var hints = map[Code]string{
 	SentenceNoKey:                 "Add an LLM API key in Settings to grade answers.",
 	SentenceKeyNoCredits:          "Your API key has no remaining credits — update it in Settings.",
 	SentenceKeyInvalid:            "Your API key was rejected — update it in Settings.",
+	NotebookVisibilityNotOwner:    "Only the notebook's owner can change who sees it.",
+	NotebookVisibilityNotFound:    "No notebook has this id — find yours with langner notebooks list.",
+	NotebookVisibilityInvalid:     "Choose public or private.",
 }

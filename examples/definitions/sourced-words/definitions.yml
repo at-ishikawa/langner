@@ -1,0 +1,18 @@
+# Invented words and sentences.
+- metadata:
+    title: "UNIT ONE"
+  scenes:
+    - metadata:
+        index: 0
+        title: "Weather words"
+      expressions:
+        - expression: drizzlesome
+          id: drizzlesome-sourced-words
+          meaning: "likely to rain lightly for a long time"
+          part_of_speech: adjective
+          sources:
+            meaning: "alpha:drizzlesome"
+          examples:
+            - text: "It was a drizzlesome morning, so the market stalls kept their awnings down."
+              highlight: drizzlesome
+              source: gamma

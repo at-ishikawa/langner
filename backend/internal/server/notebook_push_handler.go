@@ -88,6 +88,11 @@ func (h *NotebookHandler) PushNotebook(
 	if len(msg.Files) == 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("no files in push"))
 	}
+	requestedVisibility := strings.TrimSpace(msg.Visibility)
+	if requestedVisibility != "" && requestedVisibility != notebook.VisibilityPublic && requestedVisibility != notebook.VisibilityPrivate {
+		return nil, visibilityError(ctx, connect.CodeInvalidArgument,
+			apperr.Errorf(apperr.NotebookVisibilityInvalid, "push visibility %q", requestedVisibility))
+	}
 
 	// A composite push (kind == compositeKind) carries files whose path is
 	// prefixed with their family bucket ("definitions/index.yml",
@@ -242,6 +247,10 @@ func (h *NotebookHandler) PushNotebook(
 		}
 	}
 
+	if requestedVisibility != "" {
+		visibility = requestedVisibility
+	}
+
 	// An update checks, before anything is written, that a bundle pushed
 	// with --id is not another notebook of the caller's pushed into this one
 	// by mistake, and notes a display name that replaces the stored one.
@@ -288,7 +297,7 @@ func (h *NotebookHandler) PushNotebook(
 	nb := notebook.UserNotebook{
 		NotebookID:  notebookID,
 		OwnerUserID: &userID,
-		Visibility:  visibility,   // private on create; preserved on update
+		Visibility:  visibility,   // private on create, preserved on update, unless requested
 		Source:      storedSource, // 'user' on create; preserved ('shipped') on update
 		Kind:        kind,
 		DisplayName: name,
@@ -612,4 +621,53 @@ func (h *NotebookHandler) DeleteNotebook(
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("delete notebook: %w", err))
 	}
 	return connect.NewResponse(&apiv1.DeleteNotebookResponse{NotebookId: id}), nil
+}
+
+const msgVisibilityFailed = "Couldn't change who sees this notebook."
+
+// SetNotebookVisibility makes a notebook the caller owns public or private.
+// The owner keeps owning it (so they can keep pushing updates); later pushes
+// keep the visibility. Errors carry an NBV code: a bad request is NBV-103, an
+// unknown id NBV-102, someone else's notebook NBV-101.
+func (h *NotebookHandler) SetNotebookVisibility(
+	ctx context.Context,
+	req *connect.Request[apiv1.SetNotebookVisibilityRequest],
+) (*connect.Response[apiv1.SetNotebookVisibilityResponse], error) {
+	userID, err := requireUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id := strings.TrimSpace(req.Msg.GetNotebookId())
+	visibility := strings.TrimSpace(req.Msg.GetVisibility())
+	attrs := []any{"notebook_id", id, "visibility", visibility}
+	if id == "" || (visibility != notebook.VisibilityPublic && visibility != notebook.VisibilityPrivate) {
+		return nil, visibilityError(ctx, connect.CodeInvalidArgument,
+			apperr.Errorf(apperr.NotebookVisibilityInvalid, "invalid request: notebook id %q, visibility %q", id, visibility), attrs...)
+	}
+	if h.store == nil {
+		return nil, visibilityError(ctx, connect.CodeUnimplemented,
+			apperr.Errorf(apperr.NotebookVisibilityFailed, "per-user notebooks require a configured database"), attrs...)
+	}
+	owner, _, _, found, err := h.store.GetNotebookOwnership(ctx, id)
+	if err != nil {
+		return nil, visibilityError(ctx, connect.CodeInternal, apperr.Errorf(apperr.NotebookVisibilityFailed, "%w", err), attrs...)
+	}
+	if !found {
+		return nil, visibilityError(ctx, connect.CodeNotFound,
+			apperr.Errorf(apperr.NotebookVisibilityNotFound, "notebook %s not found", id), attrs...)
+	}
+	if owner == nil || *owner != userID {
+		return nil, visibilityError(ctx, connect.CodePermissionDenied,
+			apperr.Errorf(apperr.NotebookVisibilityNotOwner, "user %d is not the owner of %s", userID, id), attrs...)
+	}
+	if err := h.store.SetVisibility(ctx, id, visibility); err != nil {
+		return nil, visibilityError(ctx, connect.CodeInternal, apperr.Errorf(apperr.NotebookVisibilityFailed, "%w", err), attrs...)
+	}
+	return connect.NewResponse(&apiv1.SetNotebookVisibilityResponse{NotebookId: id, Visibility: visibility}), nil
+}
+
+// visibilityError is the RPC error for a failed visibility change: the plain
+// message with its NBV code; the detail goes to the server log only.
+func visibilityError(ctx context.Context, status connect.Code, err error, attrs ...any) *connect.Error {
+	return connect.NewError(status, errors.New(failureMessage(ctx, msgVisibilityFailed, apperr.NotebookVisibilityFailed, err, attrs...)))
 }

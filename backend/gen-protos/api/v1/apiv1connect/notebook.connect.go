@@ -63,6 +63,9 @@ const (
 	// NotebookServiceDeleteNotebookProcedure is the fully-qualified name of the NotebookService's
 	// DeleteNotebook RPC.
 	NotebookServiceDeleteNotebookProcedure = "/api.v1.NotebookService/DeleteNotebook"
+	// NotebookServiceSetNotebookVisibilityProcedure is the fully-qualified name of the
+	// NotebookService's SetNotebookVisibility RPC.
+	NotebookServiceSetNotebookVisibilityProcedure = "/api.v1.NotebookService/SetNotebookVisibility"
 	// NotebookServiceSearchBooksProcedure is the fully-qualified name of the NotebookService's
 	// SearchBooks RPC.
 	NotebookServiceSearchBooksProcedure = "/api.v1.NotebookService/SearchBooks"
@@ -88,6 +91,11 @@ type NotebookServiceClient interface {
 	PullNotebook(context.Context, *connect.Request[v1.PullNotebookRequest]) (*connect.Response[v1.PullNotebookResponse], error)
 	ListMyNotebooks(context.Context, *connect.Request[v1.ListMyNotebooksRequest]) (*connect.Response[v1.ListMyNotebooksResponse], error)
 	DeleteNotebook(context.Context, *connect.Request[v1.DeleteNotebookRequest]) (*connect.Response[v1.DeleteNotebookResponse], error)
+	// SetNotebookVisibility makes a notebook the caller owns public (visible to
+	// every signed-in user) or private (visible only to its owner). The caller
+	// stays its owner either way, so they can keep pushing updates; other users
+	// see a public notebook's content, never the owner's learning history.
+	SetNotebookVisibility(context.Context, *connect.Request[v1.SetNotebookVisibilityRequest]) (*connect.Response[v1.SetNotebookVisibilityResponse], error)
 	// Project Gutenberg books. SearchBooks queries the public catalog
 	// (keyless Gutendex) by free text. ImportBook downloads + parses a book and
 	// stores it ONCE as a shared, public, owner-less notebook under a
@@ -169,6 +177,12 @@ func NewNotebookServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(notebookServiceMethods.ByName("DeleteNotebook")),
 			connect.WithClientOptions(opts...),
 		),
+		setNotebookVisibility: connect.NewClient[v1.SetNotebookVisibilityRequest, v1.SetNotebookVisibilityResponse](
+			httpClient,
+			baseURL+NotebookServiceSetNotebookVisibilityProcedure,
+			connect.WithSchema(notebookServiceMethods.ByName("SetNotebookVisibility")),
+			connect.WithClientOptions(opts...),
+		),
 		searchBooks: connect.NewClient[v1.SearchBooksRequest, v1.SearchBooksResponse](
 			httpClient,
 			baseURL+NotebookServiceSearchBooksProcedure,
@@ -186,18 +200,19 @@ func NewNotebookServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 
 // notebookServiceClient implements NotebookServiceClient.
 type notebookServiceClient struct {
-	getNotebookDetail    *connect.Client[v1.GetNotebookDetailRequest, v1.GetNotebookDetailResponse]
-	exportNotebookPDF    *connect.Client[v1.ExportNotebookPDFRequest, v1.ExportNotebookPDFResponse]
-	lookupWord           *connect.Client[v1.LookupWordRequest, v1.LookupWordResponse]
-	registerDefinition   *connect.Client[v1.RegisterDefinitionRequest, v1.RegisterDefinitionResponse]
-	deleteDefinition     *connect.Client[v1.DeleteDefinitionRequest, v1.DeleteDefinitionResponse]
-	getEtymologyNotebook *connect.Client[v1.GetEtymologyNotebookRequest, v1.GetEtymologyNotebookResponse]
-	pushNotebook         *connect.Client[v1.PushNotebookRequest, v1.PushNotebookResponse]
-	pullNotebook         *connect.Client[v1.PullNotebookRequest, v1.PullNotebookResponse]
-	listMyNotebooks      *connect.Client[v1.ListMyNotebooksRequest, v1.ListMyNotebooksResponse]
-	deleteNotebook       *connect.Client[v1.DeleteNotebookRequest, v1.DeleteNotebookResponse]
-	searchBooks          *connect.Client[v1.SearchBooksRequest, v1.SearchBooksResponse]
-	importBook           *connect.Client[v1.ImportBookRequest, v1.ImportBookResponse]
+	getNotebookDetail     *connect.Client[v1.GetNotebookDetailRequest, v1.GetNotebookDetailResponse]
+	exportNotebookPDF     *connect.Client[v1.ExportNotebookPDFRequest, v1.ExportNotebookPDFResponse]
+	lookupWord            *connect.Client[v1.LookupWordRequest, v1.LookupWordResponse]
+	registerDefinition    *connect.Client[v1.RegisterDefinitionRequest, v1.RegisterDefinitionResponse]
+	deleteDefinition      *connect.Client[v1.DeleteDefinitionRequest, v1.DeleteDefinitionResponse]
+	getEtymologyNotebook  *connect.Client[v1.GetEtymologyNotebookRequest, v1.GetEtymologyNotebookResponse]
+	pushNotebook          *connect.Client[v1.PushNotebookRequest, v1.PushNotebookResponse]
+	pullNotebook          *connect.Client[v1.PullNotebookRequest, v1.PullNotebookResponse]
+	listMyNotebooks       *connect.Client[v1.ListMyNotebooksRequest, v1.ListMyNotebooksResponse]
+	deleteNotebook        *connect.Client[v1.DeleteNotebookRequest, v1.DeleteNotebookResponse]
+	setNotebookVisibility *connect.Client[v1.SetNotebookVisibilityRequest, v1.SetNotebookVisibilityResponse]
+	searchBooks           *connect.Client[v1.SearchBooksRequest, v1.SearchBooksResponse]
+	importBook            *connect.Client[v1.ImportBookRequest, v1.ImportBookResponse]
 }
 
 // GetNotebookDetail calls api.v1.NotebookService.GetNotebookDetail.
@@ -250,6 +265,11 @@ func (c *notebookServiceClient) DeleteNotebook(ctx context.Context, req *connect
 	return c.deleteNotebook.CallUnary(ctx, req)
 }
 
+// SetNotebookVisibility calls api.v1.NotebookService.SetNotebookVisibility.
+func (c *notebookServiceClient) SetNotebookVisibility(ctx context.Context, req *connect.Request[v1.SetNotebookVisibilityRequest]) (*connect.Response[v1.SetNotebookVisibilityResponse], error) {
+	return c.setNotebookVisibility.CallUnary(ctx, req)
+}
+
 // SearchBooks calls api.v1.NotebookService.SearchBooks.
 func (c *notebookServiceClient) SearchBooks(ctx context.Context, req *connect.Request[v1.SearchBooksRequest]) (*connect.Response[v1.SearchBooksResponse], error) {
 	return c.searchBooks.CallUnary(ctx, req)
@@ -277,6 +297,11 @@ type NotebookServiceHandler interface {
 	PullNotebook(context.Context, *connect.Request[v1.PullNotebookRequest]) (*connect.Response[v1.PullNotebookResponse], error)
 	ListMyNotebooks(context.Context, *connect.Request[v1.ListMyNotebooksRequest]) (*connect.Response[v1.ListMyNotebooksResponse], error)
 	DeleteNotebook(context.Context, *connect.Request[v1.DeleteNotebookRequest]) (*connect.Response[v1.DeleteNotebookResponse], error)
+	// SetNotebookVisibility makes a notebook the caller owns public (visible to
+	// every signed-in user) or private (visible only to its owner). The caller
+	// stays its owner either way, so they can keep pushing updates; other users
+	// see a public notebook's content, never the owner's learning history.
+	SetNotebookVisibility(context.Context, *connect.Request[v1.SetNotebookVisibilityRequest]) (*connect.Response[v1.SetNotebookVisibilityResponse], error)
 	// Project Gutenberg books. SearchBooks queries the public catalog
 	// (keyless Gutendex) by free text. ImportBook downloads + parses a book and
 	// stores it ONCE as a shared, public, owner-less notebook under a
@@ -354,6 +379,12 @@ func NewNotebookServiceHandler(svc NotebookServiceHandler, opts ...connect.Handl
 		connect.WithSchema(notebookServiceMethods.ByName("DeleteNotebook")),
 		connect.WithHandlerOptions(opts...),
 	)
+	notebookServiceSetNotebookVisibilityHandler := connect.NewUnaryHandler(
+		NotebookServiceSetNotebookVisibilityProcedure,
+		svc.SetNotebookVisibility,
+		connect.WithSchema(notebookServiceMethods.ByName("SetNotebookVisibility")),
+		connect.WithHandlerOptions(opts...),
+	)
 	notebookServiceSearchBooksHandler := connect.NewUnaryHandler(
 		NotebookServiceSearchBooksProcedure,
 		svc.SearchBooks,
@@ -388,6 +419,8 @@ func NewNotebookServiceHandler(svc NotebookServiceHandler, opts ...connect.Handl
 			notebookServiceListMyNotebooksHandler.ServeHTTP(w, r)
 		case NotebookServiceDeleteNotebookProcedure:
 			notebookServiceDeleteNotebookHandler.ServeHTTP(w, r)
+		case NotebookServiceSetNotebookVisibilityProcedure:
+			notebookServiceSetNotebookVisibilityHandler.ServeHTTP(w, r)
 		case NotebookServiceSearchBooksProcedure:
 			notebookServiceSearchBooksHandler.ServeHTTP(w, r)
 		case NotebookServiceImportBookProcedure:
@@ -439,6 +472,10 @@ func (UnimplementedNotebookServiceHandler) ListMyNotebooks(context.Context, *con
 
 func (UnimplementedNotebookServiceHandler) DeleteNotebook(context.Context, *connect.Request[v1.DeleteNotebookRequest]) (*connect.Response[v1.DeleteNotebookResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.NotebookService.DeleteNotebook is not implemented"))
+}
+
+func (UnimplementedNotebookServiceHandler) SetNotebookVisibility(context.Context, *connect.Request[v1.SetNotebookVisibilityRequest]) (*connect.Response[v1.SetNotebookVisibilityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.NotebookService.SetNotebookVisibility is not implemented"))
 }
 
 func (UnimplementedNotebookServiceHandler) SearchBooks(context.Context, *connect.Request[v1.SearchBooksRequest]) (*connect.Response[v1.SearchBooksResponse], error) {

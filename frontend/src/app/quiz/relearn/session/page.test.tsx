@@ -537,6 +537,70 @@ describe("RelearnSessionPage", () => {
     );
   });
 
+  // An example's source is shown only once the answer is revealed: never on the
+  // answering screen.
+  it("lists the card's sources behind a collapsed Sources control, only after the answer", async () => {
+    const source = { sourceId: "beta", name: "Beta Sentences", license: "CC BY 2.0 FR", link: "https://beta.example.org/s/1" };
+    const meaningSource = { sourceId: "alpha", name: "Alpha Dictionary", license: "CC BY-SA 4.0", link: "https://alpha.example.org/wiki/alpha" };
+    useRelearnStore.getState().seedQueue([
+      { ...card("alpha"), notebookName: "open-words", examples: [{ text: "The alpha came first.", speaker: "", highlight: "", source }] } as RelearnCard,
+    ]);
+    submitRelearnAnswer.mockResolvedValue({ correct: true, meaning: "alpha-meaning", reason: "", wordDetail: { fieldSources: { meaning: meaningSource } } });
+    renderPage();
+
+    expect(screen.getByText("The alpha came first.")).toBeInTheDocument();
+    expect(screen.queryByTestId("feedback-sources")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("Type the meaning"), { target: { value: "alpha-meaning" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    expect(await screen.findByText("✓ Correct")).toBeInTheDocument();
+    expect(screen.queryByText(/Beta Sentences/)).not.toBeInTheDocument();
+    const control = screen.getByRole("button", { name: /Sources/ });
+    expect(control).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(control);
+    const list = screen.getByTestId("feedback-sources-list");
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Meaning — Alpha Dictionary ↗",
+      "Example 1 — Beta Sentences ↗",
+      "Licenses: see the notebook ›",
+    ]);
+    expect(list).not.toHaveTextContent("CC BY");
+    expect(within(list).getByRole("link", { name: "Licenses: see the notebook ›" })).toHaveAttribute("href", "/notebooks/open-words?word=alpha");
+  });
+
+  it("shows no Sources control when nothing on the card is sourced", async () => {
+    useRelearnStore.getState().seedQueue([card("alpha")]);
+    submitRelearnAnswer.mockResolvedValue({ correct: true, meaning: "alpha-meaning", reason: "" });
+    renderPage();
+    fireEvent.change(screen.getByPlaceholderText("Type the meaning"), { target: { value: "alpha-meaning" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    expect(await screen.findByText("✓ Correct")).toBeInTheDocument();
+    expect(screen.queryByTestId("feedback-sources")).not.toBeInTheDocument();
+  });
+
+  it("lists a recognition origin word's sources in its feedback sheet, not while asking", async () => {
+    const source = { sourceId: "beta", name: "Beta Novels", license: "Public domain", link: "" };
+    useRelearnStore.getState().seedQueue([
+      { ...etymologyCard("describe", 1, "scribo", "to write"), notebookName: "open-words", examples: [{ text: "Describe the harbour.", speaker: "", highlight: "", source }] } as RelearnCard,
+      etymologyCard("inscribe", 2, "scribo", "to write"),
+    ]);
+    submitRelearnAnswer.mockResolvedValue({ correct: false, meaning: "to represent in words", reason: "" });
+    renderPage();
+
+    expect(screen.getByText("Describe the harbour.")).toBeInTheDocument();
+    expect(screen.queryByTestId("feedback-sources")).not.toBeInTheDocument();
+
+    const input = screen.getByLabelText('Meaning for "describe"');
+    fireEvent.change(input, { target: { value: "wrong guess" } });
+    fireEvent.blur(input);
+    const sheet = await screen.findByTestId("relearn-origin-feedback");
+    fireEvent.click(within(sheet).getByRole("button", { name: /Sources/ }));
+    const list = within(sheet).getByTestId("feedback-sources-list");
+    expect(list).toHaveTextContent("Example 1 — Beta Novels");
+    expect(list).not.toHaveTextContent("Public domain");
+    expect(within(list).getByRole("link", { name: "Licenses: see the notebook ›" })).toHaveAttribute("href", "/notebooks/open-words?word=describe");
+  });
+
   // Relearn persists nothing, so the origin family card never excludes a word:
   // there is no Exclude control anywhere (ungraded row or pinned feedback
   // sheet), and skipWord is never called from Relearn.

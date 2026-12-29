@@ -259,6 +259,7 @@ export default function VocabularyQuizPage() {
         refs.push({ quizType: "sentence", index: useQuizStore.getState().sentenceResults.length });
         submitSentenceResult({
           noteId: a.card.noteId,
+          notebookName: a.card.notebookName,
           // An unsaved answer's response carries no card, so show the word the
           // learner was asked to use.
           entry: res.error ? a.card.entry : res.entry,
@@ -281,12 +282,14 @@ export default function VocabularyQuizPage() {
         refs.push({ quizType: "standard", index: useQuizStore.getState().results.length });
         submitResult({
           noteId: a.card.noteId,
+          notebookName: a.card.notebookName,
           entry: a.card.entry,
           answer: a.displayAnswer,
           correct: res.correct,
           meaning: res.meaning,
           reason: res.reason,
           contexts: a.card.examples.map((ex) => (ex.speaker ? `${ex.speaker}: "${ex.text}"` : `"${ex.text}"`)),
+          contextSources: a.card.examples.map((ex) => ex.source),
           wordDetail: res.wordDetail,
           learnedAt: res.learnedAt || undefined,
           attemptId: res.attemptId || undefined,
@@ -301,6 +304,7 @@ export default function VocabularyQuizPage() {
         refs.push({ quizType: "reverse", index: useQuizStore.getState().reverseResults.length });
         submitReverseResult({
           noteId: a.card.noteId,
+          notebookName: a.card.notebookName,
           answer: retry ? `${a.displayAnswer} -> ${retry.displayAnswer}` : a.displayAnswer,
           correct: res.correct,
           expression: res.expression,

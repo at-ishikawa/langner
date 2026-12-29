@@ -283,6 +283,10 @@ message Example {
   // (e.g. "went" for lemma "go"). Empty means fall back to the auto
   // whole-word lemma rule on the client.
   string highlight = 3;
+  // source is where the sentence came from (nil for the author's own). Show
+  // it only once the answer is revealed. Never set on a card that asks for
+  // the word (Meaning → Word), where the reference could give it away.
+  Attribution source = 4;
 }
 
 message WordDetail {
@@ -296,6 +300,11 @@ message WordDetail {
   // note is the word's own definition note — how it got its meaning from its
   // root (often a "Link: …" sentence) — as written; empty when it has none.
   string note = 8;
+  // field_sources is where the word's fields came from — meaning,
+  // definition, origin, pronunciation, synonyms, antonyms, note — keyed by
+  // field; empty for the author's own writing. WordDetail is only ever sent
+  // in an answer's response, so this never reaches a question.
+  map<string, Attribution> field_sources = 9;
 }
 
 message WordOriginPart {
@@ -303,6 +312,9 @@ message WordOriginPart {
   string type = 2;
   string language = 3;
   string meaning = 4;
+  // field_sources is where the origin's meaning / note came from, keyed by
+  // field; empty for the author's own. Shown wherever the meaning is.
+  map<string, Attribution> field_sources = 5;
 }
 
 message SubmitAnswerRequest {
@@ -885,6 +897,9 @@ message RelearnCard {
   // avoid hinting a reverse answer). Excludes the drilled words and any word
   // whose skipped_at exclude marker is set. Never quizzed, never persisted.
   repeated OriginFamilyMember related_words = 15;
+  // notebook_name is the id of the notebook the word was loaded from; the
+  // feedback's Sources list links to its page, which holds the licenses.
+  string notebook_name = 16;
 }
 
 // OriginFamilyMember is one word from an origin family shown as post-answer
@@ -1291,6 +1306,10 @@ message RootFamilyResult {
   // the round's targets); false for a companion, whose result is shown only.
   // Always false in Relearn, which saves nothing.
   bool counted = 18;
+  // field_sources is where the root's meaning / note came from, keyed by
+  // field; empty for the author's own. Only in feedback: the round itself
+  // never carries a meaning or its source.
+  map<string, Attribution> field_sources = 19;
 }
 
 message RootFamilyMemberResult {

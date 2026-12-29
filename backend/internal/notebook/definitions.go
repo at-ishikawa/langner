@@ -202,6 +202,50 @@ func addDefinitions(definitions []Definitions, bookID string, result Definitions
 	}
 }
 
+// withoutFlashcardWords returns defs without the words the notebook's
+// flashcards family also has. In a composite notebook (flashcards/ and
+// definitions/ sharing one id) both families are quizzed and shown, but a word
+// has exactly one learning-log series (learning-history invariants L1/L4): when
+// the same expression is in both families the flashcard is the word and the
+// definitions entry is ignored everywhere (notebook page, quizzes, counts,
+// notes). Expressions compare case-insensitively, as card dedup does.
+func (r *Reader) withoutFlashcardWords(bookID string, defs []Definitions) []Definitions {
+	if _, ok := r.flashcardIndexes[bookID]; !ok {
+		return defs
+	}
+	notebooks, err := r.ReadFlashcardNotebooks(bookID)
+	if err != nil {
+		return defs
+	}
+	taken := make(map[string]bool)
+	for _, nb := range notebooks {
+		for _, card := range nb.Cards {
+			taken[strings.ToLower(strings.TrimSpace(card.Expression))] = true
+		}
+	}
+	out := make([]Definitions, 0, len(defs))
+	for _, def := range defs {
+		scenes := make([]DefinitionsScene, 0, len(def.Scenes))
+		for _, scene := range def.Scenes {
+			kept := make([]Note, 0, len(scene.Expressions))
+			for _, note := range scene.Expressions {
+				if !taken[strings.ToLower(strings.TrimSpace(note.Expression))] {
+					kept = append(kept, note)
+				}
+			}
+			if len(kept) > 0 {
+				scene.Expressions = kept
+				scenes = append(scenes, scene)
+			}
+		}
+		if len(scenes) > 0 {
+			def.Scenes = scenes
+			out = append(out, def)
+		}
+	}
+	return out
+}
+
 // NewDefinitionsMap loads definitions from the given directories. Returns the
 // index-keyed result map (used by quiz code), a raw per-book Definitions
 // slice (preserves scene titles for the notebook-detail view), and a per-book

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -139,4 +140,49 @@ func TestPrintPushResult(t *testing.T) {
 			assert.Equal(t, want, got.String())
 		})
 	}
+}
+
+// set-visibility and push --visibility reject anything but public / private
+// before touching the server.
+func TestNotebooksVisibility_RejectsBadValue(t *testing.T) {
+	setVisibility := newNotebooksSetVisibilityCommand()
+	assert.Equal(t, "set-visibility <nb_id> public|private", setVisibility.Use)
+	err := setVisibility.RunE(setVisibility, []string{"nb_123", "everyone"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `visibility must be "public" or "private"`)
+
+	push := newNotebooksPushCommand()
+	require.NotNil(t, push.Flags().Lookup("visibility"))
+	require.NoError(t, push.Flags().Set("visibility", "everyone"))
+	err = push.RunE(push, []string{t.TempDir()})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `--visibility must be "public" or "private"`)
+}
+
+// Source warnings (an unused source, a ref its source can't link) are printed
+// for an author; they don't fail validation.
+func TestPrintSourceWarnings(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(findRepoRoot(t), "examples", "flashcards", "sourced-idioms")
+	for _, name := range []string{"index.yml", "cards.yml"} {
+		data, err := os.ReadFile(filepath.Join(src, name))
+		require.NoError(t, err)
+		if name == "cards.yml" {
+			data = []byte(strings.Replace(string(data), `source: "beta:31415"`, "", 1))
+		}
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), data, 0o644))
+	}
+	files, meta, err := resolveBundle(dir)
+	require.NoError(t, err)
+	require.NoError(t, validateBundleLocally(files, meta))
+
+	var out bytes.Buffer
+	printSourceWarnings(&out, files, meta)
+	assert.Equal(t, "warning: flashcards/index.yml: source \"beta\" is declared but nothing refers to it\n", out.String())
+
+	out.Reset()
+	files, meta, err = resolveBundle(src)
+	require.NoError(t, err)
+	printSourceWarnings(&out, files, meta)
+	assert.Empty(t, out.String(), "the shipped example has no warnings")
 }

@@ -195,6 +195,36 @@ describe("RootFamilyRoundCard", () => {
     expect(screen.getByText("from an unrelated word for a small cup")).toBeInTheDocument();
   });
 
+  it("lists where a root's meaning and its words' root parts came from behind a Sources control, only in the feedback", async () => {
+    const alpha = { sourceId: "alpha", name: "Alpha Dictionary", license: "CC BY-SA 4.0", link: "https://alpha.example.org/wiki/glorbare" };
+    const sourced = structuredClone(response) as unknown as SubmitRootFamilyRoundResponse;
+    sourced.families[0].fieldSources = { meaning: alpha } as never;
+    sourced.families[0].members[1].parts[0].fieldSources = { meaning: alpha } as never;
+    vi.mocked(quizClient.submitRootFamilyRound).mockResolvedValue(sourced);
+    renderCard();
+    sortAll();
+    nameGroups();
+    expect(screen.queryByTestId("feedback-sources")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Check answers" }));
+    const [glorbCard, vexanCard] = await screen.findAllByTestId("root-family-feedback");
+    // No inline attribution; one collapsed Sources control on the sourced card.
+    expect(within(glorbCard).queryByText(/Alpha Dictionary/)).not.toBeInTheDocument();
+    const control = within(glorbCard).getByRole("button", { name: /Sources/ });
+    expect(control).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(control);
+    const list = within(glorbCard).getByTestId("feedback-sources-list");
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Root glorbare — Alpha Dictionary ↗",
+      "Licenses: see the notebook ›",
+    ]);
+    expect(list).not.toHaveTextContent("CC BY");
+    expect(within(list).getByRole("link", { name: "Alpha Dictionary ↗" })).toHaveAttribute("href", alpha.link);
+    expect(within(list).getByRole("link", { name: "Licenses: see the notebook ›" }).getAttribute("href")).toMatch(/^\/notebooks\/etymology\/.+\?origin=glorbare$/);
+    // A card with nothing sourced has no control.
+    expect(within(vexanCard).queryByTestId("feedback-sources")).not.toBeInTheDocument();
+  });
+
   it("puts Check answers on the left of Back to sorting", () => {
     renderCard();
     sortAll();

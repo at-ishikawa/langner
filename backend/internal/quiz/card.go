@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/at-ishikawa/langner/internal/inference"
+	"github.com/at-ishikawa/langner/internal/notebook"
 )
 
 // WordOriginPart holds a resolved etymology origin with full details.
@@ -13,6 +14,9 @@ type WordOriginPart struct {
 	Type     string
 	Language string
 	Meaning  string
+	// FieldSources is where the origin's meaning / note came from (the
+	// origin's resolved sources); nil for the author's own.
+	FieldSources map[string]notebook.Attribution
 }
 
 // WordDetail holds rich metadata about a word.
@@ -27,6 +31,9 @@ type WordDetail struct {
 	// word got its meaning from its root), as written.
 	Note        string
 	OriginParts []WordOriginPart
+	// FieldSources is where the word's fields (meaning, origin, …) came
+	// from, keyed by field; nil for the author's own writing. Display only.
+	FieldSources map[string]notebook.Attribution
 }
 
 // Card represents a single quiz card shared between CLI and RPC.
@@ -79,6 +86,20 @@ type Example struct {
 	// exact whole word (see the frontend highlight helper and maskWord); an
 	// inflected/irregular form the lemma can't match requires a Highlight.
 	Highlight string
+	// Source is where the sentence came from, resolved against the sources
+	// its notebook family declares; nil for the author's own sentence.
+	// Display only: it never affects grading.
+	Source *notebook.Attribution
+}
+
+// noteExamples converts a note's examples into card examples, resolving each
+// example's source with sources.
+func noteExamples(examples notebook.Examples, sources notebook.SourceResolver) []Example {
+	var out []Example
+	for _, ex := range examples {
+		out = append(out, Example{Text: ex.Text, Highlight: ex.Highlight, Source: sources.Resolve(ex.Source)})
+	}
+	return out
 }
 
 // NotebookSummary holds display info for one notebook.

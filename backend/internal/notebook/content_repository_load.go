@@ -93,8 +93,24 @@ func (l contentLoad) run() ([]NotebookContent, error) {
 		Family     string `db:"family"`
 		Kind       string `db:"kind"`
 		Name       string `db:"name"`
+		License    string `db:"license"`
+		LicenseURL string `db:"license_url"`
 	}
-	if err := l.selectRows(&indexes, "content_indexes", "notebook_id, family, kind, name", "notebook_id, family"); err != nil {
+	if err := l.selectRows(&indexes, "content_indexes", "notebook_id, family, kind, name, license, license_url", "notebook_id, family"); err != nil {
+		return nil, err
+	}
+	var sources []struct {
+		NotebookID string `db:"notebook_id"`
+		Family     string `db:"family"`
+		ID         string `db:"id"`
+		Name       string `db:"name"`
+		URL        string `db:"url"`
+		Link       string `db:"link"`
+		License    string `db:"license"`
+		LicenseURL string `db:"license_url"`
+	}
+	if err := l.selectRows(&sources, "content_sources",
+		"notebook_id, family, id, name, url, link, license, license_url", "notebook_id, family, item_no"); err != nil {
 		return nil, err
 	}
 	var files []struct {
@@ -312,6 +328,7 @@ func (l contentLoad) run() ([]NotebookContent, error) {
 						legacy.Definitions = append(legacy.Definitions, EtymologyDefinitionEntry{
 							ID: n.ID, Definition: n.Definition, Expression: n.Expression, Meaning: n.Meaning,
 							PartOfSpeech: n.PartOfSpeech, Note: n.Note, Examples: n.Examples, OriginParts: n.OriginParts,
+							Sources: n.Sources,
 						})
 					}
 				}
@@ -341,7 +358,18 @@ func (l contentLoad) run() ([]NotebookContent, error) {
 			byID[ix.NotebookID] = nc
 			order = append(order, ix.NotebookID)
 		}
-		nc.Families = append(nc.Families, FamilyContent{Family: ix.Family, Kind: ix.Kind, Name: ix.Name})
+		nc.Families = append(nc.Families, FamilyContent{
+			Family: ix.Family, Kind: ix.Kind, Name: ix.Name, License: ix.License, LicenseURL: ix.LicenseURL,
+		})
+	}
+	for _, src := range sources {
+		if nc := byID[src.NotebookID]; nc != nil {
+			if fc := nc.Family(src.Family); fc != nil {
+				fc.Sources = append(fc.Sources, NotebookSource{
+					ID: src.ID, Name: src.Name, URL: src.URL, Link: src.Link, License: src.License, LicenseURL: src.LicenseURL,
+				})
+			}
+		}
 	}
 	for _, f := range files {
 		nc := byID[f.NotebookID]
@@ -402,9 +430,19 @@ func (l contentLoad) loadNotes() ([]loadedNote, error) {
 		noteCols
 		Text      string `db:"text"`
 		Highlight string `db:"highlight"`
+		Source    string `db:"source"`
 	}
 	if err := l.selectRows(&examples, "content_note_examples",
-		"notebook_id, family, file_no, entry_no, scene_no, note_no, text, highlight", noteOrder+", item_no"); err != nil {
+		"notebook_id, family, file_no, entry_no, scene_no, note_no, text, highlight, source", noteOrder+", item_no"); err != nil {
+		return nil, err
+	}
+	var fieldSources []struct {
+		noteCols
+		Field     string `db:"field"`
+		SourceRef string `db:"source_ref"`
+	}
+	if err := l.selectRows(&fieldSources, "content_note_sources",
+		"notebook_id, family, file_no, entry_no, scene_no, note_no, field, source_ref", noteOrder+", field"); err != nil {
 		return nil, err
 	}
 	var originParts []struct {
@@ -451,7 +489,15 @@ func (l contentLoad) loadNotes() ([]loadedNote, error) {
 	}
 	for _, e := range examples {
 		if n := byKey[e.note()]; n != nil {
-			n.Examples = append(n.Examples, Example{Text: e.Text, Highlight: e.Highlight})
+			n.Examples = append(n.Examples, Example{Text: e.Text, Highlight: e.Highlight, Source: e.Source})
+		}
+	}
+	for _, fs := range fieldSources {
+		if n := byKey[fs.note()]; n != nil {
+			if n.Sources == nil {
+				n.Sources = make(map[string]string)
+			}
+			n.Sources[fs.Field] = fs.SourceRef
 		}
 	}
 	for _, o := range originParts {
@@ -516,6 +562,15 @@ func (l contentLoad) loadOrigins() ([]loadedOrigin, error) {
 		"notebook_id, family, file_no, entry_no, scene_no, origin_no, word, note", sceneOrder+", origin_no, item_no"); err != nil {
 		return nil, err
 	}
+	var fieldSources []struct {
+		originCols
+		Field     string `db:"field"`
+		SourceRef string `db:"source_ref"`
+	}
+	if err := l.selectRows(&fieldSources, "content_origin_sources",
+		"notebook_id, family, file_no, entry_no, scene_no, origin_no, field, source_ref", sceneOrder+", origin_no, field"); err != nil {
+		return nil, err
+	}
 	out := make([]loadedOrigin, len(rows))
 	byKey := make(map[itemKey]*EtymologyOrigin, len(rows))
 	for i, r := range rows {
@@ -533,6 +588,14 @@ func (l contentLoad) loadOrigins() ([]loadedOrigin, error) {
 	for _, la := range lookAlikes {
 		if o := byKey[itemKey{la.scene(), la.OriginNo}]; o != nil {
 			o.LookAlikes = append(o.LookAlikes, LookAlike{Word: la.Word, Note: la.Note})
+		}
+	}
+	for _, fs := range fieldSources {
+		if o := byKey[itemKey{fs.scene(), fs.OriginNo}]; o != nil {
+			if o.Sources == nil {
+				o.Sources = make(map[string]string)
+			}
+			o.Sources[fs.Field] = fs.SourceRef
 		}
 	}
 	return out, nil

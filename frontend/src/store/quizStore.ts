@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { SessionStep } from "@/lib/sessionMix";
+import type { AttributionInfo } from "@/components/Attribution";
 
 // ResultQuizType is the quiz type one answer is graded and logged under.
 export type ResultQuizType = "standard" | "reverse" | "freeform" | "sentence";
@@ -17,6 +18,9 @@ export interface WordDetail {
   memo?: string;
   // note is the word's own definition note (e.g. a "Link: …" sentence), as written.
   note?: string;
+  // fieldSources is where the word's fields (meaning, origin, …) came from;
+  // only in an answer's response.
+  fieldSources?: { [field: string]: AttributionInfo };
   originParts?: {
     origin: string;
     type: string;
@@ -24,6 +28,8 @@ export interface WordDetail {
     meaning: string;
     forms?: { form: string; role: string; note?: string }[];
     fromForm?: string;
+    // fieldSources["meaning"] is where the origin's meaning came from.
+    fieldSources?: { [field: string]: AttributionInfo };
   }[];
 }
 
@@ -34,6 +40,9 @@ export interface Example {
   // (e.g. "went" for lemma "go"). Empty falls back to the auto whole-word
   // lemma rule in highlightExpression.
   highlight?: string;
+  // source is where the sentence came from (unset for the author's own); shown
+  // only once the answer is revealed.
+  source?: AttributionInfo;
 }
 
 export interface Flashcard {
@@ -86,6 +95,9 @@ export interface OriginalValues {
 }
 
 export interface QuizResult {
+  // notebookName is the id of the notebook the card was loaded from; the
+  // feedback's Sources list links to its page.
+  notebookName?: string;
   noteId: bigint;
   entry: string;
   answer: string;
@@ -93,6 +105,8 @@ export interface QuizResult {
   meaning: string;
   reason: string;
   contexts?: string[];
+  // contextSources[i] is where contexts[i] came from (unset for the author's own).
+  contextSources?: (AttributionInfo | undefined)[];
   wordDetail?: WordDetail;
   nextReviewDate?: string;
   learnedAt?: string;
@@ -112,6 +126,9 @@ export interface QuizResult {
 }
 
 export interface ReverseQuizResult {
+  // notebookName is the id of the notebook the card was loaded from; the
+  // feedback's Sources list links to its page.
+  notebookName?: string;
   noteId: bigint;
   answer: string;
   correct: boolean;
@@ -139,6 +156,9 @@ export interface ReverseQuizResult {
 // verdict; correctedSentence and grammarNote are the grammar corrections, which
 // never decide it. answer is the learner's sentence ("" for Don't know).
 export interface SentenceResult {
+  // notebookName is the id of the notebook the card was loaded from; the
+  // feedback's Sources list links to its page.
+  notebookName?: string;
   noteId: bigint;
   entry: string;
   originalEntry: string;

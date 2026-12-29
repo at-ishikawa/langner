@@ -23,6 +23,11 @@ service NotebookService {
   rpc PullNotebook(PullNotebookRequest) returns (PullNotebookResponse);
   rpc ListMyNotebooks(ListMyNotebooksRequest) returns (ListMyNotebooksResponse);
   rpc DeleteNotebook(DeleteNotebookRequest) returns (DeleteNotebookResponse);
+  // SetNotebookVisibility makes a notebook the caller owns public (visible to
+  // every signed-in user) or private (visible only to its owner). The caller
+  // stays its owner either way, so they can keep pushing updates; other users
+  // see a public notebook's content, never the owner's learning history.
+  rpc SetNotebookVisibility(SetNotebookVisibilityRequest) returns (SetNotebookVisibilityResponse);
 
   // Project Gutenberg books. SearchBooks queries the public catalog
   // (keyless Gutendex) by free text. ImportBook downloads + parses a book and
@@ -92,6 +97,10 @@ message PushNotebookRequest {
   // declares another notebook the caller owns (`--force-id`). Without it
   // such a push is refused.
   bool force_id = 7;
+  // visibility, when set ("public" or "private"), is the visibility the pushed
+  // notebook gets. Empty: a new notebook is private and an updated one keeps
+  // its visibility.
+  string visibility = 8;
 }
 
 message PushNotebookResponse {
@@ -162,6 +171,19 @@ message DeleteNotebookResponse {
   string notebook_id = 1; // the deleted id (echoed for confirmation)
 }
 
+message SetNotebookVisibilityRequest {
+  // The id of a notebook the caller owns (see `langner notebooks list`).
+  string notebook_id = 1;
+  // "public" or "private". Checked by the handler, which answers a bad value
+  // with a coded error (NBV-103).
+  string visibility = 2;
+}
+
+message SetNotebookVisibilityResponse {
+  string notebook_id = 1;
+  string visibility = 2;
+}
+
 message PullNotebookRequest {
   string notebook_id = 1 [(buf.validate.field).string.min_len = 1];
 }
@@ -196,6 +218,42 @@ message GetNotebookDetailResponse {
   string name = 2;
   repeated StoryEntry stories = 3;
   int32 total_word_count = 4;
+  // license / license_url are the license of the notebook as a whole, from
+  // its index.yml; empty when it declares none.
+  string license = 5;
+  string license_url = 6;
+  // sources lists every source the notebook declares (all its families), for
+  // the attribution footer. Bounded by what the author declares.
+  repeated NotebookSource sources = 7;
+}
+
+// NotebookSource is one source a notebook's index.yml declares: where some of
+// its content came from and under which license.
+message NotebookSource {
+  string id = 1;
+  string name = 2;
+  string url = 3;
+  string license = 4;
+  string license_url = 5;
+}
+
+// Attribution says where one example or field came from: a reference resolved
+// against the declared sources. link is the source's per-item link already
+// filled in with the reference, or the source's url when there is none.
+// Content written by the notebook's author has no attribution.
+message Attribution {
+  string source_id = 1;
+  string name = 2;
+  string license = 3;
+  string link = 4;
+}
+
+// NotebookExample is one example sentence with its highlight and, when it
+// came from a declared source, its attribution.
+message NotebookExample {
+  string text = 1;
+  string highlight = 2;
+  Attribution source = 3;
 }
 
 message StoryEntry {
@@ -259,6 +317,13 @@ message NotebookWord {
   string concept_head = 17;
   repeated string concept_members = 18;
   string concept_meaning = 19;
+  // example_details are the examples (same order as examples) with their
+  // highlight and attribution.
+  repeated NotebookExample example_details = 20;
+  // field_sources maps a field (meaning, definition, origin, pronunciation,
+  // synonyms, antonyms, note) to where its text came from. A field without
+  // an entry is the author's own writing.
+  map<string, Attribution> field_sources = 21;
 }
 
 message LearningLogEntry {
@@ -373,6 +438,9 @@ message EtymologyOriginPart {
   // their section header. Display-only; it does not affect any learning log
   // key. Empty on parts emitted inside an EtymologyDefinition.
   string session_title = 9;
+  // field_sources maps meaning / note to where the text came from, on the
+  // top-level origins listing. Empty for the author's own writing.
+  map<string, Attribution> field_sources = 10;
 }
 
 message EtymologyDefinition {
@@ -398,6 +466,9 @@ message EtymologyDefinition {
   // DB hasn't been populated (no langner migrate import-db run). Mirrors
   // NotebookWord.note_id.
   int64 note_id = 11;
+  // example_details / field_sources — see NotebookWord.
+  repeated NotebookExample example_details = 12;
+  map<string, Attribution> field_sources = 13;
 }
 
 message EtymologyMeaningGroup {
@@ -446,4 +517,8 @@ message GetEtymologyNotebookResponse {
   int32 origin_count = 4;
   int32 definition_count = 5;
   repeated SemanticConcept concepts = 6;
+  // license / license_url / sources — see GetNotebookDetailResponse.
+  string license = 7;
+  string license_url = 8;
+  repeated NotebookSource sources = 9;
 }

@@ -50,19 +50,22 @@ func (rows contentRows) add(table string, values ...any) {
 }
 
 var contentColumns = map[string][]string{
-	"content_indexes":                {"notebook_id", "family", "kind", "name"},
+	"content_indexes":                {"notebook_id", "family", "kind", "name", "license", "license_url"},
+	"content_sources":                {"notebook_id", "family", "item_no", "id", "name", "url", "link", "license", "license_url"},
 	"content_files":                  {"notebook_id", "family", "file_no", "path", "shape"},
 	"content_entries":                {"notebook_id", "family", "file_no", "entry_no", "title", "session_key", "description", "series", "season", "episode", "date"},
 	"content_scenes":                 {"notebook_id", "family", "file_no", "entry_no", "scene_no", "title", "type", "scene_index", "scene_number"},
 	"content_lines":                  {"notebook_id", "family", "file_no", "entry_no", "scene_no", "line_no", "speaker", "text"},
 	"content_notes":                  {"notebook_id", "family", "file_no", "entry_no", "scene_no", "note_no", "sense_id", "expression", "definition", "level", "meaning", "origin", "part_of_speech", "pronunciation", "memo", "note", "reference", "youtube_url", "youtube_time_seconds", "dictionary_number", "not_used", "images", "synonyms", "antonyms", "links"},
-	"content_note_examples":          {"notebook_id", "family", "file_no", "entry_no", "scene_no", "note_no", "item_no", "text", "highlight"},
+	"content_note_examples":          {"notebook_id", "family", "file_no", "entry_no", "scene_no", "note_no", "item_no", "text", "highlight", "source"},
 	"content_note_origin_parts":      {"notebook_id", "family", "file_no", "entry_no", "scene_no", "note_no", "item_no", "origin", "language", "sense", "from_form"},
 	"content_note_phrases":           {"notebook_id", "family", "file_no", "entry_no", "scene_no", "note_no", "item_no", "actor", "remarks"},
 	"content_note_references":        {"notebook_id", "family", "file_no", "entry_no", "scene_no", "note_no", "item_no", "url", "description"},
+	"content_note_sources":           {"notebook_id", "family", "file_no", "entry_no", "scene_no", "note_no", "field", "source_ref"},
 	"content_origins":                {"notebook_id", "family", "file_no", "entry_no", "scene_no", "origin_no", "origin", "type", "language", "meaning", "sense", "note", "english_forms"},
 	"content_origin_forms":           {"notebook_id", "family", "file_no", "entry_no", "scene_no", "origin_no", "item_no", "form", "role", "note"},
 	"content_origin_look_alikes":     {"notebook_id", "family", "file_no", "entry_no", "scene_no", "origin_no", "item_no", "word", "note"},
+	"content_origin_sources":         {"notebook_id", "family", "file_no", "entry_no", "scene_no", "origin_no", "field", "source_ref"},
 	"content_definition_concepts":    {"notebook_id", "family", "file_no", "entry_no", "concept_no", "head", "meaning", "kind", "expressions"},
 	"content_origin_concepts":        {"notebook_id", "family", "file_no", "entry_no", "concept_no", "key", "meaning", "note"},
 	"content_origin_concept_members": {"notebook_id", "family", "file_no", "entry_no", "concept_no", "item_no", "origin", "language"},
@@ -72,10 +75,10 @@ var contentColumns = map[string][]string{
 
 // contentTables lists the tables parents first, the order rows are inserted.
 var contentTables = []string{
-	"content_indexes", "content_files", "content_entries", "content_scenes",
+	"content_indexes", "content_sources", "content_files", "content_entries", "content_scenes",
 	"content_lines", "content_notes", "content_note_examples", "content_note_origin_parts",
-	"content_note_phrases", "content_note_references", "content_origins", "content_origin_forms",
-	"content_origin_look_alikes",
+	"content_note_phrases", "content_note_references", "content_note_sources", "content_origins",
+	"content_origin_forms", "content_origin_look_alikes", "content_origin_sources",
 	"content_definition_concepts", "content_origin_concepts", "content_origin_concept_members",
 	"content_relations", "content_corrections",
 }
@@ -111,7 +114,10 @@ func (r *ContentRepository) Store(ctx context.Context, tx *sqlx.Tx, nc NotebookC
 	nb := nc.ID
 	for _, fc := range nc.Families {
 		fam := fc.Family
-		rows.add("content_indexes", nb, fam, fc.Kind, fc.Name)
+		rows.add("content_indexes", nb, fam, fc.Kind, fc.Name, fc.License, fc.LicenseURL)
+		for i, src := range fc.Sources {
+			rows.add("content_sources", nb, fam, i, src.ID, src.Name, src.URL, src.Link, src.License, src.LicenseURL)
+		}
 		for fi, f := range fc.Files {
 			rows.add("content_files", nb, fam, fi, f.Path, f.Shape)
 			addFileRows(rows, fileKey{nb, fam, fi}, f)
@@ -223,6 +229,7 @@ func addFileRows(rows contentRows, fk fileKey, f ContentFile) {
 				Note:         d.Note,
 				Examples:     d.Examples,
 				OriginParts:  d.OriginParts,
+				Sources:      d.Sources,
 			})
 		}
 		addEtymologyGraphRows(rows, ek, l.Concepts, l.Relations)
@@ -255,7 +262,7 @@ func addNoteRows(rows contentRows, k itemKey, n Note) {
 		rows.add(table, append(append(append([]any{}, prefix...), i), values...)...)
 	}
 	for i, e := range n.Examples {
-		child("content_note_examples", i, e.Text, e.Highlight)
+		child("content_note_examples", i, e.Text, e.Highlight, e.Source)
 	}
 	for i, o := range n.OriginParts {
 		child("content_note_origin_parts", i, o.Origin, o.Language, o.Sense, o.FromForm)
@@ -265,6 +272,9 @@ func addNoteRows(rows contentRows, k itemKey, n Note) {
 	}
 	for i, ref := range n.References {
 		child("content_note_references", i, ref.URL, ref.Description)
+	}
+	for _, field := range sortedKeys(n.Sources) {
+		rows.add("content_note_sources", append(append([]any{}, prefix...), field, n.Sources[field])...)
 	}
 }
 
@@ -276,6 +286,9 @@ func addOriginRows(rows contentRows, k itemKey, o EtymologyOrigin) {
 	}
 	for i, la := range o.LookAlikes {
 		rows.add("content_origin_look_alikes", k.notebook, k.family, k.file, k.entry, k.scene, k.item, i, la.Word, la.Note)
+	}
+	for _, field := range sortedKeys(o.Sources) {
+		rows.add("content_origin_sources", k.notebook, k.family, k.file, k.entry, k.scene, k.item, field, o.Sources[field])
 	}
 }
 

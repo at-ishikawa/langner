@@ -63,7 +63,12 @@ type FamilyContent struct {
 	Family string
 	Kind   string
 	Name   string
-	Files  []ContentFile
+	// License / LicenseURL are the license of the family's content as a
+	// whole; Sources are where its content came from. All optional.
+	License    string
+	LicenseURL string
+	Sources    []NotebookSource
+	Files      []ContentFile
 }
 
 // ContentFile is one parsed file. Exactly one of the value fields is set,
@@ -114,10 +119,13 @@ func (c NotebookContent) Family(family string) *FamilyContent {
 
 // contentIndex is the part of an index.yml every family shares.
 type contentIndex struct {
-	ID        string   `yaml:"id"`
-	Kind      string   `yaml:"kind"`
-	Name      string   `yaml:"name"`
-	Notebooks []string `yaml:"notebooks"`
+	ID         string           `yaml:"id"`
+	Kind       string           `yaml:"kind"`
+	Name       string           `yaml:"name"`
+	License    string           `yaml:"license,omitempty"`
+	LicenseURL string           `yaml:"license_url,omitempty"`
+	Sources    []NotebookSource `yaml:"sources,omitempty"`
+	Notebooks  []string         `yaml:"notebooks"`
 }
 
 func decodeYAML[T any](data []byte) (T, error) {
@@ -146,7 +154,21 @@ func hasOriginsKey(data []byte) bool {
 // directory reader: an index in stories/ or flashcards/ that is kind Etymology
 // (or has no kind but files declaring origins) is an etymology notebook; an
 // index in etymology/ that is neither is ignored.
+//
+// It also checks the families' sources (CheckSources) and fails on an error;
+// warnings don't stop it.
 func ParseBundle(id string, files []NotebookFile) (NotebookContent, error) {
+	content, err := parseBundleFiles(id, files)
+	if err != nil {
+		return NotebookContent{}, err
+	}
+	if err := sourceErrors(content); err != nil {
+		return NotebookContent{}, fmt.Errorf("%s: %w", id, err)
+	}
+	return content, nil
+}
+
+func parseBundleFiles(id string, files []NotebookFile) (NotebookContent, error) {
 	byFamily := make(map[string]map[string][]byte)
 	for _, f := range files {
 		if byFamily[f.Family] == nil {
@@ -214,7 +236,10 @@ func parseFamily(family string, files map[string][]byte) (FamilyContent, bool, e
 		}
 	}
 
-	fc := FamilyContent{Family: family, Kind: index.Kind, Name: index.Name}
+	fc := FamilyContent{
+		Family: family, Kind: index.Kind, Name: index.Name,
+		License: index.License, LicenseURL: index.LicenseURL, Sources: index.Sources,
+	}
 	for _, p := range index.Notebooks {
 		data, err := fileData(p)
 		if err != nil {
@@ -289,7 +314,10 @@ func parseContentFile(family, p string, data []byte) (ContentFile, error) {
 func (c NotebookContent) Bundle() ([]NotebookFile, error) {
 	var files []NotebookFile
 	for _, fc := range c.Families {
-		index := contentIndex{ID: c.ID, Kind: fc.Kind, Name: fc.Name}
+		index := contentIndex{
+			ID: c.ID, Kind: fc.Kind, Name: fc.Name,
+			License: fc.License, LicenseURL: fc.LicenseURL, Sources: fc.Sources,
+		}
 		for _, f := range fc.Files {
 			index.Notebooks = append(index.Notebooks, f.Path)
 		}
