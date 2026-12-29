@@ -1,0 +1,8 @@
+Updated notebook course-a (matched by --id)
+  note: --force-id: pushed into "course-a" although the bundle declares your notebook "course-b" ("Course B")
+  note: display name "Course B" replaces the stored name "Course A"
+  families:    1 removed (definitions)
+  files:       2 removed
+  definitions: 0 changed, 0 added, 3 removed (glorbid, glorbent, vexatory)
+  links:       7 removed (glorbid, glorbent, vexatory, plumic, trundle, …)
+  new vocabulary notes: 0

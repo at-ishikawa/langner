@@ -90,14 +90,17 @@ func NewNotebookStore(db *sqlx.DB) *NotebookStore {
 }
 
 // PushBundle stores a learner's pushed notebook: it upserts the registry row
-// (owner + visibility + source + kind + display_name + content_hash + size) and
-// replaces the notebook's content.
-func (r *NotebookStore) PushBundle(ctx context.Context, nb UserNotebook, content NotebookContent) error {
+// (owner + visibility + source + kind + display_name + content_hash + size),
+// replaces the notebook's content, and removes the word links the new content
+// no longer has (see pruneContentLinks), all in one transaction. It returns
+// the words whose links were removed.
+func (r *NotebookStore) PushBundle(ctx context.Context, nb UserNotebook, content NotebookContent) ([]string, error) {
 	source := strings.TrimSpace(nb.Source)
 	if source == "" {
 		source = "user"
 	}
-	return database.RunInTx(ctx, r.db, func(ctx context.Context, tx *sqlx.Tx) error {
+	var removed []string
+	err := database.RunInTx(ctx, r.db, func(ctx context.Context, tx *sqlx.Tx) error {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO notebooks (notebook_id, owner_user_id, visibility, source, kind, display_name, content_hash, content_built_hash, content_bytes)
 			 VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8)
@@ -114,8 +117,112 @@ func (r *NotebookStore) PushBundle(ctx context.Context, nb UserNotebook, content
 		); err != nil {
 			return fmt.Errorf("upsert notebooks row: %w", err)
 		}
-		return r.content.Store(ctx, tx, content)
+		if err := r.content.Store(ctx, tx, content); err != nil {
+			return err
+		}
+		var err error
+		removed, err = pruneContentLinks(ctx, tx, content)
+		return err
 	})
+	if err != nil {
+		return nil, err
+	}
+	return removed, nil
+}
+
+// PruneContentLinks removes the word links a notebook's content no longer has
+// (see pruneContentLinks) without rewriting the content. A push whose bundle
+// is already stored runs it, so links left by an earlier push are repaired
+// while the content rows stay untouched. Returns the words whose links were
+// removed.
+func (r *NotebookStore) PruneContentLinks(ctx context.Context, content NotebookContent) ([]string, error) {
+	var removed []string
+	err := database.RunInTx(ctx, r.db, func(ctx context.Context, tx *sqlx.Tx) error {
+		var err error
+		removed, err = pruneContentLinks(ctx, tx, content)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return removed, nil
+}
+
+// pruneContentLinks deletes the notebook_notes links of content.ID that
+// content import made for words no longer in the content, and returns those
+// words. Content import (datasync.EnsureContentNotes) links every word the
+// notebook's content declares, as notebook_type story, book (definitions and
+// book scenes) or flashcard, and only ever adds; without this a push that
+// drops or swaps words would leave their links behind.
+//
+// Only links are deleted, never notes or learning_logs, so a word shared with
+// another notebook keeps its history there. A word a learner saved from the
+// book reader is also linked as notebook_type book; it always has a
+// user_notebook_definitions row for the notebook (RegisterDefinition writes
+// both), which is how its link is told apart from an import link and kept.
+func pruneContentLinks(ctx context.Context, tx *sqlx.Tx, content NotebookContent) ([]string, error) {
+	want, err := contentNoteIdentities(ctx, content)
+	if err != nil {
+		return nil, err
+	}
+	var links []struct {
+		ID      int64  `db:"id"`
+		SenseID string `db:"sense_id"`
+		Usage   string `db:"usage"`
+		Entry   string `db:"entry"`
+	}
+	if err := tx.SelectContext(ctx, &links,
+		`SELECT nn.id, COALESCE(n.sense_id, '') AS sense_id, n."usage", n.entry
+		 FROM notebook_notes nn JOIN notes n ON n.id = nn.note_id
+		 WHERE nn.notebook_id = $1
+		   AND nn.notebook_type IN ('story', 'book', 'flashcard')
+		   AND NOT EXISTS (SELECT 1 FROM user_notebook_definitions u
+		                   WHERE u.notebook_id = nn.notebook_id AND u.note_id = nn.note_id)
+		 ORDER BY nn.id`, content.ID); err != nil {
+		return nil, fmt.Errorf("load word links of %s: %w", content.ID, err)
+	}
+	var stale []int64
+	var removed []string
+	seen := make(map[string]bool)
+	for _, l := range links {
+		if want[NewNoteIdentity(l.SenseID, l.Usage, l.Entry)] {
+			continue
+		}
+		stale = append(stale, l.ID)
+		if !seen[l.Usage] {
+			seen[l.Usage] = true
+			removed = append(removed, l.Usage)
+		}
+	}
+	if len(stale) == 0 {
+		return nil, nil
+	}
+	query, args, err := sqlx.In(`DELETE FROM notebook_notes WHERE id IN (?)`, stale)
+	if err != nil {
+		return nil, fmt.Errorf("build delete of word links: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(query), args...); err != nil {
+		return nil, fmt.Errorf("delete stale word links of %s: %w", content.ID, err)
+	}
+	return removed, nil
+}
+
+// contentNoteIdentities returns the words a notebook's content links, read
+// the way content import reads them (YAMLNoteRepository over the content).
+func contentNoteIdentities(ctx context.Context, content NotebookContent) (map[NoteIdentity]bool, error) {
+	reader, err := NewContentReader(ctx, NewMemoryContent([]NotebookContent{content}), nil)
+	if err != nil {
+		return nil, fmt.Errorf("read content of %s: %w", content.ID, err)
+	}
+	records, err := NewYAMLNoteRepository(reader).FindAll(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read words of %s: %w", content.ID, err)
+	}
+	want := make(map[NoteIdentity]bool, len(records))
+	for _, rec := range records {
+		want[NewNoteIdentity(rec.SenseID, rec.Usage, rec.Entry)] = true
+	}
+	return want, nil
 }
 
 // ImportShippedBundle stores a catalog notebook under its EXISTING id so

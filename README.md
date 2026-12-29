@@ -73,7 +73,7 @@ There are two ways to build vocabulary notebooks:
 
 **From books** - As you read a book in the web UI, select any word to look it up. Save the definition and it's added to a notebook for that book automatically.
 
-**From YAML files** - Create your own notebooks as YAML files for vocabulary from any source (TV shows, articles, podcasts, etc.). Place them in the directories configured in `config.yml`, then load them into the database with `langner-admin migrate import-content` (the server serves notebook content from the database, so new or edited YAML takes effect after an import; only notebooks whose files changed are re-imported, and `--force <notebook-id>` re-imports one anyway). See the `examples/` directory for the supported formats:
+**From YAML files** - Create your own notebooks as YAML files for vocabulary from any source (TV shows, articles, podcasts, etc.). The server serves notebook content from its database, so publish a new or edited notebook with `langner notebooks push <dir> [--id <id>]` (see below): pushing an edited notebook updates it in place, keeping its id, its visibility and your learning history. When you seed a development or e2e database, `langner-admin migrate reset-db` and `migrate seed-e2e` load the directories configured in `config.yml`. See the `examples/` directory for the supported formats:
 
 - `examples/stories/` - Story notebooks with conversations and scenes
 - `examples/flashcards/` - Simple vocabulary card lists
@@ -84,13 +84,38 @@ There are two ways to build vocabulary notebooks:
 langner login                          # sign in to your server (once)
 langner validate ./my-notebook/        # check the bundle before uploading
 langner notebooks push ./my-notebook/  # upload it (prints a notebook id)
+langner notebooks push ./my-notebook/ --id <notebook-id>  # upload your edits to it
 langner notebooks list                 # see your notebooks
 langner notebooks pull <notebook-id>   # download it again to edit
 ```
 
+`push` says what it did: `Created` (a new notebook), `Updated` (with how it found the notebook — by `--id`, by the `id:` in `index.yml`, or by its name — and how many files, words, origins, scenes or grammar corrections were added, changed or removed, naming a few of them), or `Unchanged` (the server already has exactly this notebook, so nothing was written). For example:
+
+```
+Updated notebook my-roots (matched by --id)
+  files:   3 changed
+  origins: 12 changed (glorbare, vexare, …), 0 added, 0 removed
+  new vocabulary notes: 0
+```
+
+`new vocabulary notes` counts words the server had not seen before, not the words you edited. When your edit removes words from a notebook, the summary also lists them under `links` (they no longer belong to the notebook; their learning history is kept). A re-push of an unchanged notebook still tidies these up, and then says `content not rewritten` instead of `nothing written`.
+
+Push protects you from two easy mistakes, and tells you how to proceed on purpose:
+
+- **Leaving out part of a notebook.** A notebook can have several families in one folder, e.g. `definitions/` (the words) and `etymology/` (their roots), both declaring the same `id:`. Pushing only one of them (say `./my-course/etymology`) would delete the other, so push refuses. Push the whole `./my-course` folder instead, or add `--replace-families` if you really want to drop the missing family (the summary then lists it under `families: … removed`).
+- **Pushing the wrong folder into an id.** With `--id <id>`, if the folder's `index.yml` declares a different notebook of yours, push refuses (`Pass --id <that id>, or --force-id to overwrite anyway`). A folder whose `id:` isn't one of your notebooks is fine — that's the usual case when the server gave your notebook a new id at its first push — and the summary notes which check applied, and whether the notebook's name changes.
+
 The CLI targets the deployed backend by default. To run against a local `make dev` server, set `LANGNER_SERVER=http://localhost:8080` (or pass `--server http://localhost:8080`); `langner login` remembers whichever server you sign in to.
 
-A bundle is a directory with an `index.yml` and the files it references (see `examples/user-notebooks/idioms/`).
+A bundle is a directory with an `index.yml` and the files it references (see `examples/user-notebooks/idioms/`), or a notebook folder holding one such directory per family, e.g. `my-course/definitions/` and `my-course/etymology/` (see `examples/user-notebooks/invented-roots/`). The family directories may be symlinks. `langner validate` takes the same folders as `push`; for a multi-family folder it checks each family, that they declare the same id, and that every `origin_parts` entry in `definitions/` names an origin declared in `etymology/`:
+
+```
+✓ my-course (composite: definitions, etymology)
+  ✓ definitions: 2 file(s) parse cleanly
+  ✓ etymology:   2 file(s) parse cleanly
+  ✓ ids match (my-course)
+  ✓ origin_parts: 2 reference(s) resolve
+```
 
 Saved words from all sources appear in the Learn section and are available for quizzes.
 

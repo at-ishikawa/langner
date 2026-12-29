@@ -2,8 +2,8 @@
 // @generated from file api/v1/notebook.proto (package api.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file api/v1/notebook.proto.
  */
 export const file_api_v1_notebook: GenFile = /*@__PURE__*/
-  fileDesc("ChVhcGkvdjEvbm90ZWJvb2sucHJvdG8SBmFwaS52MSIxChJTZWFyY2hCb29rc1JlcXVlc3QSDQoFcXVlcnkYASABKAkSDAoEcGFnZRgCIAEoBSJjCgpCb29rUmVzdWx0EhEKCXNvdXJjZV9pZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIOCgZhdXRob3IYAyABKAkSEAoIbGFuZ3VhZ2UYBCABKAkSEQoJY292ZXJfdXJsGAUgASgJImoKE1NlYXJjaEJvb2tzUmVzcG9uc2USIQoFYm9va3MYASADKAsyEi5hcGkudjEuQm9va1Jlc3VsdBIQCghoYXNfbmV4dBgCIAEoCBIQCghoYXNfcHJldhgDIAEoCBIMCgRwYWdlGAQgASgFIi8KEUltcG9ydEJvb2tSZXF1ZXN0EhoKCXNvdXJjZV9pZBgBIAEoCUIHukgEcgIQASIpChJJbXBvcnRCb29rUmVzcG9uc2USEwoLbm90ZWJvb2tfaWQYASABKAkiLQoMTm90ZWJvb2tGaWxlEgwKBHBhdGgYASABKAkSDwoHY29udGVudBgCIAEoDCKLAQoTUHVzaE5vdGVib29rUmVxdWVzdBITCgtub3RlYm9va19pZBgBIAEoCRIMCgRraW5kGAIgASgJEgwKBG5hbWUYAyABKAkSLQoFZmlsZXMYBCADKAsyFC5hcGkudjEuTm90ZWJvb2tGaWxlQgi6SAWSAQIIARIUCgxjb250ZW50X2hhc2gYBSABKAkipwEKFFB1c2hOb3RlYm9va1Jlc3BvbnNlEhMKC25vdGVib29rX2lkGAEgASgJEkUKDWltcG9ydGVkX3Jvd3MYAiADKAsyLi5hcGkudjEuUHVzaE5vdGVib29rUmVzcG9uc2UuSW1wb3J0ZWRSb3dzRW50cnkaMwoRSW1wb3J0ZWRSb3dzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgFOgI4ASI1ChVEZWxldGVOb3RlYm9va1JlcXVlc3QSHAoLbm90ZWJvb2tfaWQYASABKAlCB7pIBHICEAEiLQoWRGVsZXRlTm90ZWJvb2tSZXNwb25zZRITCgtub3RlYm9va19pZBgBIAEoCSIzChNQdWxsTm90ZWJvb2tSZXF1ZXN0EhwKC25vdGVib29rX2lkGAEgASgJQge6SARyAhABIlEKFFB1bGxOb3RlYm9va1Jlc3BvbnNlEiMKBWZpbGVzGAEgAygLMhQuYXBpLnYxLk5vdGVib29rRmlsZRIUCgxjb250ZW50X2hhc2gYAiABKAkiGAoWTGlzdE15Tm90ZWJvb2tzUmVxdWVzdCLIAQoXTGlzdE15Tm90ZWJvb2tzUmVzcG9uc2USOAoJbm90ZWJvb2tzGAEgAygLMiUuYXBpLnYxLkxpc3RNeU5vdGVib29rc1Jlc3BvbnNlLkVudHJ5GnMKBUVudHJ5EhMKC25vdGVib29rX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEa2luZBgDIAEoCRISCgp2aXNpYmlsaXR5GAQgASgJEhEKCWJ5dGVfc2l6ZRgFIAEoBRISCgp1cGRhdGVkX2F0GAYgASgDIjgKGEdldE5vdGVib29rRGV0YWlsUmVxdWVzdBIcCgtub3RlYm9va19pZBgBIAEoCUIHukgEcgIQASJ9ChlHZXROb3RlYm9va0RldGFpbFJlc3BvbnNlEhMKC25vdGVib29rX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSIwoHc3RvcmllcxgDIAMoCzISLmFwaS52MS5TdG9yeUVudHJ5EhgKEHRvdGFsX3dvcmRfY291bnQYBCABKAUidgoKU3RvcnlFbnRyeRINCgVldmVudBgBIAEoCRInCghtZXRhZGF0YRgCIAEoCzIVLmFwaS52MS5TdG9yeU1ldGFkYXRhEgwKBGRhdGUYAyABKAkSIgoGc2NlbmVzGAQgAygLMhIuYXBpLnYxLlN0b3J5U2NlbmUiQAoNU3RvcnlNZXRhZGF0YRIOCgZzZXJpZXMYASABKAkSDgoGc2Vhc29uGAIgASgFEg8KB2VwaXNvZGUYAyABKAUihwEKClN0b3J5U2NlbmUSDQoFdGl0bGUYASABKAkSKwoNY29udmVyc2F0aW9ucxgCIAMoCzIULmFwaS52MS5Db252ZXJzYXRpb24SKQoLZGVmaW5pdGlvbnMYAyADKAsyFC5hcGkudjEuTm90ZWJvb2tXb3JkEhIKCnN0YXRlbWVudHMYBSADKAkiLgoMQ29udmVyc2F0aW9uEg8KB3NwZWFrZXIYASABKAkSDQoFcXVvdGUYAiABKAkirgMKDE5vdGVib29rV29yZBISCgpleHByZXNzaW9uGAEgASgJEhIKCmRlZmluaXRpb24YAiABKAkSDwoHbWVhbmluZxgDIAEoCRIWCg5wYXJ0X29mX3NwZWVjaBgEIAEoCRIVCg1wcm9udW5jaWF0aW9uGAUgASgJEhAKCGV4YW1wbGVzGAYgAygJEhAKCHN5bm9ueW1zGAcgAygJEhAKCGFudG9ueW1zGAggAygJEhcKD2xlYXJuaW5nX3N0YXR1cxgJIAEoCRIuCgxsZWFybmVkX2xvZ3MYCiADKAsyGC5hcGkudjEuTGVhcm5pbmdMb2dFbnRyeRIYChBuZXh0X3Jldmlld19kYXRlGAwgASgJEg4KBm9yaWdpbhgNIAEoCRISCgppc19za2lwcGVkGA4gASgIEhoKEnNraXBwZWRfcXVpel90eXBlcxgPIAMoCRIPCgdub3RlX2lkGBAgASgDEhQKDGNvbmNlcHRfaGVhZBgRIAEoCRIXCg9jb25jZXB0X21lbWJlcnMYEiADKAkSFwoPY29uY2VwdF9tZWFuaW5nGBMgASgJSgQICxAMIosBChBMZWFybmluZ0xvZ0VudHJ5Eg4KBnN0YXR1cxgBIAEoCRISCgpsZWFybmVkX2F0GAIgASgJEg8KB3F1YWxpdHkYAyABKAUSGAoQcmVzcG9uc2VfdGltZV9tcxgEIAEoAxIRCglxdWl6X3R5cGUYBSABKAkSFQoNaW50ZXJ2YWxfZGF5cxgGIAEoBSI4ChhFeHBvcnROb3RlYm9va1BERlJlcXVlc3QSHAoLbm90ZWJvb2tfaWQYASABKAlCB7pIBHICEAEiQgoZRXhwb3J0Tm90ZWJvb2tQREZSZXNwb25zZRITCgtwZGZfY29udGVudBgBIAEoDBIQCghmaWxlbmFtZRgCIAEoCSJQChFMb29rdXBXb3JkUmVxdWVzdBIVCgR3b3JkGAEgASgJQge6SARyAhABEhMKC25vdGVib29rX2lkGAIgASgJEg8KB2NvbnRleHQYAyABKAkimQEKDldvcmREZWZpbml0aW9uEhYKDnBhcnRfb2Zfc3BlZWNoGAEgASgJEhIKCmRlZmluaXRpb24YAiABKAkSEAoIZXhhbXBsZXMYAyADKAkSEAoIc3lub255bXMYBCADKAkSFQoNcHJvbnVuY2lhdGlvbhgFIAEoCRIQCghhbnRvbnltcxgGIAMoCRIOCgZvcmlnaW4YByABKAkiPAoRTWVhbmluZ1N1Z2dlc3Rpb24SDwoHbWVhbmluZxgBIAEoCRIWCg5zYXZlZF9ieV9jb3VudBgCIAEoBSKPAQoSTG9va3VwV29yZFJlc3BvbnNlEgwKBHdvcmQYASABKAkSKwoLZGVmaW5pdGlvbnMYAiADKAsyFi5hcGkudjEuV29yZERlZmluaXRpb24SDgoGc291cmNlGAMgASgJEi4KC3N1Z2dlc3Rpb25zGAQgAygLMhkuYXBpLnYxLk1lYW5pbmdTdWdnZXN0aW9uIsYBChlSZWdpc3RlckRlZmluaXRpb25SZXF1ZXN0EhwKC25vdGVib29rX2lkGAEgASgJQge6SARyAhABEhUKDW5vdGVib29rX2ZpbGUYAiABKAkSEwoLc2NlbmVfaW5kZXgYAyABKAUSGwoKZXhwcmVzc2lvbhgEIAEoCUIHukgEcgIQARIYCgdtZWFuaW5nGAUgASgJQge6SARyAhABEhYKDnBhcnRfb2Zfc3BlZWNoGAYgASgJEhAKCGV4YW1wbGVzGAcgAygJIhwKGlJlZ2lzdGVyRGVmaW5pdGlvblJlc3BvbnNlIoABChdEZWxldGVEZWZpbml0aW9uUmVxdWVzdBIcCgtub3RlYm9va19pZBgBIAEoCUIHukgEcgIQARIVCg1ub3RlYm9va19maWxlGAIgASgJEhMKC3NjZW5lX2luZGV4GAMgASgFEhsKCmV4cHJlc3Npb24YBCABKAlCB7pIBHICEAEiGgoYRGVsZXRlRGVmaW5pdGlvblJlc3BvbnNlIj8KE0V0eW1vbG9neU9yaWdpbkZvcm0SDAoEZm9ybRgBIAEoCRIMCgRyb2xlGAIgASgJEgwKBG5vdGUYAyABKAki1gEKE0V0eW1vbG9neU9yaWdpblBhcnQSDgoGb3JpZ2luGAEgASgJEgwKBHR5cGUYAiABKAkSEAoIbGFuZ3VhZ2UYAyABKAkSDwoHbWVhbmluZxgEIAEoCRISCgp3b3JkX2NvdW50GAUgASgFEioKBWZvcm1zGAYgAygLMhsuYXBpLnYxLkV0eW1vbG9neU9yaWdpbkZvcm0SEQoJZnJvbV9mb3JtGAcgASgJEhQKDGNvbmNlcHRfa2V5cxgIIAMoCRIVCg1zZXNzaW9uX3RpdGxlGAkgASgJIo8CChNFdHltb2xvZ3lEZWZpbml0aW9uEhIKCmV4cHJlc3Npb24YASABKAkSDwoHbWVhbmluZxgCIAEoCRIWCg5wYXJ0X29mX3NwZWVjaBgDIAEoCRIMCgRub3RlGAQgASgJEjEKDG9yaWdpbl9wYXJ0cxgFIAMoCzIbLmFwaS52MS5FdHltb2xvZ3lPcmlnaW5QYXJ0EhUKDW5vdGVib29rX25hbWUYBiABKAkSEAoIZXhhbXBsZXMYByADKAkSEAoIY29udGV4dHMYCCADKAkSEgoKaXNfc2tpcHBlZBgJIAEoCBIaChJza2lwcGVkX3F1aXpfdHlwZXMYCiADKAkSDwoHbm90ZV9pZBgLIAEoAyJWChVFdHltb2xvZ3lNZWFuaW5nR3JvdXASDwoHbWVhbmluZxgBIAEoCRIsCgdvcmlnaW5zGAIgAygLMhsuYXBpLnYxLkV0eW1vbG9neU9yaWdpblBhcnQiOwobR2V0RXR5bW9sb2d5Tm90ZWJvb2tSZXF1ZXN0EhwKC25vdGVib29rX2lkGAEgASgJQge6SARyAhABIlsKFVNlbWFudGljQ29uY2VwdE1lbWJlchIrCgZvcmlnaW4YASABKAsyGy5hcGkudjEuRXR5bW9sb2d5T3JpZ2luUGFydBIVCg1zZXNzaW9uX3RpdGxlGAIgASgJImYKD0NvbmNlcHRSZWxhdGlvbhIMCgR0eXBlGAEgASgJEhMKC2lzX2RpcmVjdGVkGAIgASgIEhgKEGZyb21fY29uY2VwdF9rZXkYAyABKAkSFgoOdG9fY29uY2VwdF9rZXkYBCABKAkivwEKD1NlbWFudGljQ29uY2VwdBITCgtub3RlYm9va19pZBgBIAEoCRITCgtjb25jZXB0X2tleRgCIAEoCRIPCgdtZWFuaW5nGAMgASgJEgwKBG5vdGUYBCABKAkSLgoHbWVtYmVycxgFIAMoCzIdLmFwaS52MS5TZW1hbnRpY0NvbmNlcHRNZW1iZXISMwoSb3V0Z29pbmdfcmVsYXRpb25zGAYgAygLMhcuYXBpLnYxLkNvbmNlcHRSZWxhdGlvbiKQAgocR2V0RXR5bW9sb2d5Tm90ZWJvb2tSZXNwb25zZRIsCgdvcmlnaW5zGAEgAygLMhsuYXBpLnYxLkV0eW1vbG9neU9yaWdpblBhcnQSMAoLZGVmaW5pdGlvbnMYAiADKAsyGy5hcGkudjEuRXR5bW9sb2d5RGVmaW5pdGlvbhI1Cg5tZWFuaW5nX2dyb3VwcxgDIAMoCzIdLmFwaS52MS5FdHltb2xvZ3lNZWFuaW5nR3JvdXASFAoMb3JpZ2luX2NvdW50GAQgASgFEhgKEGRlZmluaXRpb25fY291bnQYBSABKAUSKQoIY29uY2VwdHMYBiADKAsyFy5hcGkudjEuU2VtYW50aWNDb25jZXB0MukHCg9Ob3RlYm9va1NlcnZpY2USWAoRR2V0Tm90ZWJvb2tEZXRhaWwSIC5hcGkudjEuR2V0Tm90ZWJvb2tEZXRhaWxSZXF1ZXN0GiEuYXBpLnYxLkdldE5vdGVib29rRGV0YWlsUmVzcG9uc2USWAoRRXhwb3J0Tm90ZWJvb2tQREYSIC5hcGkudjEuRXhwb3J0Tm90ZWJvb2tQREZSZXF1ZXN0GiEuYXBpLnYxLkV4cG9ydE5vdGVib29rUERGUmVzcG9uc2USQwoKTG9va3VwV29yZBIZLmFwaS52MS5Mb29rdXBXb3JkUmVxdWVzdBoaLmFwaS52MS5Mb29rdXBXb3JkUmVzcG9uc2USWwoSUmVnaXN0ZXJEZWZpbml0aW9uEiEuYXBpLnYxLlJlZ2lzdGVyRGVmaW5pdGlvblJlcXVlc3QaIi5hcGkudjEuUmVnaXN0ZXJEZWZpbml0aW9uUmVzcG9uc2USVQoQRGVsZXRlRGVmaW5pdGlvbhIfLmFwaS52MS5EZWxldGVEZWZpbml0aW9uUmVxdWVzdBogLmFwaS52MS5EZWxldGVEZWZpbml0aW9uUmVzcG9uc2USYQoUR2V0RXR5bW9sb2d5Tm90ZWJvb2sSIy5hcGkudjEuR2V0RXR5bW9sb2d5Tm90ZWJvb2tSZXF1ZXN0GiQuYXBpLnYxLkdldEV0eW1vbG9neU5vdGVib29rUmVzcG9uc2USSQoMUHVzaE5vdGVib29rEhsuYXBpLnYxLlB1c2hOb3RlYm9va1JlcXVlc3QaHC5hcGkudjEuUHVzaE5vdGVib29rUmVzcG9uc2USSQoMUHVsbE5vdGVib29rEhsuYXBpLnYxLlB1bGxOb3RlYm9va1JlcXVlc3QaHC5hcGkudjEuUHVsbE5vdGVib29rUmVzcG9uc2USUgoPTGlzdE15Tm90ZWJvb2tzEh4uYXBpLnYxLkxpc3RNeU5vdGVib29rc1JlcXVlc3QaHy5hcGkudjEuTGlzdE15Tm90ZWJvb2tzUmVzcG9uc2USTwoORGVsZXRlTm90ZWJvb2sSHS5hcGkudjEuRGVsZXRlTm90ZWJvb2tSZXF1ZXN0Gh4uYXBpLnYxLkRlbGV0ZU5vdGVib29rUmVzcG9uc2USRgoLU2VhcmNoQm9va3MSGi5hcGkudjEuU2VhcmNoQm9va3NSZXF1ZXN0GhsuYXBpLnYxLlNlYXJjaEJvb2tzUmVzcG9uc2USQwoKSW1wb3J0Qm9vaxIZLmFwaS52MS5JbXBvcnRCb29rUmVxdWVzdBoaLmFwaS52MS5JbXBvcnRCb29rUmVzcG9uc2VCOFo2Z2l0aHViLmNvbS9hdC1pc2hpa2F3YS9sYW5nbmVyL2dlbi1wcm90b3MvYXBpL3YxO2FwaXYxYgZwcm90bzM", [file_buf_validate_validate]);
+  fileDesc("ChVhcGkvdjEvbm90ZWJvb2sucHJvdG8SBmFwaS52MSIxChJTZWFyY2hCb29rc1JlcXVlc3QSDQoFcXVlcnkYASABKAkSDAoEcGFnZRgCIAEoBSJjCgpCb29rUmVzdWx0EhEKCXNvdXJjZV9pZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIOCgZhdXRob3IYAyABKAkSEAoIbGFuZ3VhZ2UYBCABKAkSEQoJY292ZXJfdXJsGAUgASgJImoKE1NlYXJjaEJvb2tzUmVzcG9uc2USIQoFYm9va3MYASADKAsyEi5hcGkudjEuQm9va1Jlc3VsdBIQCghoYXNfbmV4dBgCIAEoCBIQCghoYXNfcHJldhgDIAEoCBIMCgRwYWdlGAQgASgFIi8KEUltcG9ydEJvb2tSZXF1ZXN0EhoKCXNvdXJjZV9pZBgBIAEoCUIHukgEcgIQASIpChJJbXBvcnRCb29rUmVzcG9uc2USEwoLbm90ZWJvb2tfaWQYASABKAkiLQoMTm90ZWJvb2tGaWxlEgwKBHBhdGgYASABKAkSDwoHY29udGVudBgCIAEoDCK3AQoTUHVzaE5vdGVib29rUmVxdWVzdBITCgtub3RlYm9va19pZBgBIAEoCRIMCgRraW5kGAIgASgJEgwKBG5hbWUYAyABKAkSLQoFZmlsZXMYBCADKAsyFC5hcGkudjEuTm90ZWJvb2tGaWxlQgi6SAWSAQIIARIUCgxjb250ZW50X2hhc2gYBSABKAkSGAoQcmVwbGFjZV9mYW1pbGllcxgGIAEoCBIQCghmb3JjZV9pZBgHIAEoCCKoAgoUUHVzaE5vdGVib29rUmVzcG9uc2USEwoLbm90ZWJvb2tfaWQYASABKAkSRQoNaW1wb3J0ZWRfcm93cxgCIAMoCzIuLmFwaS52MS5QdXNoTm90ZWJvb2tSZXNwb25zZS5JbXBvcnRlZFJvd3NFbnRyeRIiCgZhY3Rpb24YAyABKA4yEi5hcGkudjEuUHVzaEFjdGlvbhIlCgptYXRjaGVkX2J5GAQgASgOMhEuYXBpLnYxLlB1c2hNYXRjaBIjCgdjaGFuZ2VzGAUgAygLMhIuYXBpLnYxLlB1c2hDaGFuZ2USDwoHbm90aWNlcxgGIAMoCRozChFJbXBvcnRlZFJvd3NFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAU6AjgBIpQBCgpQdXNoQ2hhbmdlEgwKBGtpbmQYASABKAkSDQoFYWRkZWQYAiABKAUSDwoHY2hhbmdlZBgDIAEoBRIPCgdyZW1vdmVkGAQgASgFEhUKDWFkZGVkX3NhbXBsZXMYBSADKAkSFwoPY2hhbmdlZF9zYW1wbGVzGAYgAygJEhcKD3JlbW92ZWRfc2FtcGxlcxgHIAMoCSI1ChVEZWxldGVOb3RlYm9va1JlcXVlc3QSHAoLbm90ZWJvb2tfaWQYASABKAlCB7pIBHICEAEiLQoWRGVsZXRlTm90ZWJvb2tSZXNwb25zZRITCgtub3RlYm9va19pZBgBIAEoCSIzChNQdWxsTm90ZWJvb2tSZXF1ZXN0EhwKC25vdGVib29rX2lkGAEgASgJQge6SARyAhABIlEKFFB1bGxOb3RlYm9va1Jlc3BvbnNlEiMKBWZpbGVzGAEgAygLMhQuYXBpLnYxLk5vdGVib29rRmlsZRIUCgxjb250ZW50X2hhc2gYAiABKAkiGAoWTGlzdE15Tm90ZWJvb2tzUmVxdWVzdCLIAQoXTGlzdE15Tm90ZWJvb2tzUmVzcG9uc2USOAoJbm90ZWJvb2tzGAEgAygLMiUuYXBpLnYxLkxpc3RNeU5vdGVib29rc1Jlc3BvbnNlLkVudHJ5GnMKBUVudHJ5EhMKC25vdGVib29rX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEa2luZBgDIAEoCRISCgp2aXNpYmlsaXR5GAQgASgJEhEKCWJ5dGVfc2l6ZRgFIAEoBRISCgp1cGRhdGVkX2F0GAYgASgDIjgKGEdldE5vdGVib29rRGV0YWlsUmVxdWVzdBIcCgtub3RlYm9va19pZBgBIAEoCUIHukgEcgIQASJ9ChlHZXROb3RlYm9va0RldGFpbFJlc3BvbnNlEhMKC25vdGVib29rX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSIwoHc3RvcmllcxgDIAMoCzISLmFwaS52MS5TdG9yeUVudHJ5EhgKEHRvdGFsX3dvcmRfY291bnQYBCABKAUidgoKU3RvcnlFbnRyeRINCgVldmVudBgBIAEoCRInCghtZXRhZGF0YRgCIAEoCzIVLmFwaS52MS5TdG9yeU1ldGFkYXRhEgwKBGRhdGUYAyABKAkSIgoGc2NlbmVzGAQgAygLMhIuYXBpLnYxLlN0b3J5U2NlbmUiQAoNU3RvcnlNZXRhZGF0YRIOCgZzZXJpZXMYASABKAkSDgoGc2Vhc29uGAIgASgFEg8KB2VwaXNvZGUYAyABKAUihwEKClN0b3J5U2NlbmUSDQoFdGl0bGUYASABKAkSKwoNY29udmVyc2F0aW9ucxgCIAMoCzIULmFwaS52MS5Db252ZXJzYXRpb24SKQoLZGVmaW5pdGlvbnMYAyADKAsyFC5hcGkudjEuTm90ZWJvb2tXb3JkEhIKCnN0YXRlbWVudHMYBSADKAkiLgoMQ29udmVyc2F0aW9uEg8KB3NwZWFrZXIYASABKAkSDQoFcXVvdGUYAiABKAkirgMKDE5vdGVib29rV29yZBISCgpleHByZXNzaW9uGAEgASgJEhIKCmRlZmluaXRpb24YAiABKAkSDwoHbWVhbmluZxgDIAEoCRIWCg5wYXJ0X29mX3NwZWVjaBgEIAEoCRIVCg1wcm9udW5jaWF0aW9uGAUgASgJEhAKCGV4YW1wbGVzGAYgAygJEhAKCHN5bm9ueW1zGAcgAygJEhAKCGFudG9ueW1zGAggAygJEhcKD2xlYXJuaW5nX3N0YXR1cxgJIAEoCRIuCgxsZWFybmVkX2xvZ3MYCiADKAsyGC5hcGkudjEuTGVhcm5pbmdMb2dFbnRyeRIYChBuZXh0X3Jldmlld19kYXRlGAwgASgJEg4KBm9yaWdpbhgNIAEoCRISCgppc19za2lwcGVkGA4gASgIEhoKEnNraXBwZWRfcXVpel90eXBlcxgPIAMoCRIPCgdub3RlX2lkGBAgASgDEhQKDGNvbmNlcHRfaGVhZBgRIAEoCRIXCg9jb25jZXB0X21lbWJlcnMYEiADKAkSFwoPY29uY2VwdF9tZWFuaW5nGBMgASgJSgQICxAMIosBChBMZWFybmluZ0xvZ0VudHJ5Eg4KBnN0YXR1cxgBIAEoCRISCgpsZWFybmVkX2F0GAIgASgJEg8KB3F1YWxpdHkYAyABKAUSGAoQcmVzcG9uc2VfdGltZV9tcxgEIAEoAxIRCglxdWl6X3R5cGUYBSABKAkSFQoNaW50ZXJ2YWxfZGF5cxgGIAEoBSI4ChhFeHBvcnROb3RlYm9va1BERlJlcXVlc3QSHAoLbm90ZWJvb2tfaWQYASABKAlCB7pIBHICEAEiQgoZRXhwb3J0Tm90ZWJvb2tQREZSZXNwb25zZRITCgtwZGZfY29udGVudBgBIAEoDBIQCghmaWxlbmFtZRgCIAEoCSJQChFMb29rdXBXb3JkUmVxdWVzdBIVCgR3b3JkGAEgASgJQge6SARyAhABEhMKC25vdGVib29rX2lkGAIgASgJEg8KB2NvbnRleHQYAyABKAkimQEKDldvcmREZWZpbml0aW9uEhYKDnBhcnRfb2Zfc3BlZWNoGAEgASgJEhIKCmRlZmluaXRpb24YAiABKAkSEAoIZXhhbXBsZXMYAyADKAkSEAoIc3lub255bXMYBCADKAkSFQoNcHJvbnVuY2lhdGlvbhgFIAEoCRIQCghhbnRvbnltcxgGIAMoCRIOCgZvcmlnaW4YByABKAkiPAoRTWVhbmluZ1N1Z2dlc3Rpb24SDwoHbWVhbmluZxgBIAEoCRIWCg5zYXZlZF9ieV9jb3VudBgCIAEoBSKPAQoSTG9va3VwV29yZFJlc3BvbnNlEgwKBHdvcmQYASABKAkSKwoLZGVmaW5pdGlvbnMYAiADKAsyFi5hcGkudjEuV29yZERlZmluaXRpb24SDgoGc291cmNlGAMgASgJEi4KC3N1Z2dlc3Rpb25zGAQgAygLMhkuYXBpLnYxLk1lYW5pbmdTdWdnZXN0aW9uIsYBChlSZWdpc3RlckRlZmluaXRpb25SZXF1ZXN0EhwKC25vdGVib29rX2lkGAEgASgJQge6SARyAhABEhUKDW5vdGVib29rX2ZpbGUYAiABKAkSEwoLc2NlbmVfaW5kZXgYAyABKAUSGwoKZXhwcmVzc2lvbhgEIAEoCUIHukgEcgIQARIYCgdtZWFuaW5nGAUgASgJQge6SARyAhABEhYKDnBhcnRfb2Zfc3BlZWNoGAYgASgJEhAKCGV4YW1wbGVzGAcgAygJIhwKGlJlZ2lzdGVyRGVmaW5pdGlvblJlc3BvbnNlIoABChdEZWxldGVEZWZpbml0aW9uUmVxdWVzdBIcCgtub3RlYm9va19pZBgBIAEoCUIHukgEcgIQARIVCg1ub3RlYm9va19maWxlGAIgASgJEhMKC3NjZW5lX2luZGV4GAMgASgFEhsKCmV4cHJlc3Npb24YBCABKAlCB7pIBHICEAEiGgoYRGVsZXRlRGVmaW5pdGlvblJlc3BvbnNlIj8KE0V0eW1vbG9neU9yaWdpbkZvcm0SDAoEZm9ybRgBIAEoCRIMCgRyb2xlGAIgASgJEgwKBG5vdGUYAyABKAki1gEKE0V0eW1vbG9neU9yaWdpblBhcnQSDgoGb3JpZ2luGAEgASgJEgwKBHR5cGUYAiABKAkSEAoIbGFuZ3VhZ2UYAyABKAkSDwoHbWVhbmluZxgEIAEoCRISCgp3b3JkX2NvdW50GAUgASgFEioKBWZvcm1zGAYgAygLMhsuYXBpLnYxLkV0eW1vbG9neU9yaWdpbkZvcm0SEQoJZnJvbV9mb3JtGAcgASgJEhQKDGNvbmNlcHRfa2V5cxgIIAMoCRIVCg1zZXNzaW9uX3RpdGxlGAkgASgJIo8CChNFdHltb2xvZ3lEZWZpbml0aW9uEhIKCmV4cHJlc3Npb24YASABKAkSDwoHbWVhbmluZxgCIAEoCRIWCg5wYXJ0X29mX3NwZWVjaBgDIAEoCRIMCgRub3RlGAQgASgJEjEKDG9yaWdpbl9wYXJ0cxgFIAMoCzIbLmFwaS52MS5FdHltb2xvZ3lPcmlnaW5QYXJ0EhUKDW5vdGVib29rX25hbWUYBiABKAkSEAoIZXhhbXBsZXMYByADKAkSEAoIY29udGV4dHMYCCADKAkSEgoKaXNfc2tpcHBlZBgJIAEoCBIaChJza2lwcGVkX3F1aXpfdHlwZXMYCiADKAkSDwoHbm90ZV9pZBgLIAEoAyJWChVFdHltb2xvZ3lNZWFuaW5nR3JvdXASDwoHbWVhbmluZxgBIAEoCRIsCgdvcmlnaW5zGAIgAygLMhsuYXBpLnYxLkV0eW1vbG9neU9yaWdpblBhcnQiOwobR2V0RXR5bW9sb2d5Tm90ZWJvb2tSZXF1ZXN0EhwKC25vdGVib29rX2lkGAEgASgJQge6SARyAhABIlsKFVNlbWFudGljQ29uY2VwdE1lbWJlchIrCgZvcmlnaW4YASABKAsyGy5hcGkudjEuRXR5bW9sb2d5T3JpZ2luUGFydBIVCg1zZXNzaW9uX3RpdGxlGAIgASgJImYKD0NvbmNlcHRSZWxhdGlvbhIMCgR0eXBlGAEgASgJEhMKC2lzX2RpcmVjdGVkGAIgASgIEhgKEGZyb21fY29uY2VwdF9rZXkYAyABKAkSFgoOdG9fY29uY2VwdF9rZXkYBCABKAkivwEKD1NlbWFudGljQ29uY2VwdBITCgtub3RlYm9va19pZBgBIAEoCRITCgtjb25jZXB0X2tleRgCIAEoCRIPCgdtZWFuaW5nGAMgASgJEgwKBG5vdGUYBCABKAkSLgoHbWVtYmVycxgFIAMoCzIdLmFwaS52MS5TZW1hbnRpY0NvbmNlcHRNZW1iZXISMwoSb3V0Z29pbmdfcmVsYXRpb25zGAYgAygLMhcuYXBpLnYxLkNvbmNlcHRSZWxhdGlvbiKQAgocR2V0RXR5bW9sb2d5Tm90ZWJvb2tSZXNwb25zZRIsCgdvcmlnaW5zGAEgAygLMhsuYXBpLnYxLkV0eW1vbG9neU9yaWdpblBhcnQSMAoLZGVmaW5pdGlvbnMYAiADKAsyGy5hcGkudjEuRXR5bW9sb2d5RGVmaW5pdGlvbhI1Cg5tZWFuaW5nX2dyb3VwcxgDIAMoCzIdLmFwaS52MS5FdHltb2xvZ3lNZWFuaW5nR3JvdXASFAoMb3JpZ2luX2NvdW50GAQgASgFEhgKEGRlZmluaXRpb25fY291bnQYBSABKAUSKQoIY29uY2VwdHMYBiADKAsyFy5hcGkudjEuU2VtYW50aWNDb25jZXB0KnYKClB1c2hBY3Rpb24SGwoXUFVTSF9BQ1RJT05fVU5TUEVDSUZJRUQQABIXChNQVVNIX0FDVElPTl9DUkVBVEVEEAESFwoTUFVTSF9BQ1RJT05fVVBEQVRFRBACEhkKFVBVU0hfQUNUSU9OX1VOQ0hBTkdFRBADKnwKCVB1c2hNYXRjaBIaChZQVVNIX01BVENIX1VOU1BFQ0lGSUVEEAASGgoWUFVTSF9NQVRDSF9FWFBMSUNJVF9JRBABEhoKFlBVU0hfTUFUQ0hfREVDTEFSRURfSUQQAhIbChdQVVNIX01BVENIX0RJU1BMQVlfTkFNRRADMukHCg9Ob3RlYm9va1NlcnZpY2USWAoRR2V0Tm90ZWJvb2tEZXRhaWwSIC5hcGkudjEuR2V0Tm90ZWJvb2tEZXRhaWxSZXF1ZXN0GiEuYXBpLnYxLkdldE5vdGVib29rRGV0YWlsUmVzcG9uc2USWAoRRXhwb3J0Tm90ZWJvb2tQREYSIC5hcGkudjEuRXhwb3J0Tm90ZWJvb2tQREZSZXF1ZXN0GiEuYXBpLnYxLkV4cG9ydE5vdGVib29rUERGUmVzcG9uc2USQwoKTG9va3VwV29yZBIZLmFwaS52MS5Mb29rdXBXb3JkUmVxdWVzdBoaLmFwaS52MS5Mb29rdXBXb3JkUmVzcG9uc2USWwoSUmVnaXN0ZXJEZWZpbml0aW9uEiEuYXBpLnYxLlJlZ2lzdGVyRGVmaW5pdGlvblJlcXVlc3QaIi5hcGkudjEuUmVnaXN0ZXJEZWZpbml0aW9uUmVzcG9uc2USVQoQRGVsZXRlRGVmaW5pdGlvbhIfLmFwaS52MS5EZWxldGVEZWZpbml0aW9uUmVxdWVzdBogLmFwaS52MS5EZWxldGVEZWZpbml0aW9uUmVzcG9uc2USYQoUR2V0RXR5bW9sb2d5Tm90ZWJvb2sSIy5hcGkudjEuR2V0RXR5bW9sb2d5Tm90ZWJvb2tSZXF1ZXN0GiQuYXBpLnYxLkdldEV0eW1vbG9neU5vdGVib29rUmVzcG9uc2USSQoMUHVzaE5vdGVib29rEhsuYXBpLnYxLlB1c2hOb3RlYm9va1JlcXVlc3QaHC5hcGkudjEuUHVzaE5vdGVib29rUmVzcG9uc2USSQoMUHVsbE5vdGVib29rEhsuYXBpLnYxLlB1bGxOb3RlYm9va1JlcXVlc3QaHC5hcGkudjEuUHVsbE5vdGVib29rUmVzcG9uc2USUgoPTGlzdE15Tm90ZWJvb2tzEh4uYXBpLnYxLkxpc3RNeU5vdGVib29rc1JlcXVlc3QaHy5hcGkudjEuTGlzdE15Tm90ZWJvb2tzUmVzcG9uc2USTwoORGVsZXRlTm90ZWJvb2sSHS5hcGkudjEuRGVsZXRlTm90ZWJvb2tSZXF1ZXN0Gh4uYXBpLnYxLkRlbGV0ZU5vdGVib29rUmVzcG9uc2USRgoLU2VhcmNoQm9va3MSGi5hcGkudjEuU2VhcmNoQm9va3NSZXF1ZXN0GhsuYXBpLnYxLlNlYXJjaEJvb2tzUmVzcG9uc2USQwoKSW1wb3J0Qm9vaxIZLmFwaS52MS5JbXBvcnRCb29rUmVxdWVzdBoaLmFwaS52MS5JbXBvcnRCb29rUmVzcG9uc2VCOFo2Z2l0aHViLmNvbS9hdC1pc2hpa2F3YS9sYW5nbmVyL2dlbi1wcm90b3MvYXBpL3YxO2FwaXYxYgZwcm90bzM", [file_buf_validate_validate]);
 
 /**
  * @generated from message api.v1.SearchBooksRequest
@@ -210,6 +210,24 @@ export type PushNotebookRequest = Message<"api.v1.PushNotebookRequest"> & {
    * @generated from field: string content_hash = 5;
    */
   contentHash: string;
+
+  /**
+   * replace_families lets a push drop families the stored notebook has but
+   * the bundle omits (`--replace-families`). Without it such a push is
+   * refused, so a single-family push can't silently delete its siblings.
+   *
+   * @generated from field: bool replace_families = 6;
+   */
+  replaceFamilies: boolean;
+
+  /**
+   * force_id stores the bundle under notebook_id even when its index.yml
+   * declares another notebook the caller owns (`--force-id`). Without it
+   * such a push is refused.
+   *
+   * @generated from field: bool force_id = 7;
+   */
+  forceId: boolean;
 };
 
 /**
@@ -231,11 +249,46 @@ export type PushNotebookResponse = Message<"api.v1.PushNotebookResponse"> & {
   notebookId: string;
 
   /**
-   * per-table counts from the importer
+   * Counts of rows the push created: "notes" is the number of NEW vocabulary
+   * note rows, not the content that changed (see changes). Kept for older CLIs.
    *
    * @generated from field: map<string, int32> imported_rows = 2;
    */
   importedRows: { [key: string]: number };
+
+  /**
+   * @generated from field: api.v1.PushAction action = 3;
+   */
+  action: PushAction;
+
+  /**
+   * How an existing notebook was picked as the target. UNSPECIFIED when the
+   * push created a new notebook.
+   *
+   * @generated from field: api.v1.PushMatch matched_by = 4;
+   */
+  matchedBy: PushMatch;
+
+  /**
+   * What the push changed against the stored content, one entry per kind with
+   * at least one added, changed or removed item. Besides the item kinds,
+   * "families" lists families a --replace-families push dropped and "links"
+   * the word links of the notebook removed because their word is no longer
+   * in its content. An UNCHANGED push rewrites no content, so it can only
+   * report "links".
+   *
+   * @generated from field: repeated api.v1.PushChange changes = 5;
+   */
+  changes: PushChange[];
+
+  /**
+   * Notes about the push the author should see: which id check was applied
+   * when the bundle declares an id other than the target, and a display
+   * name that replaces the stored one.
+   *
+   * @generated from field: repeated string notices = 6;
+   */
+  notices: string[];
 };
 
 /**
@@ -244,6 +297,58 @@ export type PushNotebookResponse = Message<"api.v1.PushNotebookResponse"> & {
  */
 export const PushNotebookResponseSchema: GenMessage<PushNotebookResponse> = /*@__PURE__*/
   messageDesc(file_api_v1_notebook, 7);
+
+/**
+ * PushChange counts the items of one kind ("files", "families",
+ * "definitions", "vocabulary", "origins", "scenes", "corrections", "links") a
+ * push added, changed or removed. The *_samples fields carry the first few item keys of each bucket
+ * (at most 5), so the counts can be larger than the samples.
+ *
+ * @generated from message api.v1.PushChange
+ */
+export type PushChange = Message<"api.v1.PushChange"> & {
+  /**
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: int32 added = 2;
+   */
+  added: number;
+
+  /**
+   * @generated from field: int32 changed = 3;
+   */
+  changed: number;
+
+  /**
+   * @generated from field: int32 removed = 4;
+   */
+  removed: number;
+
+  /**
+   * @generated from field: repeated string added_samples = 5;
+   */
+  addedSamples: string[];
+
+  /**
+   * @generated from field: repeated string changed_samples = 6;
+   */
+  changedSamples: string[];
+
+  /**
+   * @generated from field: repeated string removed_samples = 7;
+   */
+  removedSamples: string[];
+};
+
+/**
+ * Describes the message api.v1.PushChange.
+ * Use `create(PushChangeSchema)` to create a new message.
+ */
+export const PushChangeSchema: GenMessage<PushChange> = /*@__PURE__*/
+  messageDesc(file_api_v1_notebook, 8);
 
 /**
  * @generated from message api.v1.DeleteNotebookRequest
@@ -263,7 +368,7 @@ export type DeleteNotebookRequest = Message<"api.v1.DeleteNotebookRequest"> & {
  * Use `create(DeleteNotebookRequestSchema)` to create a new message.
  */
 export const DeleteNotebookRequestSchema: GenMessage<DeleteNotebookRequest> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 8);
+  messageDesc(file_api_v1_notebook, 9);
 
 /**
  * @generated from message api.v1.DeleteNotebookResponse
@@ -282,7 +387,7 @@ export type DeleteNotebookResponse = Message<"api.v1.DeleteNotebookResponse"> & 
  * Use `create(DeleteNotebookResponseSchema)` to create a new message.
  */
 export const DeleteNotebookResponseSchema: GenMessage<DeleteNotebookResponse> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 9);
+  messageDesc(file_api_v1_notebook, 10);
 
 /**
  * @generated from message api.v1.PullNotebookRequest
@@ -299,7 +404,7 @@ export type PullNotebookRequest = Message<"api.v1.PullNotebookRequest"> & {
  * Use `create(PullNotebookRequestSchema)` to create a new message.
  */
 export const PullNotebookRequestSchema: GenMessage<PullNotebookRequest> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 10);
+  messageDesc(file_api_v1_notebook, 11);
 
 /**
  * @generated from message api.v1.PullNotebookResponse
@@ -321,7 +426,7 @@ export type PullNotebookResponse = Message<"api.v1.PullNotebookResponse"> & {
  * Use `create(PullNotebookResponseSchema)` to create a new message.
  */
 export const PullNotebookResponseSchema: GenMessage<PullNotebookResponse> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 11);
+  messageDesc(file_api_v1_notebook, 12);
 
 /**
  * @generated from message api.v1.ListMyNotebooksRequest
@@ -334,7 +439,7 @@ export type ListMyNotebooksRequest = Message<"api.v1.ListMyNotebooksRequest"> & 
  * Use `create(ListMyNotebooksRequestSchema)` to create a new message.
  */
 export const ListMyNotebooksRequestSchema: GenMessage<ListMyNotebooksRequest> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 12);
+  messageDesc(file_api_v1_notebook, 13);
 
 /**
  * @generated from message api.v1.ListMyNotebooksResponse
@@ -351,7 +456,7 @@ export type ListMyNotebooksResponse = Message<"api.v1.ListMyNotebooksResponse"> 
  * Use `create(ListMyNotebooksResponseSchema)` to create a new message.
  */
 export const ListMyNotebooksResponseSchema: GenMessage<ListMyNotebooksResponse> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 13);
+  messageDesc(file_api_v1_notebook, 14);
 
 /**
  * @generated from message api.v1.ListMyNotebooksResponse.Entry
@@ -393,7 +498,7 @@ export type ListMyNotebooksResponse_Entry = Message<"api.v1.ListMyNotebooksRespo
  * Use `create(ListMyNotebooksResponse_EntrySchema)` to create a new message.
  */
 export const ListMyNotebooksResponse_EntrySchema: GenMessage<ListMyNotebooksResponse_Entry> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 13, 0);
+  messageDesc(file_api_v1_notebook, 14, 0);
 
 /**
  * @generated from message api.v1.GetNotebookDetailRequest
@@ -410,7 +515,7 @@ export type GetNotebookDetailRequest = Message<"api.v1.GetNotebookDetailRequest"
  * Use `create(GetNotebookDetailRequestSchema)` to create a new message.
  */
 export const GetNotebookDetailRequestSchema: GenMessage<GetNotebookDetailRequest> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 14);
+  messageDesc(file_api_v1_notebook, 15);
 
 /**
  * @generated from message api.v1.GetNotebookDetailResponse
@@ -442,7 +547,7 @@ export type GetNotebookDetailResponse = Message<"api.v1.GetNotebookDetailRespons
  * Use `create(GetNotebookDetailResponseSchema)` to create a new message.
  */
 export const GetNotebookDetailResponseSchema: GenMessage<GetNotebookDetailResponse> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 15);
+  messageDesc(file_api_v1_notebook, 16);
 
 /**
  * @generated from message api.v1.StoryEntry
@@ -474,7 +579,7 @@ export type StoryEntry = Message<"api.v1.StoryEntry"> & {
  * Use `create(StoryEntrySchema)` to create a new message.
  */
 export const StoryEntrySchema: GenMessage<StoryEntry> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 16);
+  messageDesc(file_api_v1_notebook, 17);
 
 /**
  * @generated from message api.v1.StoryMetadata
@@ -501,7 +606,7 @@ export type StoryMetadata = Message<"api.v1.StoryMetadata"> & {
  * Use `create(StoryMetadataSchema)` to create a new message.
  */
 export const StoryMetadataSchema: GenMessage<StoryMetadata> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 17);
+  messageDesc(file_api_v1_notebook, 18);
 
 /**
  * @generated from message api.v1.StoryScene
@@ -533,7 +638,7 @@ export type StoryScene = Message<"api.v1.StoryScene"> & {
  * Use `create(StorySceneSchema)` to create a new message.
  */
 export const StorySceneSchema: GenMessage<StoryScene> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 18);
+  messageDesc(file_api_v1_notebook, 19);
 
 /**
  * @generated from message api.v1.Conversation
@@ -555,7 +660,7 @@ export type Conversation = Message<"api.v1.Conversation"> & {
  * Use `create(ConversationSchema)` to create a new message.
  */
 export const ConversationSchema: GenMessage<Conversation> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 19);
+  messageDesc(file_api_v1_notebook, 20);
 
 /**
  * @generated from message api.v1.NotebookWord
@@ -676,7 +781,7 @@ export type NotebookWord = Message<"api.v1.NotebookWord"> & {
  * Use `create(NotebookWordSchema)` to create a new message.
  */
 export const NotebookWordSchema: GenMessage<NotebookWord> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 20);
+  messageDesc(file_api_v1_notebook, 21);
 
 /**
  * @generated from message api.v1.LearningLogEntry
@@ -718,7 +823,7 @@ export type LearningLogEntry = Message<"api.v1.LearningLogEntry"> & {
  * Use `create(LearningLogEntrySchema)` to create a new message.
  */
 export const LearningLogEntrySchema: GenMessage<LearningLogEntry> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 21);
+  messageDesc(file_api_v1_notebook, 22);
 
 /**
  * @generated from message api.v1.ExportNotebookPDFRequest
@@ -735,7 +840,7 @@ export type ExportNotebookPDFRequest = Message<"api.v1.ExportNotebookPDFRequest"
  * Use `create(ExportNotebookPDFRequestSchema)` to create a new message.
  */
 export const ExportNotebookPDFRequestSchema: GenMessage<ExportNotebookPDFRequest> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 22);
+  messageDesc(file_api_v1_notebook, 23);
 
 /**
  * @generated from message api.v1.ExportNotebookPDFResponse
@@ -757,7 +862,7 @@ export type ExportNotebookPDFResponse = Message<"api.v1.ExportNotebookPDFRespons
  * Use `create(ExportNotebookPDFResponseSchema)` to create a new message.
  */
 export const ExportNotebookPDFResponseSchema: GenMessage<ExportNotebookPDFResponse> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 23);
+  messageDesc(file_api_v1_notebook, 24);
 
 /**
  * @generated from message api.v1.LookupWordRequest
@@ -784,7 +889,7 @@ export type LookupWordRequest = Message<"api.v1.LookupWordRequest"> & {
  * Use `create(LookupWordRequestSchema)` to create a new message.
  */
 export const LookupWordRequestSchema: GenMessage<LookupWordRequest> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 24);
+  messageDesc(file_api_v1_notebook, 25);
 
 /**
  * @generated from message api.v1.WordDefinition
@@ -831,7 +936,7 @@ export type WordDefinition = Message<"api.v1.WordDefinition"> & {
  * Use `create(WordDefinitionSchema)` to create a new message.
  */
 export const WordDefinitionSchema: GenMessage<WordDefinition> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 25);
+  messageDesc(file_api_v1_notebook, 26);
 
 /**
  * MeaningSuggestion is a meaning OTHER users privately saved for the same
@@ -858,7 +963,7 @@ export type MeaningSuggestion = Message<"api.v1.MeaningSuggestion"> & {
  * Use `create(MeaningSuggestionSchema)` to create a new message.
  */
 export const MeaningSuggestionSchema: GenMessage<MeaningSuggestion> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 26);
+  messageDesc(file_api_v1_notebook, 27);
 
 /**
  * @generated from message api.v1.LookupWordResponse
@@ -893,7 +998,7 @@ export type LookupWordResponse = Message<"api.v1.LookupWordResponse"> & {
  * Use `create(LookupWordResponseSchema)` to create a new message.
  */
 export const LookupWordResponseSchema: GenMessage<LookupWordResponse> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 27);
+  messageDesc(file_api_v1_notebook, 28);
 
 /**
  * @generated from message api.v1.RegisterDefinitionRequest
@@ -940,7 +1045,7 @@ export type RegisterDefinitionRequest = Message<"api.v1.RegisterDefinitionReques
  * Use `create(RegisterDefinitionRequestSchema)` to create a new message.
  */
 export const RegisterDefinitionRequestSchema: GenMessage<RegisterDefinitionRequest> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 28);
+  messageDesc(file_api_v1_notebook, 29);
 
 /**
  * @generated from message api.v1.RegisterDefinitionResponse
@@ -953,7 +1058,7 @@ export type RegisterDefinitionResponse = Message<"api.v1.RegisterDefinitionRespo
  * Use `create(RegisterDefinitionResponseSchema)` to create a new message.
  */
 export const RegisterDefinitionResponseSchema: GenMessage<RegisterDefinitionResponse> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 29);
+  messageDesc(file_api_v1_notebook, 30);
 
 /**
  * @generated from message api.v1.DeleteDefinitionRequest
@@ -985,7 +1090,7 @@ export type DeleteDefinitionRequest = Message<"api.v1.DeleteDefinitionRequest"> 
  * Use `create(DeleteDefinitionRequestSchema)` to create a new message.
  */
 export const DeleteDefinitionRequestSchema: GenMessage<DeleteDefinitionRequest> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 30);
+  messageDesc(file_api_v1_notebook, 31);
 
 /**
  * @generated from message api.v1.DeleteDefinitionResponse
@@ -998,7 +1103,7 @@ export type DeleteDefinitionResponse = Message<"api.v1.DeleteDefinitionResponse"
  * Use `create(DeleteDefinitionResponseSchema)` to create a new message.
  */
 export const DeleteDefinitionResponseSchema: GenMessage<DeleteDefinitionResponse> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 31);
+  messageDesc(file_api_v1_notebook, 32);
 
 /**
  * EtymologyOriginForm is one inflectional / morphological variant of a
@@ -1029,7 +1134,7 @@ export type EtymologyOriginForm = Message<"api.v1.EtymologyOriginForm"> & {
  * Use `create(EtymologyOriginFormSchema)` to create a new message.
  */
 export const EtymologyOriginFormSchema: GenMessage<EtymologyOriginForm> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 32);
+  messageDesc(file_api_v1_notebook, 33);
 
 /**
  * @generated from message api.v1.EtymologyOriginPart
@@ -1106,7 +1211,7 @@ export type EtymologyOriginPart = Message<"api.v1.EtymologyOriginPart"> & {
  * Use `create(EtymologyOriginPartSchema)` to create a new message.
  */
 export const EtymologyOriginPartSchema: GenMessage<EtymologyOriginPart> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 33);
+  messageDesc(file_api_v1_notebook, 34);
 
 /**
  * @generated from message api.v1.EtymologyDefinition
@@ -1189,7 +1294,7 @@ export type EtymologyDefinition = Message<"api.v1.EtymologyDefinition"> & {
  * Use `create(EtymologyDefinitionSchema)` to create a new message.
  */
 export const EtymologyDefinitionSchema: GenMessage<EtymologyDefinition> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 34);
+  messageDesc(file_api_v1_notebook, 35);
 
 /**
  * @generated from message api.v1.EtymologyMeaningGroup
@@ -1211,7 +1316,7 @@ export type EtymologyMeaningGroup = Message<"api.v1.EtymologyMeaningGroup"> & {
  * Use `create(EtymologyMeaningGroupSchema)` to create a new message.
  */
 export const EtymologyMeaningGroupSchema: GenMessage<EtymologyMeaningGroup> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 35);
+  messageDesc(file_api_v1_notebook, 36);
 
 /**
  * @generated from message api.v1.GetEtymologyNotebookRequest
@@ -1228,7 +1333,7 @@ export type GetEtymologyNotebookRequest = Message<"api.v1.GetEtymologyNotebookRe
  * Use `create(GetEtymologyNotebookRequestSchema)` to create a new message.
  */
 export const GetEtymologyNotebookRequestSchema: GenMessage<GetEtymologyNotebookRequest> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 36);
+  messageDesc(file_api_v1_notebook, 37);
 
 /**
  * SemanticConceptMember is one member of a semantic concept. The origin
@@ -1253,7 +1358,7 @@ export type SemanticConceptMember = Message<"api.v1.SemanticConceptMember"> & {
  * Use `create(SemanticConceptMemberSchema)` to create a new message.
  */
 export const SemanticConceptMemberSchema: GenMessage<SemanticConceptMember> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 37);
+  messageDesc(file_api_v1_notebook, 38);
 
 /**
  * ConceptRelation is a typed edge from this concept to another in the same
@@ -1289,7 +1394,7 @@ export type ConceptRelation = Message<"api.v1.ConceptRelation"> & {
  * Use `create(ConceptRelationSchema)` to create a new message.
  */
 export const ConceptRelationSchema: GenMessage<ConceptRelation> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 38);
+  messageDesc(file_api_v1_notebook, 39);
 
 /**
  * SemanticConcept groups origins that share an underlying meaning within a
@@ -1334,7 +1439,7 @@ export type SemanticConcept = Message<"api.v1.SemanticConcept"> & {
  * Use `create(SemanticConceptSchema)` to create a new message.
  */
 export const SemanticConceptSchema: GenMessage<SemanticConcept> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 39);
+  messageDesc(file_api_v1_notebook, 40);
 
 /**
  * @generated from message api.v1.GetEtymologyNotebookResponse
@@ -1376,7 +1481,85 @@ export type GetEtymologyNotebookResponse = Message<"api.v1.GetEtymologyNotebookR
  * Use `create(GetEtymologyNotebookResponseSchema)` to create a new message.
  */
 export const GetEtymologyNotebookResponseSchema: GenMessage<GetEtymologyNotebookResponse> = /*@__PURE__*/
-  messageDesc(file_api_v1_notebook, 40);
+  messageDesc(file_api_v1_notebook, 41);
+
+/**
+ * PushAction is what a push did to the target notebook.
+ *
+ * @generated from enum api.v1.PushAction
+ */
+export enum PushAction {
+  /**
+   * @generated from enum value: PUSH_ACTION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A new notebook id was minted.
+   *
+   * @generated from enum value: PUSH_ACTION_CREATED = 1;
+   */
+  CREATED = 1,
+
+  /**
+   * An existing notebook was updated in place and its content changed.
+   *
+   * @generated from enum value: PUSH_ACTION_UPDATED = 2;
+   */
+  UPDATED = 2,
+
+  /**
+   * An existing notebook already held exactly this bundle; nothing was written.
+   *
+   * @generated from enum value: PUSH_ACTION_UNCHANGED = 3;
+   */
+  UNCHANGED = 3,
+}
+
+/**
+ * Describes the enum api.v1.PushAction.
+ */
+export const PushActionSchema: GenEnum<PushAction> = /*@__PURE__*/
+  enumDesc(file_api_v1_notebook, 0);
+
+/**
+ * PushMatch is how a push picked an existing notebook to update.
+ *
+ * @generated from enum api.v1.PushMatch
+ */
+export enum PushMatch {
+  /**
+   * @generated from enum value: PUSH_MATCH_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The request's notebook_id (`--id`).
+   *
+   * @generated from enum value: PUSH_MATCH_EXPLICIT_ID = 1;
+   */
+  EXPLICIT_ID = 1,
+
+  /**
+   * The `id:` the bundle's index.yml declares.
+   *
+   * @generated from enum value: PUSH_MATCH_DECLARED_ID = 2;
+   */
+  DECLARED_ID = 2,
+
+  /**
+   * The caller's only notebook with the bundle's display name.
+   *
+   * @generated from enum value: PUSH_MATCH_DISPLAY_NAME = 3;
+   */
+  DISPLAY_NAME = 3,
+}
+
+/**
+ * Describes the enum api.v1.PushMatch.
+ */
+export const PushMatchSchema: GenEnum<PushMatch> = /*@__PURE__*/
+  enumDesc(file_api_v1_notebook, 1);
 
 /**
  * @generated from service api.v1.NotebookService
