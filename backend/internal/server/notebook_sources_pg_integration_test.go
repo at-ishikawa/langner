@@ -657,3 +657,34 @@ func TestNotebookSources_RootsFeedback_LivePostgres_Integration(t *testing.T) {
 	require.NoError(t, err)
 	assertRootAttribution(t, relearnRes.Msg.Families)
 }
+
+// TestNotebookSources_RepushRebuildsOlderContent_LivePostgres_Integration pins
+// that a push of unchanged files still rebuilds content an older server built.
+// A server without sources support stored the same bundle without its sources
+// (and with content_built_hash = the bundle hash). Re-pushing the identical
+// bytes must not be skipped as UNCHANGED: it rebuilds, and the sources appear.
+// A second re-push is then UNCHANGED.
+func TestNotebookSources_RepushRebuildsOlderContent_LivePostgres_Integration(t *testing.T) {
+	f := newSourcesFixture(t)
+	ctx := testutil.WithTestUser(context.Background(), f.ownerID)
+	nbID := f.pushOpenWords(t, ctx, "")
+
+	// What an older server leaves behind: no sources rows, built hash = bundle hash.
+	_, err := f.db.ExecContext(ctx, `DELETE FROM content_sources WHERE notebook_id = $1`, nbID)
+	require.NoError(t, err)
+	_, err = f.db.ExecContext(ctx, `UPDATE notebooks SET content_built_hash = content_hash WHERE notebook_id = $1`, nbID)
+	require.NoError(t, err)
+
+	push := func() *apiv1.PushNotebookResponse {
+		resp, err := f.notebookHandler.PushNotebook(ctx, connect.NewRequest(&apiv1.PushNotebookRequest{
+			NotebookId: nbID, Kind: "composite", Name: "Open Words", Files: openWordsBundle(t),
+		}))
+		require.NoError(t, err)
+		return resp.Msg
+	}
+	assert.NotEqual(t, apiv1.PushAction_PUSH_ACTION_UNCHANGED, push().Action, "content an older server built is rebuilt")
+	var sources int
+	require.NoError(t, f.db.GetContext(ctx, &sources, `SELECT count(*) FROM content_sources WHERE notebook_id = $1`, nbID))
+	assert.Positive(t, sources, "the rebuild stores the sources")
+	assert.Equal(t, apiv1.PushAction_PUSH_ACTION_UNCHANGED, push().Action, "a further re-push changes nothing")
+}

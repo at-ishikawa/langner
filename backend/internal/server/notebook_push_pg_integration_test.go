@@ -497,5 +497,5 @@ func TestPushNotebook_RebuildsContentAfterEdit_LivePostgres_Integration(t *testi
 	}
 	require.NoError(t, f.db.Get(&row, `SELECT content_hash, COALESCE(content_built_hash, '') AS content_built_hash FROM notebooks WHERE notebook_id = 'vocabulary'`))
 	assert.Equal(t, notebook.HashBundle(hashFiles), row.Hash)
-	assert.Equal(t, row.Hash, row.Built, "the rows are recorded as built from the pushed bundle")
+	assert.Equal(t, notebook.BuiltHash(row.Hash), row.Built, "the rows are recorded as built from the pushed bundle by this server")
 }

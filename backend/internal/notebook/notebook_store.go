@@ -67,6 +67,19 @@ func HashBundle(files []NotebookFile) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// contentFormatVersion names what the content builder stores. Bump it when the
+// parser starts storing something it used to drop (2: sources and licenses), so
+// content built by an older server no longer counts as current: its next push
+// or import rebuilds it even when the files are unchanged.
+const contentFormatVersion = "2"
+
+// BuiltHash is the content_built_hash of content built from the bundle with
+// hash bundleHash at the current contentFormatVersion.
+func BuiltHash(bundleHash string) string {
+	sum := sha256.Sum256([]byte(bundleHash + "\x00" + contentFormatVersion))
+	return hex.EncodeToString(sum[:])
+}
+
 // BundleBytes is the total size of a bundle's files.
 func BundleBytes(files []NotebookFile) int {
 	n := 0
@@ -103,7 +116,7 @@ func (r *NotebookStore) PushBundle(ctx context.Context, nb UserNotebook, content
 	err := database.RunInTx(ctx, r.db, func(ctx context.Context, tx *sqlx.Tx) error {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO notebooks (notebook_id, owner_user_id, visibility, source, kind, display_name, content_hash, content_built_hash, content_bytes)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $9, $8)
 			 ON CONFLICT (notebook_id) DO UPDATE SET
 			   owner_user_id      = EXCLUDED.owner_user_id,
 			   visibility         = EXCLUDED.visibility,
@@ -113,7 +126,7 @@ func (r *NotebookStore) PushBundle(ctx context.Context, nb UserNotebook, content
 			   content_hash       = EXCLUDED.content_hash,
 			   content_built_hash = EXCLUDED.content_built_hash,
 			   content_bytes      = EXCLUDED.content_bytes`,
-			nb.NotebookID, nb.OwnerUserID, nb.Visibility, source, nb.Kind, nb.DisplayName, nb.ContentHash, nb.ByteSize,
+			nb.NotebookID, nb.OwnerUserID, nb.Visibility, source, nb.Kind, nb.DisplayName, nb.ContentHash, nb.ByteSize, BuiltHash(nb.ContentHash),
 		); err != nil {
 			return fmt.Errorf("upsert notebooks row: %w", err)
 		}
@@ -235,7 +248,7 @@ func (r *NotebookStore) ImportShippedBundle(ctx context.Context, kind, displayNa
 	return database.RunInTx(ctx, r.db, func(ctx context.Context, tx *sqlx.Tx) error {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO notebooks (notebook_id, owner_user_id, visibility, source, kind, display_name, content_hash, content_built_hash, content_bytes)
-			 VALUES ($1, NULL, 'public', 'shipped', $2, $3, $4, $4, $5)
+			 VALUES ($1, NULL, 'public', 'shipped', $2, $3, $4, $6, $5)
 			 ON CONFLICT (notebook_id) DO UPDATE SET
 			   source             = 'shipped',
 			   kind               = EXCLUDED.kind,
@@ -243,7 +256,7 @@ func (r *NotebookStore) ImportShippedBundle(ctx context.Context, kind, displayNa
 			   content_hash       = EXCLUDED.content_hash,
 			   content_built_hash = EXCLUDED.content_built_hash,
 			   content_bytes      = EXCLUDED.content_bytes`,
-			content.ID, kind, displayName, contentHash, contentBytes,
+			content.ID, kind, displayName, contentHash, contentBytes, BuiltHash(contentHash),
 		); err != nil {
 			return fmt.Errorf("upsert shipped notebooks row: %w", err)
 		}
@@ -258,7 +271,7 @@ func (r *NotebookStore) ImportLibraryBook(ctx context.Context, userID int64, dis
 	return database.RunInTx(ctx, r.db, func(ctx context.Context, tx *sqlx.Tx) error {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO notebooks (notebook_id, owner_user_id, visibility, source, kind, display_name, content_hash, content_built_hash, content_bytes)
-			 VALUES ($1, NULL, 'public', 'library', 'book', $2, $3, $3, $4)
+			 VALUES ($1, NULL, 'public', 'library', 'book', $2, $3, $5, $4)
 			 ON CONFLICT (notebook_id) DO UPDATE SET
 			   source             = 'library',
 			   kind               = EXCLUDED.kind,
@@ -266,7 +279,7 @@ func (r *NotebookStore) ImportLibraryBook(ctx context.Context, userID int64, dis
 			   content_hash       = EXCLUDED.content_hash,
 			   content_built_hash = EXCLUDED.content_built_hash,
 			   content_bytes      = EXCLUDED.content_bytes`,
-			content.ID, displayName, contentHash, contentBytes,
+			content.ID, displayName, contentHash, contentBytes, BuiltHash(contentHash),
 		); err != nil {
 			return fmt.Errorf("upsert library notebooks row: %w", err)
 		}
@@ -307,14 +320,14 @@ func addToLibrary(ctx context.Context, tx *sqlx.Tx, userID int64, notebookID str
 }
 
 // ContentCurrent reports whether a notebook is stored at bundle hash `hash`
-// with content rows built from that same hash, i.e. importing the bundle again
-// would change nothing.
+// with content rows built from that same hash by the current content builder
+// (see BuiltHash), i.e. importing the bundle again would change nothing.
 func (r *NotebookStore) ContentCurrent(ctx context.Context, notebookID, hash string) (bool, error) {
 	var current bool
 	err := r.db.GetContext(ctx, &current,
-		`SELECT COALESCE(n.content_hash = $2 AND n.content_built_hash = $2, false)
+		`SELECT COALESCE(n.content_hash = $2 AND n.content_built_hash = $3, false)
 		        AND EXISTS (SELECT 1 FROM content_indexes i WHERE i.notebook_id = n.notebook_id)
-		 FROM notebooks n WHERE n.notebook_id = $1`, notebookID, hash)
+		 FROM notebooks n WHERE n.notebook_id = $1`, notebookID, hash, BuiltHash(hash))
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
