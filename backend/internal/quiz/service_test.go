@@ -2308,6 +2308,51 @@ func TestApplyForwardMask(t *testing.T) {
 	assert.Equal(t, "alpha and ______ are friends.", cards[1].Contexts[0].MaskedContext, "second card masks only itself; the previously-asked first card is visible")
 }
 
+// TestApplyForwardMask_SameAsMaskingEveryLaterCard pins that skipping the
+// regexp for expressions absent from a context changes no output: the result
+// equals masking every later card's expression, for different-case
+// occurrences, Unicode case folding (the Kelvin sign folds to "k"), non-ASCII
+// expressions, alt forms and words that merely contain a later answer.
+func TestApplyForwardMask_SameAsMaskingEveryLaterCard(t *testing.T) {
+	contexts := []string{
+		"Break the ice, then GET ALONG; kick off, caf\u00e9 au lait, hanging out.",
+		"\u212Aick off and speak, then a\u212Aick off.",
+		"CAF\u00c9 AU LAIT and ran into a friend.",
+	}
+	expressions := []struct{ expression, alt string }{
+		{"break the ice", ""}, {"get along", ""}, {"kick off", ""},
+		{"caf\u00e9 au lait", ""}, {"hang out", ""}, {"speak", ""},
+		{"run into", "ran into"}, {"friend", ""},
+	}
+	var cards []ReverseCard
+	for i, e := range expressions {
+		c := contexts[i%len(contexts)]
+		cards = append(cards, ReverseCard{Expression: e.expression, AltForm: e.alt,
+			Contexts: []ReverseContext{{Context: c, MaskedContext: c}}})
+	}
+	want := make([]string, len(cards))
+	for i := range cards {
+		ctx := maskOccurrences(cards[i].Contexts[0].MaskedContext, cards[i].Expression)
+		if cards[i].AltForm != "" {
+			ctx = maskOccurrences(ctx, cards[i].AltForm)
+		}
+		for k := i + 1; k < len(cards); k++ {
+			ctx = maskOccurrencesAs(ctx, cards[k].Expression, "[...]")
+			if cards[k].AltForm != "" {
+				ctx = maskOccurrencesAs(ctx, cards[k].AltForm, "[...]")
+			}
+		}
+		want[i] = ctx
+	}
+
+	applyForwardMask(cards)
+
+	for i := range cards {
+		assert.Equal(t, want[i], cards[i].Contexts[0].MaskedContext, "card %d", i)
+	}
+	assert.Equal(t, "______, then [...]; [...], [...], hanging out.", cards[0].Contexts[0].MaskedContext)
+}
+
 func TestApplyForwardMask_AltForm(t *testing.T) {
 	// When a card has an inflected form (AltForm), both the primary expression
 	// and the inflected form must be masked in future cards' contexts.

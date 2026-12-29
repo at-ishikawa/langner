@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/config"
@@ -2055,6 +2056,17 @@ func (s *Service) loadReverseCards(userID int64, notebookIDs []string, listMissi
 // distinguish the blank they need to fill from words hidden for spoiler
 // protection.
 func applyForwardMask(cards []ReverseCard) {
+	// Each context is checked against every later card, so masking runs
+	// n²/2 times per session; nearly all of those expressions don't occur in
+	// the context at all. maybeOccurs rules them out with a substring test
+	// before maskOccurrencesAs compiles a regexp.
+	futureTargets := make([][]maskTarget, len(cards))
+	for k := range cards {
+		futureTargets[k] = append(futureTargets[k], newMaskTarget(cards[k].Expression))
+		if cards[k].AltForm != "" {
+			futureTargets[k] = append(futureTargets[k], newMaskTarget(cards[k].AltForm))
+		}
+	}
 	for i := range cards {
 		for j := range cards[i].Contexts {
 			// Start from the already-masked text, not the raw Context: the
@@ -2076,16 +2088,56 @@ func applyForwardMask(cards []ReverseCard) {
 			if cards[i].AltForm != "" {
 				ctx = maskOccurrences(ctx, cards[i].AltForm)
 			}
-			// Mask future cards' expressions with a distinct marker.
+			// Mask future cards' expressions with a distinct marker. The
+			// pre-check reads the text before these masks: masking only swaps
+			// a match for "[...]", so it never makes a later target appear.
+			lower, ascii := strings.ToLower(ctx), isASCII(ctx)
 			for k := i + 1; k < len(cards); k++ {
-				ctx = maskOccurrencesAs(ctx, cards[k].Expression, "[...]")
-				if cards[k].AltForm != "" {
-					ctx = maskOccurrencesAs(ctx, cards[k].AltForm, "[...]")
+				for _, target := range futureTargets[k] {
+					if target.maybeOccurs(lower, ascii) {
+						ctx = maskOccurrencesAs(ctx, target.text, "[...]")
+					}
 				}
 			}
 			cards[i].Contexts[j].MaskedContext = ctx
 		}
 	}
+}
+
+// maskTarget is an expression applyForwardMask may mask, prepared once for the
+// substring pre-check.
+type maskTarget struct {
+	text  string
+	lower string
+	ascii bool
+}
+
+func newMaskTarget(text string) maskTarget {
+	return maskTarget{text: text, lower: strings.ToLower(text), ascii: isASCII(text)}
+}
+
+// maybeOccurs reports whether the target could occur in a context (given
+// lowercased, with whether it is ASCII). It is false only when it certainly
+// doesn't: for ASCII text a lowercase substring test is exactly what
+// maskOccurrencesAs's case-insensitive match needs; other text (where Unicode
+// case folding can match beyond strings.ToLower) is always masked.
+func (t maskTarget) maybeOccurs(lowerContext string, asciiContext bool) bool {
+	if t.text == "" {
+		return false
+	}
+	if !t.ascii || !asciiContext {
+		return true
+	}
+	return strings.Contains(lowerContext, t.lower)
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 func deduplicateReverseCards(cards []ReverseCard) []ReverseCard {
