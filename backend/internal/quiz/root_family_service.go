@@ -102,10 +102,7 @@ func (s *Service) loadRootFamilyCatalog(userID int64) (rootFamilyCatalog, error)
 			}
 		}
 	}
-	for _, def := range reader.ReadEtymologyNotebookDefinitions() {
-		if !visible(def.NotebookName) {
-			continue
-		}
+	for _, def := range reader.ReadEtymologyNotebookDefinitions(visible) {
 		words = append(words, rootFamilyWord{bookID: def.NotebookName, word: displayWord(def.Expression, def.Definition), meaning: def.Meaning, note: def.Note, refs: def.OriginParts})
 	}
 	return rootFamilyCatalog{families: buildRootFamilies(notebooks, words), names: names}, nil

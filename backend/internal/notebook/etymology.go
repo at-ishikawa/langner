@@ -681,10 +681,18 @@ func (r *Reader) ReadAllEtymologyDefinitions() []EtymologyDefinitionEntry {
 // browse page but never became quiz cards. NotebookName is set to the index ID
 // (not the display Name) so the learning-log write/read path stays symmetric
 // with every other loader (learning-history-invariants L2).
-func (r *Reader) ReadEtymologyNotebookDefinitions() []EtymologyDefinitionEntry {
+//
+// include, when non-nil, picks the notebooks to read (by id); the others are
+// skipped without being read. A content Reader loads each notebook it reads
+// on first use, so filtering after reading would load notebooks the caller
+// then throws away (for a user, everyone else's private notebooks).
+func (r *Reader) ReadEtymologyNotebookDefinitions(include VisibilityPredicate) []EtymologyDefinitionEntry {
 	var defs []EtymologyDefinitionEntry
 	seen := make(map[string]bool) // guard against a notebook listed twice
 	for _, index := range r.etymologyIndexes {
+		if include != nil && !include(index.ID) {
+			continue
+		}
 		for _, nbPath := range index.NotebookPaths {
 			path := filepath.Join(index.Path, nbPath)
 			if seen[path] {

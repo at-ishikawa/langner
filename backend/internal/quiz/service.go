@@ -2894,13 +2894,10 @@ func appendEtymologyNotebookWords(reader *notebook.Reader, cards []FreeformCard,
 		}
 	}
 
-	for _, def := range reader.ReadEtymologyNotebookDefinitions() {
-		// Skip words from a private etymology notebook the user can't see
-		// (def.NotebookName is the source notebook id). Gate BEFORE any dedup/
-		// merge so a hidden def cannot enrich a visible card's origin either.
-		if visible != nil && !visible(def.NotebookName) {
-			continue
-		}
+	// Words from a private etymology notebook the user can't see are skipped
+	// before the notebook is even read, so a hidden def can neither add a word
+	// nor enrich a visible card's origin.
+	for _, def := range reader.ReadEtymologyNotebookDefinitions(visible) {
 		// Canonicalize with Definition precedence — the same rule the
 		// definitions-book loader uses — so a word present in both a
 		// definitions book and an etymology notebook deduplicates.
