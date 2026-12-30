@@ -6,13 +6,22 @@ import (
 	"time"
 )
 
+// quoteReplacer maps smart quotes to their ASCII equivalents. It is built once:
+// normalizeQuotes runs for every word of every notebook a quiz screen counts,
+// and building a Replacer is far more costly than using one.
+var quoteReplacer = strings.NewReplacer(
+	"\u2018", "'", "\u2019", "'", // smart single quotes
+	"\u201C", "\"", "\u201D", "\"", // smart double quotes
+)
+
 // normalizeQuotes replaces smart quotes with ASCII equivalents for comparison.
 func normalizeQuotes(s string) string {
-	r := strings.NewReplacer(
-		"\u2018", "'", "\u2019", "'", // smart single quotes
-		"\u201C", "\"", "\u201D", "\"", // smart double quotes
-	)
-	return r.Replace(s)
+	// Every smart quote is encoded starting with byte 0xE2; a string without
+	// one has nothing to replace, so it is returned without copying.
+	if strings.IndexByte(s, 0xE2) < 0 {
+		return s
+	}
+	return quoteReplacer.Replace(s)
 }
 
 // LearningHistoryUpdater provides methods to update learning history

@@ -57,6 +57,10 @@ func key(id int64, quizType string) string {
 type fakeNoteRepo struct{ notes []notebook.NoteRecord }
 
 func (r *fakeNoteRepo) FindAll(context.Context) ([]notebook.NoteRecord, error) { return r.notes, nil }
+func (r *fakeNoteRepo) FindByIDs(context.Context, []int64) ([]notebook.NoteRecord, error) {
+	return nil, nil
+}
+
 func (r *fakeNoteRepo) FindByID(context.Context, int64) (*notebook.NoteRecord, error) {
 	return nil, nil
 }

@@ -19,6 +19,10 @@ import (
 type rlNoteRepo struct{ notes []notebook.NoteRecord }
 
 func (r *rlNoteRepo) FindAll(context.Context) ([]notebook.NoteRecord, error) { return r.notes, nil }
+func (r *rlNoteRepo) FindByIDs(context.Context, []int64) ([]notebook.NoteRecord, error) {
+	return nil, nil
+}
+
 func (r *rlNoteRepo) FindByID(context.Context, int64) (*notebook.NoteRecord, error) {
 	return nil, nil
 }

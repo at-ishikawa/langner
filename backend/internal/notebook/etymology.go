@@ -523,6 +523,29 @@ func pickBestSceneForOrigin(
 	}
 }
 
+// scannedStoryIDs lists the story notebooks buildOriginSceneIndex reads:
+// every story except books. An imported book's text has no definitions, and
+// loading one would fetch every line of the book.
+func (r *Reader) scannedStoryIDs() []string {
+	var ids []string
+	for id, idx := range r.indexes {
+		if !idx.IsBook {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// originScanIDs lists every notebook buildOriginSceneIndex reads: the
+// definitions books and the story notebooks (scannedStoryIDs).
+func (r *Reader) originScanIDs() []string {
+	ids := r.scannedStoryIDs()
+	for id := range r.definitionIDs {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 // buildOriginSceneIndex scans every notebook source the reader knows
 // about (story scenes, definitions notebooks, flashcards, etymology
 // session-file definitions) and indexes which (notebook, session,
@@ -554,13 +577,17 @@ func (r *Reader) buildOriginSceneIndex() map[string][]OriginSceneCandidate {
 		})
 	}
 	out := make(map[string][]OriginSceneCandidate)
+	// Everything scanned below is loaded in one round of queries, not one
+	// round for the definitions books and one per story.
+	_ = r.Preload(r.originScanIDs()...)
 	r.ensureAllDefinitions()
 
 	// Story notebooks: each event has scenes with definitions carrying
 	// origin_parts. The "session title" is the event name. Rank is taken
 	// from the file's traversal order so the earliest-rule picks the
-	// first introduction.
-	for storyID, idx := range r.indexes {
+	// first introduction. Books are skipped (see originScanIDs).
+	for _, storyID := range r.scannedStoryIDs() {
+		idx := r.indexes[storyID]
 		for nbRank, nbPath := range idx.NotebookPaths {
 			path := filepath.Join(idx.Path, nbPath)
 			notebooks, err := readContent[[]StoryNotebook](r, path)
@@ -681,10 +708,18 @@ func (r *Reader) ReadAllEtymologyDefinitions() []EtymologyDefinitionEntry {
 // browse page but never became quiz cards. NotebookName is set to the index ID
 // (not the display Name) so the learning-log write/read path stays symmetric
 // with every other loader (learning-history-invariants L2).
-func (r *Reader) ReadEtymologyNotebookDefinitions() []EtymologyDefinitionEntry {
+//
+// include, when non-nil, picks the notebooks to read (by id); the others are
+// skipped without being read. A content Reader loads each notebook it reads
+// on first use, so filtering after reading would load notebooks the caller
+// then throws away (for a user, everyone else's private notebooks).
+func (r *Reader) ReadEtymologyNotebookDefinitions(include VisibilityPredicate) []EtymologyDefinitionEntry {
 	var defs []EtymologyDefinitionEntry
 	seen := make(map[string]bool) // guard against a notebook listed twice
 	for _, index := range r.etymologyIndexes {
+		if include != nil && !include(index.ID) {
+			continue
+		}
 		for _, nbPath := range index.NotebookPaths {
 			path := filepath.Join(index.Path, nbPath)
 			if seen[path] {

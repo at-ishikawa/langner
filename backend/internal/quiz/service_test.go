@@ -2308,6 +2308,51 @@ func TestApplyForwardMask(t *testing.T) {
 	assert.Equal(t, "alpha and ______ are friends.", cards[1].Contexts[0].MaskedContext, "second card masks only itself; the previously-asked first card is visible")
 }
 
+// TestApplyForwardMask_SameAsMaskingEveryLaterCard pins that skipping the
+// regexp for expressions absent from a context changes no output: the result
+// equals masking every later card's expression, for different-case
+// occurrences, Unicode case folding (the Kelvin sign folds to "k"), non-ASCII
+// expressions, alt forms and words that merely contain a later answer.
+func TestApplyForwardMask_SameAsMaskingEveryLaterCard(t *testing.T) {
+	contexts := []string{
+		"Break the ice, then GET ALONG; kick off, caf\u00e9 au lait, hanging out.",
+		"\u212Aick off and speak, then a\u212Aick off.",
+		"CAF\u00c9 AU LAIT and ran into a friend.",
+	}
+	expressions := []struct{ expression, alt string }{
+		{"break the ice", ""}, {"get along", ""}, {"kick off", ""},
+		{"caf\u00e9 au lait", ""}, {"hang out", ""}, {"speak", ""},
+		{"run into", "ran into"}, {"friend", ""},
+	}
+	var cards []ReverseCard
+	for i, e := range expressions {
+		c := contexts[i%len(contexts)]
+		cards = append(cards, ReverseCard{Expression: e.expression, AltForm: e.alt,
+			Contexts: []ReverseContext{{Context: c, MaskedContext: c}}})
+	}
+	want := make([]string, len(cards))
+	for i := range cards {
+		ctx := maskOccurrences(cards[i].Contexts[0].MaskedContext, cards[i].Expression)
+		if cards[i].AltForm != "" {
+			ctx = maskOccurrences(ctx, cards[i].AltForm)
+		}
+		for k := i + 1; k < len(cards); k++ {
+			ctx = maskOccurrencesAs(ctx, cards[k].Expression, "[...]")
+			if cards[k].AltForm != "" {
+				ctx = maskOccurrencesAs(ctx, cards[k].AltForm, "[...]")
+			}
+		}
+		want[i] = ctx
+	}
+
+	applyForwardMask(cards)
+
+	for i := range cards {
+		assert.Equal(t, want[i], cards[i].Contexts[0].MaskedContext, "card %d", i)
+	}
+	assert.Equal(t, "______, then [...]; [...], [...], hanging out.", cards[0].Contexts[0].MaskedContext)
+}
+
 func TestApplyForwardMask_AltForm(t *testing.T) {
 	// When a card has an inflected form (AltForm), both the primary expression
 	// and the inflected form must be masked in future cards' contexts.
@@ -2721,7 +2766,7 @@ func TestService_GradeNotebookAnswer_ExpectedAnswerIsStoredMeaningVerbatim(t *te
 // code for its cause and a (logged) detail naming the word and why, while the other notes in the same call still
 // resolve (one bad answer must never hide the others).
 func TestResolveByNotes(t *testing.T) {
-	type card struct{ id string }
+	type card struct{ id, notebook string }
 	inBook := func(entry, senseID string, notebookIDs ...string) *notebook.NoteRecord {
 		note := &notebook.NoteRecord{Entry: entry, SenseID: senseID}
 		for _, id := range notebookIDs {
@@ -2730,10 +2775,14 @@ func TestResolveByNotes(t *testing.T) {
 		return note
 	}
 	load := func(nbIDs []string) ([]card, error) {
-		if nbIDs[0] == "broken" {
-			return nil, fmt.Errorf("disk on fire")
+		var cards []card
+		for _, id := range nbIDs {
+			if id == "broken" {
+				return nil, fmt.Errorf("disk on fire")
+			}
+			cards = append(cards, card{"s-ice", id}, card{"s-temper", id})
 		}
-		return []card{{id: "s-ice"}, {id: "s-temper"}}, nil
+		return cards, nil
 	}
 
 	notes := []*notebook.NoteRecord{
@@ -2745,7 +2794,7 @@ func TestResolveByNotes(t *testing.T) {
 		inBook("lose one's temper", "s-temper", "book"),
 		inBook("break the ice", "s-ice", "broken"),
 	}
-	cards, errs := resolveByNotes(notes, make([]string, len(notes)), load, func(c card) string { return c.id })
+	cards, errs := resolveByNotes(notes, make([]string, len(notes)), load, func(c card) string { return c.id }, func(c card) string { return c.notebook })
 
 	require.Len(t, errs, len(notes))
 	assert.NoError(t, errs[0])
@@ -2764,4 +2813,53 @@ func TestResolveByNotes(t *testing.T) {
 	// note in that notebook reports the load failure, not a missing card.
 	assert.Equal(t, apperr.SaveNotebookLoadFailed, apperr.CodeOf(errs[6]))
 	assert.EqualError(t, errs[6], `could not load notebook broken to save "break the ice": disk on fire`)
+}
+
+// TestResolveByNotes_LoadsNotebooksTogether pins that a batch loads the cards
+// of all its notes' notebooks in one load, and that a note whose card that
+// load holds under another notebook (a word shared across notebooks) falls back
+// to loading its own notebook, so it still resolves to the card it was quizzed
+// from.
+func TestResolveByNotes_LoadsNotebooksTogether(t *testing.T) {
+	type card struct{ id, notebook string }
+	var loads [][]string
+	load := func(nbIDs []string) ([]card, error) {
+		loads = append(loads, nbIDs)
+		var cards []card
+		seen := map[string]bool{}
+		for _, id := range nbIDs {
+			// The shared word is one card, under the first notebook loaded.
+			for _, sense := range []string{"s-shared", "s-" + id} {
+				if !seen[sense] {
+					seen[sense] = true
+					cards = append(cards, card{sense, id})
+				}
+			}
+		}
+		return cards, nil
+	}
+	note := func(senseID string, notebookIDs ...string) *notebook.NoteRecord {
+		n := &notebook.NoteRecord{Entry: senseID, SenseID: senseID}
+		for _, id := range notebookIDs {
+			n.NotebookNotes = append(n.NotebookNotes, notebook.NotebookNote{NotebookID: id})
+		}
+		return n
+	}
+	notes := []*notebook.NoteRecord{
+		note("s-a", "a"),
+		note("s-b", "b"),
+		note("s-shared", "a", "b"),
+		note("s-shared", "a", "b"),
+	}
+	cards, errs := resolveByNotes(notes, []string{"", "", "a", "b"}, load,
+		func(c card) string { return c.id }, func(c card) string { return c.notebook })
+
+	for i, err := range errs {
+		require.NoError(t, err, "note %d", i)
+	}
+	assert.Equal(t, card{"s-a", "a"}, cards[0])
+	assert.Equal(t, card{"s-b", "b"}, cards[1])
+	assert.Equal(t, card{"s-shared", "a"}, cards[2])
+	assert.Equal(t, card{"s-shared", "b"}, cards[3])
+	assert.Equal(t, [][]string{{"a", "b"}, {"b"}}, loads)
 }

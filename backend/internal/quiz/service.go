@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/config"
@@ -824,41 +825,80 @@ func (s *Service) ResolveCardsForBatch(userID int64, notes []*notebook.NoteRecor
 			}
 			return cards, err
 		},
-		func(c Card) string { return c.ID })
+		func(c Card) string { return c.ID }, func(c Card) string { return c.NotebookName })
 	return cards, errs, histories
 }
 
 // resolveByNotes finds each note's card (by sense id) among the cards of the
-// notebooks the note resolves to (see resolveNoteNotebooks), loading each
-// distinct notebook set once. errs[i] is nil when note i's card was found;
-// otherwise it is a coded error (apperr.Save*) whose detail names the word, its
-// notebooks and why it has no card: the note belongs to no notebook, has no
-// sense id, its notebooks failed to load, or none of their quiz cards carries
-// its sense id. One note failing never stops the others.
-func resolveByNotes[C any](notes []*notebook.NoteRecord, originNotebookIDs []string, load func(nbIDs []string) ([]C, error), cardID func(C) string) ([]C, []error) {
+// notebooks the note resolves to (see resolveNoteNotebooks). errs[i] is nil
+// when note i's card was found; otherwise it is a coded error (apperr.Save*)
+// whose detail names the word, its notebooks and why it has no card: the note
+// belongs to no notebook, has no sense id, its notebooks failed to load, or
+// none of their quiz cards carries its sense id. One note failing never stops
+// the others.
+//
+// Every load runs a round of queries per content table and reads the
+// learning history, so the cards of all the notes' notebooks are loaded
+// together once. A note whose card that load doesn't hold under one of its
+// own notebooks (cardNotebook) — a word shared across notebooks is one card —
+// falls back to loading its own notebooks, once per distinct set, exactly as
+// a single note would.
+func resolveByNotes[C any](notes []*notebook.NoteRecord, originNotebookIDs []string, load func(nbIDs []string) ([]C, error), cardID func(C) string, cardNotebook func(C) string) ([]C, []error) {
 	type loadResult struct {
 		cards []C
 		err   error
 	}
 	cards := make([]C, len(notes))
 	errs := make([]error, len(notes))
+	noteNotebooks := make([][]string, len(notes))
+	var all []string
+	inAll := make(map[string]bool)
+	for i, note := range notes {
+		nbIDs := resolveNoteNotebooks(note, originNotebookIDs[i])
+		switch {
+		case len(nbIDs) == 0:
+			errs[i] = apperr.Errorf(apperr.SaveNoNotebook, "%q is not in any notebook, so there is nowhere to save the answer", noteWord(note))
+		case note.SenseID == "":
+			errs[i] = apperr.Errorf(apperr.SaveNoSenseID, "%q has no sense id, so its learning history cannot be found", noteWord(note))
+		default:
+			noteNotebooks[i] = nbIDs
+			for _, id := range nbIDs {
+				if !inAll[id] {
+					inAll[id] = true
+					all = append(all, id)
+				}
+			}
+		}
+	}
+	if len(all) == 0 {
+		return cards, errs
+	}
+
+	together, togetherErr := load(all)
 	loaded := make(map[string]loadResult)
 	for i, note := range notes {
-		// Name the word as the learner knows it: the expression (usage); the
-		// entry can be a different form or the definition text.
-		word := note.Usage
-		if word == "" {
-			word = note.Entry
-		}
-		nbIDs := resolveNoteNotebooks(note, originNotebookIDs[i])
-		if len(nbIDs) == 0 {
-			errs[i] = apperr.Errorf(apperr.SaveNoNotebook, "%q is not in any notebook, so there is nowhere to save the answer", word)
+		nbIDs := noteNotebooks[i]
+		if nbIDs == nil {
 			continue
 		}
-		if note.SenseID == "" {
-			errs[i] = apperr.Errorf(apperr.SaveNoSenseID, "%q has no sense id, so its learning history cannot be found", word)
-			continue
+		if togetherErr == nil {
+			own := make(map[string]bool, len(nbIDs))
+			for _, id := range nbIDs {
+				own[id] = true
+			}
+			found := false
+			for _, c := range together {
+				if cardID(c) == note.SenseID && own[cardNotebook(c)] {
+					cards[i] = c
+					found = true
+					break
+				}
+			}
+			if found {
+				continue
+			}
 		}
+		word := noteWord(note)
 		notebooks := strings.Join(nbIDs, ", ")
 		key := strings.Join(nbIDs, "\x00")
 		result, ok := loaded[key]
@@ -880,6 +920,15 @@ func resolveByNotes[C any](notes []*notebook.NoteRecord, originNotebookIDs []str
 		}
 	}
 	return cards, errs
+}
+
+// noteWord names a note's word as the learner knows it: the expression
+// (usage); the entry can be a different form or the definition text.
+func noteWord(note *notebook.NoteRecord) string {
+	if note.Usage != "" {
+		return note.Usage
+	}
+	return note.Entry
 }
 
 // resolveNoteNotebooks returns the notebooks a note's card is loaded from: the
@@ -1839,7 +1888,7 @@ func (s *Service) ResolveReverseCardsForBatch(userID int64, notes []*notebook.No
 			}
 			return cards, err
 		},
-		func(c ReverseCard) string { return c.ID })
+		func(c ReverseCard) string { return c.ID }, func(c ReverseCard) string { return c.NotebookName })
 	return cards, errs, histories
 }
 
@@ -2007,6 +2056,17 @@ func (s *Service) loadReverseCards(userID int64, notebookIDs []string, listMissi
 // distinguish the blank they need to fill from words hidden for spoiler
 // protection.
 func applyForwardMask(cards []ReverseCard) {
+	// Each context is checked against every later card, so masking runs
+	// n²/2 times per session; nearly all of those expressions don't occur in
+	// the context at all. maybeOccurs rules them out with a substring test
+	// before maskOccurrencesAs compiles a regexp.
+	futureTargets := make([][]maskTarget, len(cards))
+	for k := range cards {
+		futureTargets[k] = append(futureTargets[k], newMaskTarget(cards[k].Expression))
+		if cards[k].AltForm != "" {
+			futureTargets[k] = append(futureTargets[k], newMaskTarget(cards[k].AltForm))
+		}
+	}
 	for i := range cards {
 		for j := range cards[i].Contexts {
 			// Start from the already-masked text, not the raw Context: the
@@ -2028,16 +2088,56 @@ func applyForwardMask(cards []ReverseCard) {
 			if cards[i].AltForm != "" {
 				ctx = maskOccurrences(ctx, cards[i].AltForm)
 			}
-			// Mask future cards' expressions with a distinct marker.
+			// Mask future cards' expressions with a distinct marker. The
+			// pre-check reads the text before these masks: masking only swaps
+			// a match for "[...]", so it never makes a later target appear.
+			lower, ascii := strings.ToLower(ctx), isASCII(ctx)
 			for k := i + 1; k < len(cards); k++ {
-				ctx = maskOccurrencesAs(ctx, cards[k].Expression, "[...]")
-				if cards[k].AltForm != "" {
-					ctx = maskOccurrencesAs(ctx, cards[k].AltForm, "[...]")
+				for _, target := range futureTargets[k] {
+					if target.maybeOccurs(lower, ascii) {
+						ctx = maskOccurrencesAs(ctx, target.text, "[...]")
+					}
 				}
 			}
 			cards[i].Contexts[j].MaskedContext = ctx
 		}
 	}
+}
+
+// maskTarget is an expression applyForwardMask may mask, prepared once for the
+// substring pre-check.
+type maskTarget struct {
+	text  string
+	lower string
+	ascii bool
+}
+
+func newMaskTarget(text string) maskTarget {
+	return maskTarget{text: text, lower: strings.ToLower(text), ascii: isASCII(text)}
+}
+
+// maybeOccurs reports whether the target could occur in a context (given
+// lowercased, with whether it is ASCII). It is false only when it certainly
+// doesn't: for ASCII text a lowercase substring test is exactly what
+// maskOccurrencesAs's case-insensitive match needs; other text (where Unicode
+// case folding can match beyond strings.ToLower) is always masked.
+func (t maskTarget) maybeOccurs(lowerContext string, asciiContext bool) bool {
+	if t.text == "" {
+		return false
+	}
+	if !t.ascii || !asciiContext {
+		return true
+	}
+	return strings.Contains(lowerContext, t.lower)
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 func deduplicateReverseCards(cards []ReverseCard) []ReverseCard {
@@ -2894,13 +2994,10 @@ func appendEtymologyNotebookWords(reader *notebook.Reader, cards []FreeformCard,
 		}
 	}
 
-	for _, def := range reader.ReadEtymologyNotebookDefinitions() {
-		// Skip words from a private etymology notebook the user can't see
-		// (def.NotebookName is the source notebook id). Gate BEFORE any dedup/
-		// merge so a hidden def cannot enrich a visible card's origin either.
-		if visible != nil && !visible(def.NotebookName) {
-			continue
-		}
+	// Words from a private etymology notebook the user can't see are skipped
+	// before the notebook is even read, so a hidden def can neither add a word
+	// nor enrich a visible card's origin.
+	for _, def := range reader.ReadEtymologyNotebookDefinitions(visible) {
 		// Canonicalize with Definition precedence — the same rule the
 		// definitions-book loader uses — so a word present in both a
 		// definitions book and an etymology notebook deduplicates.

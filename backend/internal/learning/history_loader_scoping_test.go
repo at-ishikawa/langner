@@ -15,6 +15,10 @@ import (
 type scopeNoteRepo struct{ notes []notebook.NoteRecord }
 
 func (r *scopeNoteRepo) FindAll(context.Context) ([]notebook.NoteRecord, error) { return r.notes, nil }
+func (r *scopeNoteRepo) FindByIDs(context.Context, []int64) ([]notebook.NoteRecord, error) {
+	return nil, nil
+}
+
 func (r *scopeNoteRepo) FindByID(context.Context, int64) (*notebook.NoteRecord, error) {
 	return nil, nil
 }

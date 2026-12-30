@@ -34,6 +34,11 @@ func TestNormalizeQuotes(t *testing.T) {
 			input: "",
 			want:  "",
 		},
+		{
+			name:  "other characters sharing the smart quotes' first byte stay",
+			input: "wait — it’s … café",
+			want:  "wait — it's … café",
+		},
 	}
 
 	for _, tt := range tests {
@@ -42,6 +47,17 @@ func TestNormalizeQuotes(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+// TestNormalizeQuotes_PlainStringIsNotCopied pins the fast path: the quiz
+// screens compare titles for every word of every notebook, so a title with no
+// smart quote must cost no allocation.
+func TestNormalizeQuotes_PlainStringIsNotCopied(t *testing.T) {
+	title := "Episode 1 - The Pilot"
+	allocs := testing.AllocsPerRun(100, func() {
+		_ = normalizeQuotes(title)
+	})
+	assert.Zero(t, allocs)
 }
 
 func TestLearningHistoryUpdater_UpdateOrCreateExpressionWithQualityForReverse(t *testing.T) {

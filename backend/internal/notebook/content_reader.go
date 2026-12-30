@@ -418,13 +418,24 @@ func (r *Reader) ensureDefinitions(bookID string) {
 	r.content.mu.Unlock()
 }
 
-// PreloadEtymology loads every etymology notebook in one round of queries.
+// PreloadEtymology loads every etymology notebook, and the notebooks reading
+// them scans (see PreloadForOrigins), in one round of queries.
 func (r *Reader) PreloadEtymology() error {
 	ids := make([]string, 0, len(r.etymologyIndexes))
 	for id := range r.etymologyIndexes {
 		ids = append(ids, id)
 	}
-	return r.Preload(ids...)
+	return r.PreloadForOrigins(ids...)
+}
+
+// PreloadForOrigins loads ids together with every notebook
+// ReadEtymologyNotebook scans for the scenes that use an origin (see
+// originScanIDs), in one round of queries. Each load runs a query per content
+// table, so a caller about to read etymology notebooks loads them in one round
+// instead of one round each for the etymology, definitions and story
+// notebooks.
+func (r *Reader) PreloadForOrigins(ids ...string) error {
+	return r.Preload(append(append([]string{}, ids...), r.originScanIDs()...)...)
 }
 
 // ensureAllDefinitions loads every definitions book.

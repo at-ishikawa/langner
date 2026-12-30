@@ -162,8 +162,8 @@ func TestContentReader_MatchesDirectoryReader(t *testing.T) {
 		return out
 	}
 	assert.Equal(t, byKey(fromDisk.ReadAllEtymologyDefinitions()), byKey(fromContent.ReadAllEtymologyDefinitions()))
-	assert.Equal(t, byKey(fromDisk.ReadEtymologyNotebookDefinitions()), byKey(fromContent.ReadEtymologyNotebookDefinitions()))
-	assert.NotEmpty(t, fromDisk.ReadEtymologyNotebookDefinitions())
+	assert.Equal(t, byKey(fromDisk.ReadEtymologyNotebookDefinitions(nil)), byKey(fromContent.ReadEtymologyNotebookDefinitions(nil)))
+	assert.NotEmpty(t, fromDisk.ReadEtymologyNotebookDefinitions(nil))
 }
 
 // A content Reader reads only the notebooks a caller touches.
@@ -188,6 +188,26 @@ func TestContentReader_LoadsOnlyTheNotebooksRead(t *testing.T) {
 	_, err = r.ReadStoryNotebooks(storyID)
 	require.NoError(t, err)
 	assert.Equal(t, []string{storyID}, loader.loaded, "one load, for the notebook read")
+}
+
+// Reading etymology-notebook words for a user loads only the notebooks the
+// user can see: a hidden notebook (another user's private one) is skipped
+// before it is read, so it is never loaded.
+func TestContentReader_EtymologyNotebookDefinitionsLoadsOnlyIncluded(t *testing.T) {
+	contents, err := notebook.LoadDirectoryContent(exampleDirs(t))
+	require.NoError(t, err)
+	loader := &countingLoader{inner: notebook.NewMemoryContent(contents)}
+	r, err := notebook.NewContentReader(context.Background(), loader, nil)
+	require.NoError(t, err)
+
+	ids := sortedKeys(r.GetEtymologyIndexes())
+	require.GreaterOrEqual(t, len(ids), 2, "the examples have several etymology notebooks")
+	visibleID := ids[0]
+	defs := r.ReadEtymologyNotebookDefinitions(func(id string) bool { return id == visibleID })
+	assert.Equal(t, []string{visibleID}, loader.loaded, "only the included notebook is loaded")
+	for _, d := range defs {
+		assert.Equal(t, visibleID, d.NotebookName)
+	}
 }
 
 type countingLoader struct {
