@@ -632,18 +632,25 @@ describe("VocabularyQuizPage with Roots", () => {
     expect(quizClient.batchSubmitAnswers).toHaveBeenCalledTimes(1);
   });
 
-  it("follows the mixed session plan: a Roots round between word cards, each answer to its own RPC", async () => {
+  it("asks a Roots round right after a feedback screen, never inside a feedback batch", async () => {
     seedCombined(
-      [standardCard(BigInt(1002), "hit the road")],
+      [standardCard(BigInt(1002), "hit the road"), standardCard(BigInt(1003), "break the ice")],
       [reverseCard(BigInt(1001), "to become angry", "He ______ again.")],
     );
+    useQuizStore.getState().setFeedbackInterval(2);
+    // The mixer put the round after the first card; it waits for the
+    // feedback screen after the second.
     useQuizStore.getState().setSessionPlan([
       { kind: "standard", index: 0 },
       { kind: "roots", index: 0 },
+      { kind: "standard", index: 1 },
       { kind: "reverse", index: 0 },
     ]);
     useRootFamilyStore.getState().setRounds([rootRound]);
-    quizClient.batchSubmitAnswers.mockResolvedValue(asStd([standardResponse("to leave", { attemptId: BigInt(31) })]));
+    quizClient.batchSubmitAnswers.mockResolvedValue(asStd([
+      standardResponse("to leave", { attemptId: BigInt(31) }),
+      standardResponse("to start a conversation", { attemptId: BigInt(33) }),
+    ]));
     quizClient.batchSubmitReverseAnswers.mockResolvedValue(asRev([
       reverseResponse("lose one's temper", "to become angry", { attemptId: BigInt(32) }),
     ]));
@@ -651,23 +658,30 @@ describe("VocabularyQuizPage with Roots", () => {
     const user = userEvent.setup();
     renderPage();
 
-    // Word → Meaning first; its answer is graded before the round.
-    expect(screen.getByText("1 / 3")).toBeInTheDocument();
-    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Word → Meaning · type the meaning");
+    // Both Word → Meaning cards of the batch first: no feedback in between.
+    expect(screen.getByText("1 / 4")).toBeInTheDocument();
     await answer(user, "to leave");
+    expect(screen.getByText("2 / 4")).toBeInTheDocument();
+    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Word → Meaning · type the meaning");
+    expect(quizClient.batchSubmitAnswers).not.toHaveBeenCalled();
+    await answer(user, "to start a conversation");
     await screen.findByRole("heading", { name: "Feedback" });
-    expect(quizClient.batchSubmitAnswers).toHaveBeenCalledTimes(1);
-    expect(quizClient.batchSubmitReverseAnswers).not.toHaveBeenCalled();
+    expect(quizClient.batchSubmitAnswers).toHaveBeenCalledWith({
+      answers: [
+        expect.objectContaining({ noteId: BigInt(1002) }),
+        expect.objectContaining({ noteId: BigInt(1003) }),
+      ],
+    });
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
-    // The Roots round, then on to the Meaning → Word card.
-    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    // The Roots round right after that feedback screen, then the next batch.
+    expect(screen.getByText("3 / 4")).toBeInTheDocument();
     expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Roots · round 1 of 1");
     await answerRootRound(user, "to shine");
     await screen.findByTestId("root-family-feedback");
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
-    expect(screen.getByText("3 / 3")).toBeInTheDocument();
+    expect(screen.getByText("4 / 4")).toBeInTheDocument();
     expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Meaning → Word · type the word");
     await answer(user, "lose one's temper");
     await screen.findByRole("heading", { name: "Feedback" });
@@ -676,28 +690,34 @@ describe("VocabularyQuizPage with Roots", () => {
     });
     await user.click(screen.getByRole("button", { name: "See summary" }));
     expect(pushMock).toHaveBeenCalledWith("/quiz/complete");
-    expect(useQuizStore.getState().results).toHaveLength(1);
+    expect(useQuizStore.getState().results).toHaveLength(2);
     expect(useQuizStore.getState().reverseResults).toHaveLength(1);
     expect(useRootFamilyStore.getState().results).toHaveLength(1);
   });
 
-  it("opens on a Roots round when the plan starts with one", async () => {
+  it("asks a round the plan puts first after the first feedback screen", async () => {
     seedCombined([standardCard(BigInt(1002), "hit the road")], []);
     useQuizStore.getState().setSessionPlan([
       { kind: "roots", index: 0 },
       { kind: "standard", index: 0 },
     ]);
     useRootFamilyStore.getState().setRounds([rootRound]);
+    quizClient.batchSubmitAnswers.mockResolvedValue(asStd([standardResponse("to leave", { attemptId: BigInt(31) })]));
     quizClient.submitRootFamilyRound.mockResolvedValue(rootResponse(true));
     const user = userEvent.setup();
     renderPage();
 
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Word → Meaning · type the meaning");
+    await answer(user, "to leave");
+    await screen.findByRole("heading", { name: "Feedback" });
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("2 / 2")).toBeInTheDocument();
     expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Roots · round 1 of 1");
     await answerRootRound(user, "to shine");
     await screen.findByTestId("root-family-feedback");
-    await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByText("2 / 2")).toBeInTheDocument();
-    expect(screen.getByTestId("quiz-direction")).toHaveTextContent("Word → Meaning · type the meaning");
+    await user.click(screen.getByRole("button", { name: "Finish" }));
+    expect(pushMock).toHaveBeenCalledWith("/quiz/complete");
   });
 
   it("marks a word and a Roots meaning in the session; the summary shows Undo for both, and Undo works there", async () => {

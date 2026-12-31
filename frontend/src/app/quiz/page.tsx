@@ -172,13 +172,11 @@ export default function QuizHubPage() {
   const [tab, setTab] = useState<Tab>("vocabulary");
   const [selectedVocabMode, setSelectedVocabMode] = useState<VocabMode | null>(null);
   // parts picks what a "words" session asks; at least one is needed. A
-  // session asks Word → Meaning, Meaning → Word and Roots unless the learner
-  // unticks some; Word → Sentence (slower: a whole sentence per word) is
-  // ticked when wanted.
+  // session asks every part unless the learner unticks some.
   const [parts, setParts] = useState<Record<Part, boolean>>({
     standard: true,
     reverse: true,
-    sentence: false,
+    sentence: true,
     roots: true,
   });
   // rootOptions is GetRootFamilyOptions, loaded once Roots is ticked;

@@ -31,7 +31,7 @@ import { useQuizResultActions } from "@/lib/useQuizResultActions";
 import { responseTimeSince } from "@/lib/responseTime";
 import { highlightExpression } from "@/lib/highlight";
 import { MEANING_TO_WORD, WORD_TO_MEANING, WORD_TO_SENTENCE } from "@/lib/quizTypeLabels";
-import { blockSession } from "@/lib/sessionMix";
+import { blockSession, roundSlotAfterFeedback } from "@/lib/sessionMix";
 
 // The Notebook words session: Standard cards (see a word, type its meaning),
 // Reverse cards (see a meaning, type the word), Sentence cards (see a word and
@@ -40,14 +40,15 @@ import { blockSession } from "@/lib/sessionMix";
 // part's RPC and is logged under its own quiz type (Roots per root family).
 //
 // The cards and rounds come in the order the start screen mixed
-// (quizStore.sessionPlan, lib/sessionMix): Standard, Reverse, Sentence and
-// Roots items interleaved, each part keeping the server's order (missed cards
-// first), a Roots round going in whole between
-// the word cards. A word due both ways is still asked once (the backend asks
-// it in Standard only). Before a Roots round, the word answers given so far
-// are graded and their feedback shown, so a round never splits a feedback
-// batch. Without a plan (an empty sessionPlan) the session runs in blocks:
-// Reverse, then Standard, then Roots.
+// (quizStore.sessionPlan, lib/sessionMix): Standard, Reverse and Sentence
+// cards interleaved, each part keeping the server's order (missed cards
+// first). A word due both ways is still asked once (the backend asks it in
+// Standard only). A Roots round goes in whole right after a feedback screen:
+// each round moves from its mixed position to the next feedback screen
+// (roundSlotAfterFeedback), so a round never cuts a feedback batch short and
+// rounds landing on the same screen are asked one after another. Without a
+// plan (an empty sessionPlan) the session runs in blocks: Reverse, then
+// Standard, then Roots.
 
 type QuizPhase =
   | "answering"
@@ -185,8 +186,12 @@ export default function VocabularyQuizPage() {
         order.push({ direction: "reverse", card: reverse[step.index] });
       }
     }
-    return { cards: order, roundOrder: roundIdx, roundSlots: slots };
-  }, [quizType, combined, flashcards, reverseFlashcards, sentenceFlashcards, rounds.length, sessionPlan]);
+    return {
+      cards: order,
+      roundOrder: roundIdx,
+      roundSlots: slots.map((slot) => roundSlotAfterFeedback(slot, feedbackInterval, order.length)),
+    };
+  }, [quizType, combined, flashcards, reverseFlashcards, sentenceFlashcards, rounds.length, sessionPlan, feedbackInterval]);
 
   // A session that opens with a Roots round starts on it.
   const [phase, setPhase] = useState<QuizPhase>(() => (roundSlots[0] === 0 ? "roots" : "answering"));

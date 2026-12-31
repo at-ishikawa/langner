@@ -88,6 +88,15 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
         run: |
           slug=$(printf '%s' "$HEAD_REF" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')
+          # A hostname label is at most 63 characters. Past that, Vercel shortens
+          # the alias with a hash, so neither this job nor the frontend preview
+          # (next.config derives the same alias) can reach the backend preview.
+          backend_host="langner-api-git-${slug}-at-ishikawa"
+          if [ "${#backend_host}" -gt 63 ]; then
+            max=$((63 - ${#backend_host} + ${#slug}))
+            echo "::error::The branch name is too long for Vercel's preview address (${backend_host}.vercel.app is ${#backend_host} characters; the limit is 63). Rename the branch to at most ${max} characters."
+            exit 1
+          fi
           echo "frontend=https://langner-git-${slug}-at-ishikawa.vercel.app" >> "$GITHUB_OUTPUT"
           echo "backend=https://langner-api-git-${slug}-at-ishikawa.vercel.app" >> "$GITHUB_OUTPUT"
           echo "Frontend: https://langner-git-${slug}-at-ishikawa.vercel.app"
