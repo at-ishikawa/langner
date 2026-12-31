@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { blockSession, mixSession, shuffle, type SessionStep } from "./sessionMix";
+import { blockSession, mixSession, roundSlotAfterFeedback, shuffle, type SessionStep } from "./sessionMix";
 
 // seededRng is a small deterministic generator (mulberry32).
 function seededRng(seed: number): () => number {
@@ -105,5 +105,28 @@ describe("shuffle", () => {
     const out = shuffle(items, seededRng(11));
     expect([...out].sort()).toEqual(items);
     expect(items).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe("roundSlotAfterFeedback", () => {
+  it("moves a round to the next feedback screen", () => {
+    // 10 questions per feedback screen, 100 word cards.
+    expect(roundSlotAfterFeedback(3, 10, 100)).toBe(10);
+    expect(roundSlotAfterFeedback(10, 10, 100)).toBe(10);
+    expect(roundSlotAfterFeedback(11, 10, 100)).toBe(20);
+    expect(roundSlotAfterFeedback(57, 10, 100)).toBe(60);
+  });
+
+  it("never opens the session with a round: the first one follows the first feedback screen", () => {
+    expect(roundSlotAfterFeedback(0, 10, 100)).toBe(10);
+  });
+
+  it("puts a round after the last card when no full batch is left", () => {
+    expect(roundSlotAfterFeedback(95, 10, 98)).toBe(98);
+    expect(roundSlotAfterFeedback(0, 10, 4)).toBe(4);
+  });
+
+  it("keeps the rounds of a session without word cards at the start", () => {
+    expect(roundSlotAfterFeedback(0, 10, 0)).toBe(0);
   });
 });

@@ -65,3 +65,16 @@ export function shuffle<T>(items: T[], rng: () => number = Math.random): T[] {
   }
   return out;
 }
+
+// roundSlotAfterFeedback moves a Roots round to the next feedback screen. slot
+// is how many word cards come before the round in the mixed order; the round
+// is asked once the word answers up to the next multiple of feedbackEvery
+// (or the last card) are graded and their feedback shown. So a round never
+// interrupts a feedback batch, and the session's first round comes after its
+// first feedback screen. Rounds that land on the same screen are asked one
+// after another. A session with no word cards keeps its rounds at 0.
+export function roundSlotAfterFeedback(slot: number, feedbackEvery: number, cardCount: number): number {
+  if (cardCount === 0) return 0;
+  const batches = Math.max(1, Math.ceil(slot / feedbackEvery));
+  return Math.min(batches * feedbackEvery, cardCount);
+}

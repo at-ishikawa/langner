@@ -99,8 +99,13 @@ const countOf = (name: string) =>
   screen.getByRole("checkbox", { name: new RegExp(name) }).closest("label")!.textContent;
 
 // partLabel is the checkbox label of a part, named internally Standard /
-// Reverse / Roots.
-const partLabel: Record<string, string> = { Standard: "Word → Meaning", Reverse: "Meaning → Word", Roots: "Roots" };
+// Reverse / Sentence / Roots.
+const partLabel: Record<string, string> = {
+  Standard: "Word → Meaning",
+  Reverse: "Meaning → Word",
+  Sentence: "Word → Sentence",
+  Roots: "Roots",
+};
 
 // openWords opens Notebook words with exactly the parts ticked (every part is
 // ticked by default).
@@ -109,7 +114,7 @@ async function openWords(ticked: string[] = ["Standard"]) {
   renderPage();
   await waitFor(() => expect(screen.getByText("Notebook words")).toBeInTheDocument());
   await user.click(screen.getByText("Notebook words"));
-  for (const part of ["Standard", "Reverse", "Roots"]) {
+  for (const part of ["Standard", "Reverse", "Sentence", "Roots"]) {
     const box = screen.getByRole("checkbox", { name: new RegExp(`^${partLabel[part]}`) });
     if ((box as HTMLInputElement).checked !== ticked.includes(part)) await user.click(box);
   }
@@ -320,14 +325,18 @@ describe("QuizHubPage Roots in the Notebook words session", () => {
     expect(screen.getByText("Sort words by their root and name it")).toBeInTheDocument();
   });
 
-  it("ticks Standard, Reverse and Roots by default and counts all three", async () => {
+  it("ticks every part by default and counts them all", async () => {
     renderPage();
     await waitFor(() => expect(screen.getByText("Notebook words")).toBeInTheDocument());
     await userEvent.setup().click(screen.getByText("Notebook words"));
-    for (const part of [/^Word → Meaning/, /^Meaning → Word/, /^Roots/]) {
+    for (const part of [/^Word → Meaning/, /^Meaning → Word/, /^Word → Sentence/, /^Roots/]) {
       expect(screen.getByRole("checkbox", { name: part })).toBeChecked();
     }
-    expect(screen.getByText("One session mixes Word → Meaning, Meaning → Word and Roots in a random order. A word due both ways is asked once, as Word → Meaning.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "One session mixes Word → Meaning, Meaning → Word, Word → Sentence and Roots in a random order. A word due both ways is asked once, as Word → Meaning. Word → Sentence asks only the words no other part asks.",
+      ),
+    ).toBeInTheDocument();
     expect(client.quizClient.getRootFamilyOptions).toHaveBeenCalledTimes(1);
     // Idioms: 5 words (Standard + Reverse, a word due both ways once) + 2 root families.
     expect(await screen.findByRole("checkbox", { name: /Word Roots/ })).toBeInTheDocument();
@@ -623,13 +632,13 @@ describe("QuizHubPage Word → Sentence part", () => {
     return user;
   }
 
-  it("is a fourth part, not ticked by default, after the two directions", async () => {
+  it("is a fourth part, ticked by default, after the two directions", async () => {
     const user = userEvent.setup();
     renderPage();
     await waitFor(() => expect(screen.getByText("Notebook words")).toBeInTheDocument());
     await user.click(screen.getByText("Notebook words"));
     const sentence = screen.getByRole("checkbox", { name: /^Word → Sentence/ });
-    expect(sentence).not.toBeChecked();
+    expect(sentence).toBeChecked();
     expect(screen.getByText("See a word and its meaning, write a sentence that uses it")).toBeInTheDocument();
     const names = screen.getAllByRole("checkbox").map((b) => b.closest("label")!.textContent ?? "");
     const at = (prefix: string) => names.findIndex((n) => n.startsWith(prefix));
