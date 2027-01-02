@@ -45,3 +45,26 @@ When("I remove the {string} key", async ({ page }, provider: string) => {
 Then("I see the text {string}", async ({ page }, text: string) => {
   await expect(page.getByText(text, { exact: false }).first()).toBeVisible();
 });
+
+// Delete account: the confirmation opens under the Account section and only
+// enables "Delete my account" once the shown username is typed.
+When("I start deleting my account", async ({ page }) => {
+  await page.getByRole("button", { name: "Delete account…" }).click();
+});
+
+When("I type my username to confirm", async ({ page }) => {
+  const username = await page.getByTestId("delete-account-confirm").locator("strong").innerText();
+  await page.getByLabel(/Type your username/).fill(username);
+});
+
+When("I cancel deleting my account", async ({ page }) => {
+  await page.getByTestId("delete-account-confirm").getByRole("button", { name: "Cancel" }).click();
+});
+
+Then("the {string} button is disabled", async ({ page }, name: string) => {
+  await expect(page.getByRole("button", { name })).toBeDisabled();
+});
+
+Then("the {string} button is enabled", async ({ page }, name: string) => {
+  await expect(page.getByRole("button", { name })).toBeEnabled();
+});

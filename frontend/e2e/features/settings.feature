@@ -36,3 +36,14 @@ Feature: Settings
     When I set the "openai" model to ""
     And I save the "openai" model
     Then the "openai" model shown is "gpt-4o-mini (default)"
+
+  # The delete itself is covered by the backend's live-Postgres tests: deleting
+  # here would remove the shared e2e account the other scenarios use.
+  Scenario: Delete account asks for the username before it deletes anything
+    Given I am on the Settings page
+    When I start deleting my account
+    Then the "Delete my account" button is disabled
+    When I type my username to confirm
+    Then the "Delete my account" button is enabled
+    When I cancel deleting my account
+    Then I see the "Delete account…" button
