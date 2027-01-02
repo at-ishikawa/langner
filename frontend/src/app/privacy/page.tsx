@@ -93,7 +93,7 @@ export default function PrivacyPage() {
             when those backups expire.
           </Text>
           <Text>
-            You can also remove an API key, delete a notebook or make it private at any time from its page.
+            You can also remove an API key in Settings at any time, and delete a notebook or make it private with the langner command-line tool.
           </Text>
         </Section>
 

@@ -296,7 +296,7 @@ const (
 // Message). Only codes the learner can act on have one.
 var hints = map[Code]string{
 	AccountDeleteConfirmMismatch:    "Type your username exactly as shown.",
-	AccountDeletePublishedNotebooks: "Make them private or delete them on their notebook pages first.",
+	AccountDeletePublishedNotebooks: "Make them private with `langner notebooks set-visibility <id> private` or delete them with `langner notebooks delete <id>` first.",
 	OverrideNotLatest:               "Only the latest answer to a word can be changed.",
 	ActionUnknownID:                 hintRestartQuiz,
 	SaveSessionGone:                 hintRestartQuiz,
