@@ -80,7 +80,8 @@ export default function PrivacyPage() {
         <Section title="Published notebooks">
           <Text>
             A notebook you publish can be seen and studied by every Langner user, with its sources and license. Your
-            learning history on it stays private.
+            learning history on it stays private. You can hand a notebook to another user, who must accept it, or to
+            the Langner admin; the new owner can then update or delete it.
           </Text>
         </Section>
 
@@ -88,9 +89,9 @@ export default function PrivacyPage() {
           <Text>
             Delete your account in <NextLink href="/settings" style={{ textDecoration: "underline" }}>Settings</NextLink>{" "}
             → Delete account. This deletes your account, your notebooks, the words you saved, your learning history,
-            your API keys, your settings and your sessions, at once and for good. Notebooks you published for everyone
-            must first be made private or deleted. Copies in the hosting provider&apos;s database backups are removed
-            when those backups expire.
+            your API keys, your settings and your sessions, at once and for good. Notebooks you published are deleted
+            too, unless other learners study them: so that they don&apos;t lose them, you must first hand those to a new
+            owner. Copies in the hosting provider&apos;s database backups are removed when those backups expire.
           </Text>
           <Text>
             You can also remove an API key in Settings at any time, and delete a notebook or make it private with the langner command-line tool.

@@ -97,9 +97,10 @@ func DataTablesInDependencyOrder() []string {
 		"content_files",
 		"content_sources", // migration 048
 		"content_indexes",
-		"user_library", // -> users, notebooks (migration 046 per-user book library)
-		"notebooks",    // -> users (migration 027 notebook ownership); child of users
-		"users",        // leaf parent (migration 024); notebooks + learning_logs.user_id reference it
+		"user_library",       // -> users, notebooks (migration 046 per-user book library)
+		"notebook_transfers", // -> users, notebooks (migration 049 pending ownership transfers)
+		"notebooks",          // -> users (migration 027 notebook ownership); child of users
+		"users",              // leaf parent (migration 024); notebooks + learning_logs.user_id reference it
 	}
 }
 

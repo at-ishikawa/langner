@@ -239,6 +239,14 @@ func TestTableDumpRoundTrip_LivePostgres_Integration(t *testing.T) {
 		   'to glow', 'model', false, 'too narrow', 'mock', 'mock', 'v1', false, true, CURRENT_TIMESTAMP, id
 		 FROM root_family_logs LIMIT 1`)
 
+	// A pending notebook transfer (migration 049), from the first account to a
+	// second one created for it.
+	seedIfEmpty(ctx, t, db, "notebook_transfers",
+		`WITH receiver AS (
+		   INSERT INTO users (google_sub, username) VALUES ('roundtrip-receiver-sub', 'roundtrip-receiver') RETURNING id)
+		 INSERT INTO notebook_transfers (notebook_id, from_user_id, to_user_id)
+		 SELECT (SELECT MIN(notebook_id) FROM notebooks), (SELECT MIN(id) FROM users), id FROM receiver`)
+
 	// Every table must actually carry rows so the round trip is meaningful —
 	// especially the tables the notebook-shaped ExportAll never exported.
 	for _, table := range datasync.DataTablesInDependencyOrder() {

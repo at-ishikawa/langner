@@ -29,6 +29,18 @@ service NotebookService {
   // see a public notebook's content, never the owner's learning history.
   rpc SetNotebookVisibility(SetNotebookVisibilityRequest) returns (SetNotebookVisibilityResponse);
 
+  // Notebook ownership transfers. TransferNotebook hands a notebook the caller
+  // owns to the admin (at once) or to another user by username (a pending
+  // request that user accepts or declines; one per notebook, a new request
+  // replaces it). ListNotebookTransfers lists the caller's pending requests,
+  // both received and sent. RespondNotebookTransfer accepts or declines a
+  // request the caller received; CancelNotebookTransfer withdraws one the
+  // caller sent. Errors carry an NBT code.
+  rpc TransferNotebook(TransferNotebookRequest) returns (TransferNotebookResponse);
+  rpc ListNotebookTransfers(ListNotebookTransfersRequest) returns (ListNotebookTransfersResponse);
+  rpc RespondNotebookTransfer(RespondNotebookTransferRequest) returns (RespondNotebookTransferResponse);
+  rpc CancelNotebookTransfer(CancelNotebookTransferRequest) returns (CancelNotebookTransferResponse);
+
   // Project Gutenberg books. SearchBooks queries the public catalog
   // (keyless Gutendex) by free text. ImportBook downloads + parses a book and
   // stores it ONCE as a shared, public, owner-less notebook under a
@@ -182,6 +194,62 @@ message SetNotebookVisibilityRequest {
 message SetNotebookVisibilityResponse {
   string notebook_id = 1;
   string visibility = 2;
+}
+
+message TransferNotebookRequest {
+  // The id of a notebook the caller owns (see `langner notebooks list`).
+  string notebook_id = 1;
+  // to_username names the new owner, who must accept. Exactly one of
+  // to_username and to_admin is set.
+  string to_username = 2;
+  // to_admin hands the notebook to the admin account at once.
+  bool to_admin = 3;
+}
+
+message TransferNotebookResponse {
+  string notebook_id = 1;
+  // to_username is the new owner (to_admin) or the user asked to accept.
+  string to_username = 2;
+  // transferred is true when ownership changed at once (to the admin); false
+  // when a request now waits for to_username to accept.
+  bool transferred = 3;
+}
+
+// NotebookTransfer is one pending ownership transfer.
+message NotebookTransfer {
+  string notebook_id = 1;
+  string notebook_name = 2;
+  string from_username = 3;
+  string to_username = 4;
+  // created_at is when it was requested, RFC 3339.
+  string created_at = 5;
+}
+
+message ListNotebookTransfersRequest {}
+
+message ListNotebookTransfersResponse {
+  // incoming are requests to the caller; outgoing are the caller's own.
+  repeated NotebookTransfer incoming = 1;
+  repeated NotebookTransfer outgoing = 2;
+}
+
+message RespondNotebookTransferRequest {
+  string notebook_id = 1;
+  // accept true makes the caller the owner; false declines the request.
+  bool accept = 2;
+}
+
+message RespondNotebookTransferResponse {
+  string notebook_id = 1;
+  bool accepted = 2;
+}
+
+message CancelNotebookTransferRequest {
+  string notebook_id = 1;
+}
+
+message CancelNotebookTransferResponse {
+  string notebook_id = 1;
 }
 
 message PullNotebookRequest {

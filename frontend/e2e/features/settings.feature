@@ -47,3 +47,10 @@ Feature: Settings
     Then the "Delete my account" button is enabled
     When I cancel deleting my account
     Then I see the "Delete account…" button
+
+  # Owners start a transfer with the langner CLI; Settings is where the
+  # receiver answers it. The e2e account has none pending.
+  Scenario: Settings lists notebook transfers waiting for an answer
+    Given I am on the Settings page
+    Then I see the text "Notebook transfers"
+    And I see the text "No notebook transfers."

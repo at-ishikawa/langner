@@ -13,19 +13,20 @@ import (
 )
 
 // PublishedNotebooksError is returned by DeleteAccount when the account owns
-// notebooks published for everyone. Names are their display names (or ids).
+// published notebooks other learners have studied. Names are their display
+// names (or ids).
 type PublishedNotebooksError struct {
 	Names []string
 }
 
 func (e *PublishedNotebooksError) Error() string {
-	return fmt.Sprintf("the account owns published notebooks: %s", strings.Join(e.Names, ", "))
+	return fmt.Sprintf("the account owns published notebooks others study: %s", strings.Join(e.Names, ", "))
 }
 
 // DeleteAccount deletes a user and everything they own, in one transaction:
 //
-//   - their private notebooks with all their content
-//     (notebook.DeleteNotebookRows);
+//   - their notebooks with all their content (notebook.DeleteNotebookRows),
+//     published ones included when no other learner has studied them;
 //   - the user row, which deletes every per-user table with it (learning
 //     history, skips, Roots logs, settings, library, highlights, LLM keys,
 //     CLI sessions, graded answers — all ON DELETE CASCADE);
@@ -35,15 +36,17 @@ func (e *PublishedNotebooksError) Error() string {
 //     across notebooks, so a note another notebook or learner still uses stays.
 //
 // It refuses, deleting nothing, while the user owns a published notebook
-// (*PublishedNotebooksError, code ACC-102): what happens to notebooks others
-// study is decided separately.
+// another learner has studied (*PublishedNotebooksError, code ACC-102): those
+// must first be handed to a new owner (notebook.TransferStore), so learners
+// never lose a notebook they study. The check runs in the same transaction as
+// the delete.
 func (r *UserRepository) DeleteAccount(ctx context.Context, userID int64) error {
 	return database.RunInTx(ctx, r.db, func(ctx context.Context, tx *sqlx.Tx) error {
 		var published []string
 		if err := tx.SelectContext(ctx, &published,
-			`SELECT COALESCE(NULLIF(display_name, ''), notebook_id) FROM notebooks
-			 WHERE owner_user_id = $1 AND visibility <> 'private' ORDER BY 1`, userID); err != nil {
-			return apperr.Errorf(apperr.AccountDeleteFailed, "list published notebooks: %w", err)
+			`SELECT COALESCE(NULLIF(n.display_name, ''), n.notebook_id) FROM notebooks n
+			 WHERE n.owner_user_id = $1 AND n.visibility <> 'private' AND `+studiedByOthers+` ORDER BY 1`, userID); err != nil {
+			return apperr.Errorf(apperr.AccountDeleteFailed, "list published notebooks others study: %w", err)
 		}
 		if len(published) > 0 {
 			return &apperr.Error{Code: apperr.AccountDeletePublishedNotebooks, Err: &PublishedNotebooksError{Names: published}}
@@ -108,3 +111,15 @@ func (r *UserRepository) DeleteAccount(ctx context.Context, userID int64) error 
 		return nil
 	})
 }
+
+// studiedByOthers is the SQL condition "another user than $1 has learning
+// history on notebook n": on its words (notes it links), its etymology origins,
+// its grammar corrections or its root families.
+const studiedByOthers = `(
+	EXISTS (SELECT 1 FROM learning_logs l JOIN notebook_notes nn ON nn.note_id = l.note_id
+	         WHERE nn.notebook_id = n.notebook_id AND l.user_id <> $1)
+	OR EXISTS (SELECT 1 FROM learning_logs l JOIN etymology_origins o ON o.id = l.origin_id
+	            WHERE o.notebook_id = n.notebook_id AND l.user_id <> $1)
+	OR EXISTS (SELECT 1 FROM learning_logs l JOIN grammar_corrections g ON g.id = l.correction_id
+	            WHERE g.notebook_id = n.notebook_id AND l.user_id <> $1)
+	OR EXISTS (SELECT 1 FROM root_family_logs r WHERE r.notebook_id = n.notebook_id AND r.user_id <> $1))`

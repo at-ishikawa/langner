@@ -66,6 +66,18 @@ const (
 	// NotebookServiceSetNotebookVisibilityProcedure is the fully-qualified name of the
 	// NotebookService's SetNotebookVisibility RPC.
 	NotebookServiceSetNotebookVisibilityProcedure = "/api.v1.NotebookService/SetNotebookVisibility"
+	// NotebookServiceTransferNotebookProcedure is the fully-qualified name of the NotebookService's
+	// TransferNotebook RPC.
+	NotebookServiceTransferNotebookProcedure = "/api.v1.NotebookService/TransferNotebook"
+	// NotebookServiceListNotebookTransfersProcedure is the fully-qualified name of the
+	// NotebookService's ListNotebookTransfers RPC.
+	NotebookServiceListNotebookTransfersProcedure = "/api.v1.NotebookService/ListNotebookTransfers"
+	// NotebookServiceRespondNotebookTransferProcedure is the fully-qualified name of the
+	// NotebookService's RespondNotebookTransfer RPC.
+	NotebookServiceRespondNotebookTransferProcedure = "/api.v1.NotebookService/RespondNotebookTransfer"
+	// NotebookServiceCancelNotebookTransferProcedure is the fully-qualified name of the
+	// NotebookService's CancelNotebookTransfer RPC.
+	NotebookServiceCancelNotebookTransferProcedure = "/api.v1.NotebookService/CancelNotebookTransfer"
 	// NotebookServiceSearchBooksProcedure is the fully-qualified name of the NotebookService's
 	// SearchBooks RPC.
 	NotebookServiceSearchBooksProcedure = "/api.v1.NotebookService/SearchBooks"
@@ -96,6 +108,17 @@ type NotebookServiceClient interface {
 	// stays its owner either way, so they can keep pushing updates; other users
 	// see a public notebook's content, never the owner's learning history.
 	SetNotebookVisibility(context.Context, *connect.Request[v1.SetNotebookVisibilityRequest]) (*connect.Response[v1.SetNotebookVisibilityResponse], error)
+	// Notebook ownership transfers. TransferNotebook hands a notebook the caller
+	// owns to the admin (at once) or to another user by username (a pending
+	// request that user accepts or declines; one per notebook, a new request
+	// replaces it). ListNotebookTransfers lists the caller's pending requests,
+	// both received and sent. RespondNotebookTransfer accepts or declines a
+	// request the caller received; CancelNotebookTransfer withdraws one the
+	// caller sent. Errors carry an NBT code.
+	TransferNotebook(context.Context, *connect.Request[v1.TransferNotebookRequest]) (*connect.Response[v1.TransferNotebookResponse], error)
+	ListNotebookTransfers(context.Context, *connect.Request[v1.ListNotebookTransfersRequest]) (*connect.Response[v1.ListNotebookTransfersResponse], error)
+	RespondNotebookTransfer(context.Context, *connect.Request[v1.RespondNotebookTransferRequest]) (*connect.Response[v1.RespondNotebookTransferResponse], error)
+	CancelNotebookTransfer(context.Context, *connect.Request[v1.CancelNotebookTransferRequest]) (*connect.Response[v1.CancelNotebookTransferResponse], error)
 	// Project Gutenberg books. SearchBooks queries the public catalog
 	// (keyless Gutendex) by free text. ImportBook downloads + parses a book and
 	// stores it ONCE as a shared, public, owner-less notebook under a
@@ -183,6 +206,30 @@ func NewNotebookServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(notebookServiceMethods.ByName("SetNotebookVisibility")),
 			connect.WithClientOptions(opts...),
 		),
+		transferNotebook: connect.NewClient[v1.TransferNotebookRequest, v1.TransferNotebookResponse](
+			httpClient,
+			baseURL+NotebookServiceTransferNotebookProcedure,
+			connect.WithSchema(notebookServiceMethods.ByName("TransferNotebook")),
+			connect.WithClientOptions(opts...),
+		),
+		listNotebookTransfers: connect.NewClient[v1.ListNotebookTransfersRequest, v1.ListNotebookTransfersResponse](
+			httpClient,
+			baseURL+NotebookServiceListNotebookTransfersProcedure,
+			connect.WithSchema(notebookServiceMethods.ByName("ListNotebookTransfers")),
+			connect.WithClientOptions(opts...),
+		),
+		respondNotebookTransfer: connect.NewClient[v1.RespondNotebookTransferRequest, v1.RespondNotebookTransferResponse](
+			httpClient,
+			baseURL+NotebookServiceRespondNotebookTransferProcedure,
+			connect.WithSchema(notebookServiceMethods.ByName("RespondNotebookTransfer")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelNotebookTransfer: connect.NewClient[v1.CancelNotebookTransferRequest, v1.CancelNotebookTransferResponse](
+			httpClient,
+			baseURL+NotebookServiceCancelNotebookTransferProcedure,
+			connect.WithSchema(notebookServiceMethods.ByName("CancelNotebookTransfer")),
+			connect.WithClientOptions(opts...),
+		),
 		searchBooks: connect.NewClient[v1.SearchBooksRequest, v1.SearchBooksResponse](
 			httpClient,
 			baseURL+NotebookServiceSearchBooksProcedure,
@@ -200,19 +247,23 @@ func NewNotebookServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 
 // notebookServiceClient implements NotebookServiceClient.
 type notebookServiceClient struct {
-	getNotebookDetail     *connect.Client[v1.GetNotebookDetailRequest, v1.GetNotebookDetailResponse]
-	exportNotebookPDF     *connect.Client[v1.ExportNotebookPDFRequest, v1.ExportNotebookPDFResponse]
-	lookupWord            *connect.Client[v1.LookupWordRequest, v1.LookupWordResponse]
-	registerDefinition    *connect.Client[v1.RegisterDefinitionRequest, v1.RegisterDefinitionResponse]
-	deleteDefinition      *connect.Client[v1.DeleteDefinitionRequest, v1.DeleteDefinitionResponse]
-	getEtymologyNotebook  *connect.Client[v1.GetEtymologyNotebookRequest, v1.GetEtymologyNotebookResponse]
-	pushNotebook          *connect.Client[v1.PushNotebookRequest, v1.PushNotebookResponse]
-	pullNotebook          *connect.Client[v1.PullNotebookRequest, v1.PullNotebookResponse]
-	listMyNotebooks       *connect.Client[v1.ListMyNotebooksRequest, v1.ListMyNotebooksResponse]
-	deleteNotebook        *connect.Client[v1.DeleteNotebookRequest, v1.DeleteNotebookResponse]
-	setNotebookVisibility *connect.Client[v1.SetNotebookVisibilityRequest, v1.SetNotebookVisibilityResponse]
-	searchBooks           *connect.Client[v1.SearchBooksRequest, v1.SearchBooksResponse]
-	importBook            *connect.Client[v1.ImportBookRequest, v1.ImportBookResponse]
+	getNotebookDetail       *connect.Client[v1.GetNotebookDetailRequest, v1.GetNotebookDetailResponse]
+	exportNotebookPDF       *connect.Client[v1.ExportNotebookPDFRequest, v1.ExportNotebookPDFResponse]
+	lookupWord              *connect.Client[v1.LookupWordRequest, v1.LookupWordResponse]
+	registerDefinition      *connect.Client[v1.RegisterDefinitionRequest, v1.RegisterDefinitionResponse]
+	deleteDefinition        *connect.Client[v1.DeleteDefinitionRequest, v1.DeleteDefinitionResponse]
+	getEtymologyNotebook    *connect.Client[v1.GetEtymologyNotebookRequest, v1.GetEtymologyNotebookResponse]
+	pushNotebook            *connect.Client[v1.PushNotebookRequest, v1.PushNotebookResponse]
+	pullNotebook            *connect.Client[v1.PullNotebookRequest, v1.PullNotebookResponse]
+	listMyNotebooks         *connect.Client[v1.ListMyNotebooksRequest, v1.ListMyNotebooksResponse]
+	deleteNotebook          *connect.Client[v1.DeleteNotebookRequest, v1.DeleteNotebookResponse]
+	setNotebookVisibility   *connect.Client[v1.SetNotebookVisibilityRequest, v1.SetNotebookVisibilityResponse]
+	transferNotebook        *connect.Client[v1.TransferNotebookRequest, v1.TransferNotebookResponse]
+	listNotebookTransfers   *connect.Client[v1.ListNotebookTransfersRequest, v1.ListNotebookTransfersResponse]
+	respondNotebookTransfer *connect.Client[v1.RespondNotebookTransferRequest, v1.RespondNotebookTransferResponse]
+	cancelNotebookTransfer  *connect.Client[v1.CancelNotebookTransferRequest, v1.CancelNotebookTransferResponse]
+	searchBooks             *connect.Client[v1.SearchBooksRequest, v1.SearchBooksResponse]
+	importBook              *connect.Client[v1.ImportBookRequest, v1.ImportBookResponse]
 }
 
 // GetNotebookDetail calls api.v1.NotebookService.GetNotebookDetail.
@@ -270,6 +321,26 @@ func (c *notebookServiceClient) SetNotebookVisibility(ctx context.Context, req *
 	return c.setNotebookVisibility.CallUnary(ctx, req)
 }
 
+// TransferNotebook calls api.v1.NotebookService.TransferNotebook.
+func (c *notebookServiceClient) TransferNotebook(ctx context.Context, req *connect.Request[v1.TransferNotebookRequest]) (*connect.Response[v1.TransferNotebookResponse], error) {
+	return c.transferNotebook.CallUnary(ctx, req)
+}
+
+// ListNotebookTransfers calls api.v1.NotebookService.ListNotebookTransfers.
+func (c *notebookServiceClient) ListNotebookTransfers(ctx context.Context, req *connect.Request[v1.ListNotebookTransfersRequest]) (*connect.Response[v1.ListNotebookTransfersResponse], error) {
+	return c.listNotebookTransfers.CallUnary(ctx, req)
+}
+
+// RespondNotebookTransfer calls api.v1.NotebookService.RespondNotebookTransfer.
+func (c *notebookServiceClient) RespondNotebookTransfer(ctx context.Context, req *connect.Request[v1.RespondNotebookTransferRequest]) (*connect.Response[v1.RespondNotebookTransferResponse], error) {
+	return c.respondNotebookTransfer.CallUnary(ctx, req)
+}
+
+// CancelNotebookTransfer calls api.v1.NotebookService.CancelNotebookTransfer.
+func (c *notebookServiceClient) CancelNotebookTransfer(ctx context.Context, req *connect.Request[v1.CancelNotebookTransferRequest]) (*connect.Response[v1.CancelNotebookTransferResponse], error) {
+	return c.cancelNotebookTransfer.CallUnary(ctx, req)
+}
+
 // SearchBooks calls api.v1.NotebookService.SearchBooks.
 func (c *notebookServiceClient) SearchBooks(ctx context.Context, req *connect.Request[v1.SearchBooksRequest]) (*connect.Response[v1.SearchBooksResponse], error) {
 	return c.searchBooks.CallUnary(ctx, req)
@@ -302,6 +373,17 @@ type NotebookServiceHandler interface {
 	// stays its owner either way, so they can keep pushing updates; other users
 	// see a public notebook's content, never the owner's learning history.
 	SetNotebookVisibility(context.Context, *connect.Request[v1.SetNotebookVisibilityRequest]) (*connect.Response[v1.SetNotebookVisibilityResponse], error)
+	// Notebook ownership transfers. TransferNotebook hands a notebook the caller
+	// owns to the admin (at once) or to another user by username (a pending
+	// request that user accepts or declines; one per notebook, a new request
+	// replaces it). ListNotebookTransfers lists the caller's pending requests,
+	// both received and sent. RespondNotebookTransfer accepts or declines a
+	// request the caller received; CancelNotebookTransfer withdraws one the
+	// caller sent. Errors carry an NBT code.
+	TransferNotebook(context.Context, *connect.Request[v1.TransferNotebookRequest]) (*connect.Response[v1.TransferNotebookResponse], error)
+	ListNotebookTransfers(context.Context, *connect.Request[v1.ListNotebookTransfersRequest]) (*connect.Response[v1.ListNotebookTransfersResponse], error)
+	RespondNotebookTransfer(context.Context, *connect.Request[v1.RespondNotebookTransferRequest]) (*connect.Response[v1.RespondNotebookTransferResponse], error)
+	CancelNotebookTransfer(context.Context, *connect.Request[v1.CancelNotebookTransferRequest]) (*connect.Response[v1.CancelNotebookTransferResponse], error)
 	// Project Gutenberg books. SearchBooks queries the public catalog
 	// (keyless Gutendex) by free text. ImportBook downloads + parses a book and
 	// stores it ONCE as a shared, public, owner-less notebook under a
@@ -385,6 +467,30 @@ func NewNotebookServiceHandler(svc NotebookServiceHandler, opts ...connect.Handl
 		connect.WithSchema(notebookServiceMethods.ByName("SetNotebookVisibility")),
 		connect.WithHandlerOptions(opts...),
 	)
+	notebookServiceTransferNotebookHandler := connect.NewUnaryHandler(
+		NotebookServiceTransferNotebookProcedure,
+		svc.TransferNotebook,
+		connect.WithSchema(notebookServiceMethods.ByName("TransferNotebook")),
+		connect.WithHandlerOptions(opts...),
+	)
+	notebookServiceListNotebookTransfersHandler := connect.NewUnaryHandler(
+		NotebookServiceListNotebookTransfersProcedure,
+		svc.ListNotebookTransfers,
+		connect.WithSchema(notebookServiceMethods.ByName("ListNotebookTransfers")),
+		connect.WithHandlerOptions(opts...),
+	)
+	notebookServiceRespondNotebookTransferHandler := connect.NewUnaryHandler(
+		NotebookServiceRespondNotebookTransferProcedure,
+		svc.RespondNotebookTransfer,
+		connect.WithSchema(notebookServiceMethods.ByName("RespondNotebookTransfer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	notebookServiceCancelNotebookTransferHandler := connect.NewUnaryHandler(
+		NotebookServiceCancelNotebookTransferProcedure,
+		svc.CancelNotebookTransfer,
+		connect.WithSchema(notebookServiceMethods.ByName("CancelNotebookTransfer")),
+		connect.WithHandlerOptions(opts...),
+	)
 	notebookServiceSearchBooksHandler := connect.NewUnaryHandler(
 		NotebookServiceSearchBooksProcedure,
 		svc.SearchBooks,
@@ -421,6 +527,14 @@ func NewNotebookServiceHandler(svc NotebookServiceHandler, opts ...connect.Handl
 			notebookServiceDeleteNotebookHandler.ServeHTTP(w, r)
 		case NotebookServiceSetNotebookVisibilityProcedure:
 			notebookServiceSetNotebookVisibilityHandler.ServeHTTP(w, r)
+		case NotebookServiceTransferNotebookProcedure:
+			notebookServiceTransferNotebookHandler.ServeHTTP(w, r)
+		case NotebookServiceListNotebookTransfersProcedure:
+			notebookServiceListNotebookTransfersHandler.ServeHTTP(w, r)
+		case NotebookServiceRespondNotebookTransferProcedure:
+			notebookServiceRespondNotebookTransferHandler.ServeHTTP(w, r)
+		case NotebookServiceCancelNotebookTransferProcedure:
+			notebookServiceCancelNotebookTransferHandler.ServeHTTP(w, r)
 		case NotebookServiceSearchBooksProcedure:
 			notebookServiceSearchBooksHandler.ServeHTTP(w, r)
 		case NotebookServiceImportBookProcedure:
@@ -476,6 +590,22 @@ func (UnimplementedNotebookServiceHandler) DeleteNotebook(context.Context, *conn
 
 func (UnimplementedNotebookServiceHandler) SetNotebookVisibility(context.Context, *connect.Request[v1.SetNotebookVisibilityRequest]) (*connect.Response[v1.SetNotebookVisibilityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.NotebookService.SetNotebookVisibility is not implemented"))
+}
+
+func (UnimplementedNotebookServiceHandler) TransferNotebook(context.Context, *connect.Request[v1.TransferNotebookRequest]) (*connect.Response[v1.TransferNotebookResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.NotebookService.TransferNotebook is not implemented"))
+}
+
+func (UnimplementedNotebookServiceHandler) ListNotebookTransfers(context.Context, *connect.Request[v1.ListNotebookTransfersRequest]) (*connect.Response[v1.ListNotebookTransfersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.NotebookService.ListNotebookTransfers is not implemented"))
+}
+
+func (UnimplementedNotebookServiceHandler) RespondNotebookTransfer(context.Context, *connect.Request[v1.RespondNotebookTransferRequest]) (*connect.Response[v1.RespondNotebookTransferResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.NotebookService.RespondNotebookTransfer is not implemented"))
+}
+
+func (UnimplementedNotebookServiceHandler) CancelNotebookTransfer(context.Context, *connect.Request[v1.CancelNotebookTransferRequest]) (*connect.Response[v1.CancelNotebookTransferResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.NotebookService.CancelNotebookTransfer is not implemented"))
 }
 
 func (UnimplementedNotebookServiceHandler) SearchBooks(context.Context, *connect.Request[v1.SearchBooksRequest]) (*connect.Response[v1.SearchBooksResponse], error) {

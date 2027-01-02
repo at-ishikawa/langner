@@ -56,7 +56,8 @@ export function DeleteAccount({ username, onDeleted }: { username: string; onDel
           <Text fontSize="sm" mb={2}>
             This deletes your learning history and review schedule, your notebooks, the words you saved from
             books, your API keys and your settings, and signs you out everywhere, including the CLI. It
-            can&apos;t be undone. Notebooks you published for everyone must first be made private or deleted with the langner command-line tool.
+            can&apos;t be undone. Notebooks you published are deleted too, unless other learners study them: hand
+            those to a new owner first with <code>langner notebooks transfer</code>, so they don&apos;t lose them.
             See the{" "}
             <NextLink href="/privacy" style={{ textDecoration: "underline" }}>
               privacy policy

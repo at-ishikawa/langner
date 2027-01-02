@@ -980,6 +980,493 @@ func (x *SetNotebookVisibilityResponse) GetVisibility() string {
 	return ""
 }
 
+type TransferNotebookRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The id of a notebook the caller owns (see `langner notebooks list`).
+	NotebookId string `protobuf:"bytes,1,opt,name=notebook_id,json=notebookId,proto3" json:"notebook_id,omitempty"`
+	// to_username names the new owner, who must accept. Exactly one of
+	// to_username and to_admin is set.
+	ToUsername string `protobuf:"bytes,2,opt,name=to_username,json=toUsername,proto3" json:"to_username,omitempty"`
+	// to_admin hands the notebook to the admin account at once.
+	ToAdmin       bool `protobuf:"varint,3,opt,name=to_admin,json=toAdmin,proto3" json:"to_admin,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TransferNotebookRequest) Reset() {
+	*x = TransferNotebookRequest{}
+	mi := &file_api_v1_notebook_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransferNotebookRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransferNotebookRequest) ProtoMessage() {}
+
+func (x *TransferNotebookRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_notebook_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransferNotebookRequest.ProtoReflect.Descriptor instead.
+func (*TransferNotebookRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *TransferNotebookRequest) GetNotebookId() string {
+	if x != nil {
+		return x.NotebookId
+	}
+	return ""
+}
+
+func (x *TransferNotebookRequest) GetToUsername() string {
+	if x != nil {
+		return x.ToUsername
+	}
+	return ""
+}
+
+func (x *TransferNotebookRequest) GetToAdmin() bool {
+	if x != nil {
+		return x.ToAdmin
+	}
+	return false
+}
+
+type TransferNotebookResponse struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	NotebookId string                 `protobuf:"bytes,1,opt,name=notebook_id,json=notebookId,proto3" json:"notebook_id,omitempty"`
+	// to_username is the new owner (to_admin) or the user asked to accept.
+	ToUsername string `protobuf:"bytes,2,opt,name=to_username,json=toUsername,proto3" json:"to_username,omitempty"`
+	// transferred is true when ownership changed at once (to the admin); false
+	// when a request now waits for to_username to accept.
+	Transferred   bool `protobuf:"varint,3,opt,name=transferred,proto3" json:"transferred,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TransferNotebookResponse) Reset() {
+	*x = TransferNotebookResponse{}
+	mi := &file_api_v1_notebook_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransferNotebookResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransferNotebookResponse) ProtoMessage() {}
+
+func (x *TransferNotebookResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_notebook_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransferNotebookResponse.ProtoReflect.Descriptor instead.
+func (*TransferNotebookResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *TransferNotebookResponse) GetNotebookId() string {
+	if x != nil {
+		return x.NotebookId
+	}
+	return ""
+}
+
+func (x *TransferNotebookResponse) GetToUsername() string {
+	if x != nil {
+		return x.ToUsername
+	}
+	return ""
+}
+
+func (x *TransferNotebookResponse) GetTransferred() bool {
+	if x != nil {
+		return x.Transferred
+	}
+	return false
+}
+
+// NotebookTransfer is one pending ownership transfer.
+type NotebookTransfer struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	NotebookId   string                 `protobuf:"bytes,1,opt,name=notebook_id,json=notebookId,proto3" json:"notebook_id,omitempty"`
+	NotebookName string                 `protobuf:"bytes,2,opt,name=notebook_name,json=notebookName,proto3" json:"notebook_name,omitempty"`
+	FromUsername string                 `protobuf:"bytes,3,opt,name=from_username,json=fromUsername,proto3" json:"from_username,omitempty"`
+	ToUsername   string                 `protobuf:"bytes,4,opt,name=to_username,json=toUsername,proto3" json:"to_username,omitempty"`
+	// created_at is when it was requested, RFC 3339.
+	CreatedAt     string `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NotebookTransfer) Reset() {
+	*x = NotebookTransfer{}
+	mi := &file_api_v1_notebook_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NotebookTransfer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NotebookTransfer) ProtoMessage() {}
+
+func (x *NotebookTransfer) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_notebook_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NotebookTransfer.ProtoReflect.Descriptor instead.
+func (*NotebookTransfer) Descriptor() ([]byte, []int) {
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *NotebookTransfer) GetNotebookId() string {
+	if x != nil {
+		return x.NotebookId
+	}
+	return ""
+}
+
+func (x *NotebookTransfer) GetNotebookName() string {
+	if x != nil {
+		return x.NotebookName
+	}
+	return ""
+}
+
+func (x *NotebookTransfer) GetFromUsername() string {
+	if x != nil {
+		return x.FromUsername
+	}
+	return ""
+}
+
+func (x *NotebookTransfer) GetToUsername() string {
+	if x != nil {
+		return x.ToUsername
+	}
+	return ""
+}
+
+func (x *NotebookTransfer) GetCreatedAt() string {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return ""
+}
+
+type ListNotebookTransfersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNotebookTransfersRequest) Reset() {
+	*x = ListNotebookTransfersRequest{}
+	mi := &file_api_v1_notebook_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNotebookTransfersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNotebookTransfersRequest) ProtoMessage() {}
+
+func (x *ListNotebookTransfersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_notebook_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNotebookTransfersRequest.ProtoReflect.Descriptor instead.
+func (*ListNotebookTransfersRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{16}
+}
+
+type ListNotebookTransfersResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// incoming are requests to the caller; outgoing are the caller's own.
+	Incoming      []*NotebookTransfer `protobuf:"bytes,1,rep,name=incoming,proto3" json:"incoming,omitempty"`
+	Outgoing      []*NotebookTransfer `protobuf:"bytes,2,rep,name=outgoing,proto3" json:"outgoing,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNotebookTransfersResponse) Reset() {
+	*x = ListNotebookTransfersResponse{}
+	mi := &file_api_v1_notebook_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNotebookTransfersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNotebookTransfersResponse) ProtoMessage() {}
+
+func (x *ListNotebookTransfersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_notebook_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNotebookTransfersResponse.ProtoReflect.Descriptor instead.
+func (*ListNotebookTransfersResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ListNotebookTransfersResponse) GetIncoming() []*NotebookTransfer {
+	if x != nil {
+		return x.Incoming
+	}
+	return nil
+}
+
+func (x *ListNotebookTransfersResponse) GetOutgoing() []*NotebookTransfer {
+	if x != nil {
+		return x.Outgoing
+	}
+	return nil
+}
+
+type RespondNotebookTransferRequest struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	NotebookId string                 `protobuf:"bytes,1,opt,name=notebook_id,json=notebookId,proto3" json:"notebook_id,omitempty"`
+	// accept true makes the caller the owner; false declines the request.
+	Accept        bool `protobuf:"varint,2,opt,name=accept,proto3" json:"accept,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RespondNotebookTransferRequest) Reset() {
+	*x = RespondNotebookTransferRequest{}
+	mi := &file_api_v1_notebook_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RespondNotebookTransferRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RespondNotebookTransferRequest) ProtoMessage() {}
+
+func (x *RespondNotebookTransferRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_notebook_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RespondNotebookTransferRequest.ProtoReflect.Descriptor instead.
+func (*RespondNotebookTransferRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *RespondNotebookTransferRequest) GetNotebookId() string {
+	if x != nil {
+		return x.NotebookId
+	}
+	return ""
+}
+
+func (x *RespondNotebookTransferRequest) GetAccept() bool {
+	if x != nil {
+		return x.Accept
+	}
+	return false
+}
+
+type RespondNotebookTransferResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NotebookId    string                 `protobuf:"bytes,1,opt,name=notebook_id,json=notebookId,proto3" json:"notebook_id,omitempty"`
+	Accepted      bool                   `protobuf:"varint,2,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RespondNotebookTransferResponse) Reset() {
+	*x = RespondNotebookTransferResponse{}
+	mi := &file_api_v1_notebook_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RespondNotebookTransferResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RespondNotebookTransferResponse) ProtoMessage() {}
+
+func (x *RespondNotebookTransferResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_notebook_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RespondNotebookTransferResponse.ProtoReflect.Descriptor instead.
+func (*RespondNotebookTransferResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *RespondNotebookTransferResponse) GetNotebookId() string {
+	if x != nil {
+		return x.NotebookId
+	}
+	return ""
+}
+
+func (x *RespondNotebookTransferResponse) GetAccepted() bool {
+	if x != nil {
+		return x.Accepted
+	}
+	return false
+}
+
+type CancelNotebookTransferRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NotebookId    string                 `protobuf:"bytes,1,opt,name=notebook_id,json=notebookId,proto3" json:"notebook_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelNotebookTransferRequest) Reset() {
+	*x = CancelNotebookTransferRequest{}
+	mi := &file_api_v1_notebook_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelNotebookTransferRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelNotebookTransferRequest) ProtoMessage() {}
+
+func (x *CancelNotebookTransferRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_notebook_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelNotebookTransferRequest.ProtoReflect.Descriptor instead.
+func (*CancelNotebookTransferRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *CancelNotebookTransferRequest) GetNotebookId() string {
+	if x != nil {
+		return x.NotebookId
+	}
+	return ""
+}
+
+type CancelNotebookTransferResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NotebookId    string                 `protobuf:"bytes,1,opt,name=notebook_id,json=notebookId,proto3" json:"notebook_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelNotebookTransferResponse) Reset() {
+	*x = CancelNotebookTransferResponse{}
+	mi := &file_api_v1_notebook_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelNotebookTransferResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelNotebookTransferResponse) ProtoMessage() {}
+
+func (x *CancelNotebookTransferResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_notebook_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelNotebookTransferResponse.ProtoReflect.Descriptor instead.
+func (*CancelNotebookTransferResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *CancelNotebookTransferResponse) GetNotebookId() string {
+	if x != nil {
+		return x.NotebookId
+	}
+	return ""
+}
+
 type PullNotebookRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	NotebookId    string                 `protobuf:"bytes,1,opt,name=notebook_id,json=notebookId,proto3" json:"notebook_id,omitempty"`
@@ -989,7 +1476,7 @@ type PullNotebookRequest struct {
 
 func (x *PullNotebookRequest) Reset() {
 	*x = PullNotebookRequest{}
-	mi := &file_api_v1_notebook_proto_msgTypes[13]
+	mi := &file_api_v1_notebook_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1001,7 +1488,7 @@ func (x *PullNotebookRequest) String() string {
 func (*PullNotebookRequest) ProtoMessage() {}
 
 func (x *PullNotebookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[13]
+	mi := &file_api_v1_notebook_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1014,7 +1501,7 @@ func (x *PullNotebookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullNotebookRequest.ProtoReflect.Descriptor instead.
 func (*PullNotebookRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{13}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *PullNotebookRequest) GetNotebookId() string {
@@ -1034,7 +1521,7 @@ type PullNotebookResponse struct {
 
 func (x *PullNotebookResponse) Reset() {
 	*x = PullNotebookResponse{}
-	mi := &file_api_v1_notebook_proto_msgTypes[14]
+	mi := &file_api_v1_notebook_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1046,7 +1533,7 @@ func (x *PullNotebookResponse) String() string {
 func (*PullNotebookResponse) ProtoMessage() {}
 
 func (x *PullNotebookResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[14]
+	mi := &file_api_v1_notebook_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1059,7 +1546,7 @@ func (x *PullNotebookResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullNotebookResponse.ProtoReflect.Descriptor instead.
 func (*PullNotebookResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{14}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *PullNotebookResponse) GetFiles() []*NotebookFile {
@@ -1084,7 +1571,7 @@ type ListMyNotebooksRequest struct {
 
 func (x *ListMyNotebooksRequest) Reset() {
 	*x = ListMyNotebooksRequest{}
-	mi := &file_api_v1_notebook_proto_msgTypes[15]
+	mi := &file_api_v1_notebook_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1096,7 +1583,7 @@ func (x *ListMyNotebooksRequest) String() string {
 func (*ListMyNotebooksRequest) ProtoMessage() {}
 
 func (x *ListMyNotebooksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[15]
+	mi := &file_api_v1_notebook_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1109,7 +1596,7 @@ func (x *ListMyNotebooksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMyNotebooksRequest.ProtoReflect.Descriptor instead.
 func (*ListMyNotebooksRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{15}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{24}
 }
 
 type ListMyNotebooksResponse struct {
@@ -1121,7 +1608,7 @@ type ListMyNotebooksResponse struct {
 
 func (x *ListMyNotebooksResponse) Reset() {
 	*x = ListMyNotebooksResponse{}
-	mi := &file_api_v1_notebook_proto_msgTypes[16]
+	mi := &file_api_v1_notebook_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1133,7 +1620,7 @@ func (x *ListMyNotebooksResponse) String() string {
 func (*ListMyNotebooksResponse) ProtoMessage() {}
 
 func (x *ListMyNotebooksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[16]
+	mi := &file_api_v1_notebook_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1146,7 +1633,7 @@ func (x *ListMyNotebooksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMyNotebooksResponse.ProtoReflect.Descriptor instead.
 func (*ListMyNotebooksResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{16}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListMyNotebooksResponse) GetNotebooks() []*ListMyNotebooksResponse_Entry {
@@ -1165,7 +1652,7 @@ type GetNotebookDetailRequest struct {
 
 func (x *GetNotebookDetailRequest) Reset() {
 	*x = GetNotebookDetailRequest{}
-	mi := &file_api_v1_notebook_proto_msgTypes[17]
+	mi := &file_api_v1_notebook_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1177,7 +1664,7 @@ func (x *GetNotebookDetailRequest) String() string {
 func (*GetNotebookDetailRequest) ProtoMessage() {}
 
 func (x *GetNotebookDetailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[17]
+	mi := &file_api_v1_notebook_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1190,7 +1677,7 @@ func (x *GetNotebookDetailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNotebookDetailRequest.ProtoReflect.Descriptor instead.
 func (*GetNotebookDetailRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{17}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetNotebookDetailRequest) GetNotebookId() string {
@@ -1219,7 +1706,7 @@ type GetNotebookDetailResponse struct {
 
 func (x *GetNotebookDetailResponse) Reset() {
 	*x = GetNotebookDetailResponse{}
-	mi := &file_api_v1_notebook_proto_msgTypes[18]
+	mi := &file_api_v1_notebook_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1231,7 +1718,7 @@ func (x *GetNotebookDetailResponse) String() string {
 func (*GetNotebookDetailResponse) ProtoMessage() {}
 
 func (x *GetNotebookDetailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[18]
+	mi := &file_api_v1_notebook_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1244,7 +1731,7 @@ func (x *GetNotebookDetailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNotebookDetailResponse.ProtoReflect.Descriptor instead.
 func (*GetNotebookDetailResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{18}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *GetNotebookDetailResponse) GetNotebookId() string {
@@ -1311,7 +1798,7 @@ type NotebookSource struct {
 
 func (x *NotebookSource) Reset() {
 	*x = NotebookSource{}
-	mi := &file_api_v1_notebook_proto_msgTypes[19]
+	mi := &file_api_v1_notebook_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1323,7 +1810,7 @@ func (x *NotebookSource) String() string {
 func (*NotebookSource) ProtoMessage() {}
 
 func (x *NotebookSource) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[19]
+	mi := &file_api_v1_notebook_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1336,7 +1823,7 @@ func (x *NotebookSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotebookSource.ProtoReflect.Descriptor instead.
 func (*NotebookSource) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{19}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *NotebookSource) GetId() string {
@@ -1390,7 +1877,7 @@ type Attribution struct {
 
 func (x *Attribution) Reset() {
 	*x = Attribution{}
-	mi := &file_api_v1_notebook_proto_msgTypes[20]
+	mi := &file_api_v1_notebook_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1402,7 +1889,7 @@ func (x *Attribution) String() string {
 func (*Attribution) ProtoMessage() {}
 
 func (x *Attribution) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[20]
+	mi := &file_api_v1_notebook_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1415,7 +1902,7 @@ func (x *Attribution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Attribution.ProtoReflect.Descriptor instead.
 func (*Attribution) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{20}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Attribution) GetSourceId() string {
@@ -1459,7 +1946,7 @@ type NotebookExample struct {
 
 func (x *NotebookExample) Reset() {
 	*x = NotebookExample{}
-	mi := &file_api_v1_notebook_proto_msgTypes[21]
+	mi := &file_api_v1_notebook_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1471,7 +1958,7 @@ func (x *NotebookExample) String() string {
 func (*NotebookExample) ProtoMessage() {}
 
 func (x *NotebookExample) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[21]
+	mi := &file_api_v1_notebook_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1484,7 +1971,7 @@ func (x *NotebookExample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotebookExample.ProtoReflect.Descriptor instead.
 func (*NotebookExample) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{21}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *NotebookExample) GetText() string {
@@ -1520,7 +2007,7 @@ type StoryEntry struct {
 
 func (x *StoryEntry) Reset() {
 	*x = StoryEntry{}
-	mi := &file_api_v1_notebook_proto_msgTypes[22]
+	mi := &file_api_v1_notebook_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1532,7 +2019,7 @@ func (x *StoryEntry) String() string {
 func (*StoryEntry) ProtoMessage() {}
 
 func (x *StoryEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[22]
+	mi := &file_api_v1_notebook_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1545,7 +2032,7 @@ func (x *StoryEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoryEntry.ProtoReflect.Descriptor instead.
 func (*StoryEntry) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{22}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *StoryEntry) GetEvent() string {
@@ -1587,7 +2074,7 @@ type StoryMetadata struct {
 
 func (x *StoryMetadata) Reset() {
 	*x = StoryMetadata{}
-	mi := &file_api_v1_notebook_proto_msgTypes[23]
+	mi := &file_api_v1_notebook_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1599,7 +2086,7 @@ func (x *StoryMetadata) String() string {
 func (*StoryMetadata) ProtoMessage() {}
 
 func (x *StoryMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[23]
+	mi := &file_api_v1_notebook_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1612,7 +2099,7 @@ func (x *StoryMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoryMetadata.ProtoReflect.Descriptor instead.
 func (*StoryMetadata) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{23}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *StoryMetadata) GetSeries() string {
@@ -1648,7 +2135,7 @@ type StoryScene struct {
 
 func (x *StoryScene) Reset() {
 	*x = StoryScene{}
-	mi := &file_api_v1_notebook_proto_msgTypes[24]
+	mi := &file_api_v1_notebook_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1660,7 +2147,7 @@ func (x *StoryScene) String() string {
 func (*StoryScene) ProtoMessage() {}
 
 func (x *StoryScene) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[24]
+	mi := &file_api_v1_notebook_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1673,7 +2160,7 @@ func (x *StoryScene) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoryScene.ProtoReflect.Descriptor instead.
 func (*StoryScene) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{24}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *StoryScene) GetTitle() string {
@@ -1714,7 +2201,7 @@ type Conversation struct {
 
 func (x *Conversation) Reset() {
 	*x = Conversation{}
-	mi := &file_api_v1_notebook_proto_msgTypes[25]
+	mi := &file_api_v1_notebook_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1726,7 +2213,7 @@ func (x *Conversation) String() string {
 func (*Conversation) ProtoMessage() {}
 
 func (x *Conversation) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[25]
+	mi := &file_api_v1_notebook_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1739,7 +2226,7 @@ func (x *Conversation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Conversation.ProtoReflect.Descriptor instead.
 func (*Conversation) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{25}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *Conversation) GetSpeaker() string {
@@ -1804,7 +2291,7 @@ type NotebookWord struct {
 
 func (x *NotebookWord) Reset() {
 	*x = NotebookWord{}
-	mi := &file_api_v1_notebook_proto_msgTypes[26]
+	mi := &file_api_v1_notebook_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1816,7 +2303,7 @@ func (x *NotebookWord) String() string {
 func (*NotebookWord) ProtoMessage() {}
 
 func (x *NotebookWord) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[26]
+	mi := &file_api_v1_notebook_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1829,7 +2316,7 @@ func (x *NotebookWord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotebookWord.ProtoReflect.Descriptor instead.
 func (*NotebookWord) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{26}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *NotebookWord) GetExpression() string {
@@ -1986,7 +2473,7 @@ type LearningLogEntry struct {
 
 func (x *LearningLogEntry) Reset() {
 	*x = LearningLogEntry{}
-	mi := &file_api_v1_notebook_proto_msgTypes[27]
+	mi := &file_api_v1_notebook_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1998,7 +2485,7 @@ func (x *LearningLogEntry) String() string {
 func (*LearningLogEntry) ProtoMessage() {}
 
 func (x *LearningLogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[27]
+	mi := &file_api_v1_notebook_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2011,7 +2498,7 @@ func (x *LearningLogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LearningLogEntry.ProtoReflect.Descriptor instead.
 func (*LearningLogEntry) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{27}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *LearningLogEntry) GetStatus() string {
@@ -2065,7 +2552,7 @@ type ExportNotebookPDFRequest struct {
 
 func (x *ExportNotebookPDFRequest) Reset() {
 	*x = ExportNotebookPDFRequest{}
-	mi := &file_api_v1_notebook_proto_msgTypes[28]
+	mi := &file_api_v1_notebook_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2077,7 +2564,7 @@ func (x *ExportNotebookPDFRequest) String() string {
 func (*ExportNotebookPDFRequest) ProtoMessage() {}
 
 func (x *ExportNotebookPDFRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[28]
+	mi := &file_api_v1_notebook_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2090,7 +2577,7 @@ func (x *ExportNotebookPDFRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportNotebookPDFRequest.ProtoReflect.Descriptor instead.
 func (*ExportNotebookPDFRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{28}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ExportNotebookPDFRequest) GetNotebookId() string {
@@ -2110,7 +2597,7 @@ type ExportNotebookPDFResponse struct {
 
 func (x *ExportNotebookPDFResponse) Reset() {
 	*x = ExportNotebookPDFResponse{}
-	mi := &file_api_v1_notebook_proto_msgTypes[29]
+	mi := &file_api_v1_notebook_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2122,7 +2609,7 @@ func (x *ExportNotebookPDFResponse) String() string {
 func (*ExportNotebookPDFResponse) ProtoMessage() {}
 
 func (x *ExportNotebookPDFResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[29]
+	mi := &file_api_v1_notebook_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2135,7 +2622,7 @@ func (x *ExportNotebookPDFResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportNotebookPDFResponse.ProtoReflect.Descriptor instead.
 func (*ExportNotebookPDFResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{29}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ExportNotebookPDFResponse) GetPdfContent() []byte {
@@ -2163,7 +2650,7 @@ type LookupWordRequest struct {
 
 func (x *LookupWordRequest) Reset() {
 	*x = LookupWordRequest{}
-	mi := &file_api_v1_notebook_proto_msgTypes[30]
+	mi := &file_api_v1_notebook_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2175,7 +2662,7 @@ func (x *LookupWordRequest) String() string {
 func (*LookupWordRequest) ProtoMessage() {}
 
 func (x *LookupWordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[30]
+	mi := &file_api_v1_notebook_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2188,7 +2675,7 @@ func (x *LookupWordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupWordRequest.ProtoReflect.Descriptor instead.
 func (*LookupWordRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{30}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *LookupWordRequest) GetWord() string {
@@ -2227,7 +2714,7 @@ type WordDefinition struct {
 
 func (x *WordDefinition) Reset() {
 	*x = WordDefinition{}
-	mi := &file_api_v1_notebook_proto_msgTypes[31]
+	mi := &file_api_v1_notebook_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2239,7 +2726,7 @@ func (x *WordDefinition) String() string {
 func (*WordDefinition) ProtoMessage() {}
 
 func (x *WordDefinition) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[31]
+	mi := &file_api_v1_notebook_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2252,7 +2739,7 @@ func (x *WordDefinition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WordDefinition.ProtoReflect.Descriptor instead.
 func (*WordDefinition) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{31}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *WordDefinition) GetPartOfSpeech() string {
@@ -2318,7 +2805,7 @@ type MeaningSuggestion struct {
 
 func (x *MeaningSuggestion) Reset() {
 	*x = MeaningSuggestion{}
-	mi := &file_api_v1_notebook_proto_msgTypes[32]
+	mi := &file_api_v1_notebook_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2330,7 +2817,7 @@ func (x *MeaningSuggestion) String() string {
 func (*MeaningSuggestion) ProtoMessage() {}
 
 func (x *MeaningSuggestion) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[32]
+	mi := &file_api_v1_notebook_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2343,7 +2830,7 @@ func (x *MeaningSuggestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeaningSuggestion.ProtoReflect.Descriptor instead.
 func (*MeaningSuggestion) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{32}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *MeaningSuggestion) GetMeaning() string {
@@ -2374,7 +2861,7 @@ type LookupWordResponse struct {
 
 func (x *LookupWordResponse) Reset() {
 	*x = LookupWordResponse{}
-	mi := &file_api_v1_notebook_proto_msgTypes[33]
+	mi := &file_api_v1_notebook_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2386,7 +2873,7 @@ func (x *LookupWordResponse) String() string {
 func (*LookupWordResponse) ProtoMessage() {}
 
 func (x *LookupWordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[33]
+	mi := &file_api_v1_notebook_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2399,7 +2886,7 @@ func (x *LookupWordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupWordResponse.ProtoReflect.Descriptor instead.
 func (*LookupWordResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{33}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *LookupWordResponse) GetWord() string {
@@ -2445,7 +2932,7 @@ type RegisterDefinitionRequest struct {
 
 func (x *RegisterDefinitionRequest) Reset() {
 	*x = RegisterDefinitionRequest{}
-	mi := &file_api_v1_notebook_proto_msgTypes[34]
+	mi := &file_api_v1_notebook_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2457,7 +2944,7 @@ func (x *RegisterDefinitionRequest) String() string {
 func (*RegisterDefinitionRequest) ProtoMessage() {}
 
 func (x *RegisterDefinitionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[34]
+	mi := &file_api_v1_notebook_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2470,7 +2957,7 @@ func (x *RegisterDefinitionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterDefinitionRequest.ProtoReflect.Descriptor instead.
 func (*RegisterDefinitionRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{34}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *RegisterDefinitionRequest) GetNotebookId() string {
@@ -2530,7 +3017,7 @@ type RegisterDefinitionResponse struct {
 
 func (x *RegisterDefinitionResponse) Reset() {
 	*x = RegisterDefinitionResponse{}
-	mi := &file_api_v1_notebook_proto_msgTypes[35]
+	mi := &file_api_v1_notebook_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2542,7 +3029,7 @@ func (x *RegisterDefinitionResponse) String() string {
 func (*RegisterDefinitionResponse) ProtoMessage() {}
 
 func (x *RegisterDefinitionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[35]
+	mi := &file_api_v1_notebook_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2555,7 +3042,7 @@ func (x *RegisterDefinitionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterDefinitionResponse.ProtoReflect.Descriptor instead.
 func (*RegisterDefinitionResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{35}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{44}
 }
 
 type DeleteDefinitionRequest struct {
@@ -2570,7 +3057,7 @@ type DeleteDefinitionRequest struct {
 
 func (x *DeleteDefinitionRequest) Reset() {
 	*x = DeleteDefinitionRequest{}
-	mi := &file_api_v1_notebook_proto_msgTypes[36]
+	mi := &file_api_v1_notebook_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2582,7 +3069,7 @@ func (x *DeleteDefinitionRequest) String() string {
 func (*DeleteDefinitionRequest) ProtoMessage() {}
 
 func (x *DeleteDefinitionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[36]
+	mi := &file_api_v1_notebook_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2595,7 +3082,7 @@ func (x *DeleteDefinitionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDefinitionRequest.ProtoReflect.Descriptor instead.
 func (*DeleteDefinitionRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{36}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *DeleteDefinitionRequest) GetNotebookId() string {
@@ -2634,7 +3121,7 @@ type DeleteDefinitionResponse struct {
 
 func (x *DeleteDefinitionResponse) Reset() {
 	*x = DeleteDefinitionResponse{}
-	mi := &file_api_v1_notebook_proto_msgTypes[37]
+	mi := &file_api_v1_notebook_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2646,7 +3133,7 @@ func (x *DeleteDefinitionResponse) String() string {
 func (*DeleteDefinitionResponse) ProtoMessage() {}
 
 func (x *DeleteDefinitionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[37]
+	mi := &file_api_v1_notebook_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2659,7 +3146,7 @@ func (x *DeleteDefinitionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDefinitionResponse.ProtoReflect.Descriptor instead.
 func (*DeleteDefinitionResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{37}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{46}
 }
 
 // EtymologyOriginForm is one inflectional / morphological variant of a
@@ -2676,7 +3163,7 @@ type EtymologyOriginForm struct {
 
 func (x *EtymologyOriginForm) Reset() {
 	*x = EtymologyOriginForm{}
-	mi := &file_api_v1_notebook_proto_msgTypes[38]
+	mi := &file_api_v1_notebook_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2688,7 +3175,7 @@ func (x *EtymologyOriginForm) String() string {
 func (*EtymologyOriginForm) ProtoMessage() {}
 
 func (x *EtymologyOriginForm) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[38]
+	mi := &file_api_v1_notebook_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2701,7 +3188,7 @@ func (x *EtymologyOriginForm) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EtymologyOriginForm.ProtoReflect.Descriptor instead.
 func (*EtymologyOriginForm) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{38}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *EtymologyOriginForm) GetForm() string {
@@ -2761,7 +3248,7 @@ type EtymologyOriginPart struct {
 
 func (x *EtymologyOriginPart) Reset() {
 	*x = EtymologyOriginPart{}
-	mi := &file_api_v1_notebook_proto_msgTypes[39]
+	mi := &file_api_v1_notebook_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2773,7 +3260,7 @@ func (x *EtymologyOriginPart) String() string {
 func (*EtymologyOriginPart) ProtoMessage() {}
 
 func (x *EtymologyOriginPart) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[39]
+	mi := &file_api_v1_notebook_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2786,7 +3273,7 @@ func (x *EtymologyOriginPart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EtymologyOriginPart.ProtoReflect.Descriptor instead.
 func (*EtymologyOriginPart) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{39}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *EtymologyOriginPart) GetOrigin() string {
@@ -2892,7 +3379,7 @@ type EtymologyDefinition struct {
 
 func (x *EtymologyDefinition) Reset() {
 	*x = EtymologyDefinition{}
-	mi := &file_api_v1_notebook_proto_msgTypes[40]
+	mi := &file_api_v1_notebook_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2904,7 +3391,7 @@ func (x *EtymologyDefinition) String() string {
 func (*EtymologyDefinition) ProtoMessage() {}
 
 func (x *EtymologyDefinition) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[40]
+	mi := &file_api_v1_notebook_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2917,7 +3404,7 @@ func (x *EtymologyDefinition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EtymologyDefinition.ProtoReflect.Descriptor instead.
 func (*EtymologyDefinition) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{40}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *EtymologyDefinition) GetExpression() string {
@@ -3021,7 +3508,7 @@ type EtymologyMeaningGroup struct {
 
 func (x *EtymologyMeaningGroup) Reset() {
 	*x = EtymologyMeaningGroup{}
-	mi := &file_api_v1_notebook_proto_msgTypes[41]
+	mi := &file_api_v1_notebook_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3033,7 +3520,7 @@ func (x *EtymologyMeaningGroup) String() string {
 func (*EtymologyMeaningGroup) ProtoMessage() {}
 
 func (x *EtymologyMeaningGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[41]
+	mi := &file_api_v1_notebook_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3046,7 +3533,7 @@ func (x *EtymologyMeaningGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EtymologyMeaningGroup.ProtoReflect.Descriptor instead.
 func (*EtymologyMeaningGroup) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{41}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *EtymologyMeaningGroup) GetMeaning() string {
@@ -3072,7 +3559,7 @@ type GetEtymologyNotebookRequest struct {
 
 func (x *GetEtymologyNotebookRequest) Reset() {
 	*x = GetEtymologyNotebookRequest{}
-	mi := &file_api_v1_notebook_proto_msgTypes[42]
+	mi := &file_api_v1_notebook_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3084,7 +3571,7 @@ func (x *GetEtymologyNotebookRequest) String() string {
 func (*GetEtymologyNotebookRequest) ProtoMessage() {}
 
 func (x *GetEtymologyNotebookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[42]
+	mi := &file_api_v1_notebook_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3097,7 +3584,7 @@ func (x *GetEtymologyNotebookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEtymologyNotebookRequest.ProtoReflect.Descriptor instead.
 func (*GetEtymologyNotebookRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{42}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *GetEtymologyNotebookRequest) GetNotebookId() string {
@@ -3119,7 +3606,7 @@ type SemanticConceptMember struct {
 
 func (x *SemanticConceptMember) Reset() {
 	*x = SemanticConceptMember{}
-	mi := &file_api_v1_notebook_proto_msgTypes[43]
+	mi := &file_api_v1_notebook_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3131,7 +3618,7 @@ func (x *SemanticConceptMember) String() string {
 func (*SemanticConceptMember) ProtoMessage() {}
 
 func (x *SemanticConceptMember) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[43]
+	mi := &file_api_v1_notebook_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3144,7 +3631,7 @@ func (x *SemanticConceptMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SemanticConceptMember.ProtoReflect.Descriptor instead.
 func (*SemanticConceptMember) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{43}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *SemanticConceptMember) GetOrigin() *EtymologyOriginPart {
@@ -3176,7 +3663,7 @@ type ConceptRelation struct {
 
 func (x *ConceptRelation) Reset() {
 	*x = ConceptRelation{}
-	mi := &file_api_v1_notebook_proto_msgTypes[44]
+	mi := &file_api_v1_notebook_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3188,7 +3675,7 @@ func (x *ConceptRelation) String() string {
 func (*ConceptRelation) ProtoMessage() {}
 
 func (x *ConceptRelation) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[44]
+	mi := &file_api_v1_notebook_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3201,7 +3688,7 @@ func (x *ConceptRelation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConceptRelation.ProtoReflect.Descriptor instead.
 func (*ConceptRelation) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{44}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ConceptRelation) GetType() string {
@@ -3248,7 +3735,7 @@ type SemanticConcept struct {
 
 func (x *SemanticConcept) Reset() {
 	*x = SemanticConcept{}
-	mi := &file_api_v1_notebook_proto_msgTypes[45]
+	mi := &file_api_v1_notebook_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3260,7 +3747,7 @@ func (x *SemanticConcept) String() string {
 func (*SemanticConcept) ProtoMessage() {}
 
 func (x *SemanticConcept) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[45]
+	mi := &file_api_v1_notebook_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3273,7 +3760,7 @@ func (x *SemanticConcept) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SemanticConcept.ProtoReflect.Descriptor instead.
 func (*SemanticConcept) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{45}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *SemanticConcept) GetNotebookId() string {
@@ -3336,7 +3823,7 @@ type GetEtymologyNotebookResponse struct {
 
 func (x *GetEtymologyNotebookResponse) Reset() {
 	*x = GetEtymologyNotebookResponse{}
-	mi := &file_api_v1_notebook_proto_msgTypes[46]
+	mi := &file_api_v1_notebook_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3348,7 +3835,7 @@ func (x *GetEtymologyNotebookResponse) String() string {
 func (*GetEtymologyNotebookResponse) ProtoMessage() {}
 
 func (x *GetEtymologyNotebookResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[46]
+	mi := &file_api_v1_notebook_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3361,7 +3848,7 @@ func (x *GetEtymologyNotebookResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEtymologyNotebookResponse.ProtoReflect.Descriptor instead.
 func (*GetEtymologyNotebookResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{46}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *GetEtymologyNotebookResponse) GetOrigins() []*EtymologyOriginPart {
@@ -3441,7 +3928,7 @@ type ListMyNotebooksResponse_Entry struct {
 
 func (x *ListMyNotebooksResponse_Entry) Reset() {
 	*x = ListMyNotebooksResponse_Entry{}
-	mi := &file_api_v1_notebook_proto_msgTypes[48]
+	mi := &file_api_v1_notebook_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3453,7 +3940,7 @@ func (x *ListMyNotebooksResponse_Entry) String() string {
 func (*ListMyNotebooksResponse_Entry) ProtoMessage() {}
 
 func (x *ListMyNotebooksResponse_Entry) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_notebook_proto_msgTypes[48]
+	mi := &file_api_v1_notebook_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3466,7 +3953,7 @@ func (x *ListMyNotebooksResponse_Entry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMyNotebooksResponse_Entry.ProtoReflect.Descriptor instead.
 func (*ListMyNotebooksResponse_Entry) Descriptor() ([]byte, []int) {
-	return file_api_v1_notebook_proto_rawDescGZIP(), []int{16, 0}
+	return file_api_v1_notebook_proto_rawDescGZIP(), []int{25, 0}
 }
 
 func (x *ListMyNotebooksResponse_Entry) GetNotebookId() string {
@@ -3589,7 +4076,46 @@ const file_api_v1_notebook_proto_rawDesc = "" +
 	"notebookId\x12\x1e\n" +
 	"\n" +
 	"visibility\x18\x02 \x01(\tR\n" +
-	"visibility\"?\n" +
+	"visibility\"v\n" +
+	"\x17TransferNotebookRequest\x12\x1f\n" +
+	"\vnotebook_id\x18\x01 \x01(\tR\n" +
+	"notebookId\x12\x1f\n" +
+	"\vto_username\x18\x02 \x01(\tR\n" +
+	"toUsername\x12\x19\n" +
+	"\bto_admin\x18\x03 \x01(\bR\atoAdmin\"~\n" +
+	"\x18TransferNotebookResponse\x12\x1f\n" +
+	"\vnotebook_id\x18\x01 \x01(\tR\n" +
+	"notebookId\x12\x1f\n" +
+	"\vto_username\x18\x02 \x01(\tR\n" +
+	"toUsername\x12 \n" +
+	"\vtransferred\x18\x03 \x01(\bR\vtransferred\"\xbd\x01\n" +
+	"\x10NotebookTransfer\x12\x1f\n" +
+	"\vnotebook_id\x18\x01 \x01(\tR\n" +
+	"notebookId\x12#\n" +
+	"\rnotebook_name\x18\x02 \x01(\tR\fnotebookName\x12#\n" +
+	"\rfrom_username\x18\x03 \x01(\tR\ffromUsername\x12\x1f\n" +
+	"\vto_username\x18\x04 \x01(\tR\n" +
+	"toUsername\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\x05 \x01(\tR\tcreatedAt\"\x1e\n" +
+	"\x1cListNotebookTransfersRequest\"\x8b\x01\n" +
+	"\x1dListNotebookTransfersResponse\x124\n" +
+	"\bincoming\x18\x01 \x03(\v2\x18.api.v1.NotebookTransferR\bincoming\x124\n" +
+	"\boutgoing\x18\x02 \x03(\v2\x18.api.v1.NotebookTransferR\boutgoing\"Y\n" +
+	"\x1eRespondNotebookTransferRequest\x12\x1f\n" +
+	"\vnotebook_id\x18\x01 \x01(\tR\n" +
+	"notebookId\x12\x16\n" +
+	"\x06accept\x18\x02 \x01(\bR\x06accept\"^\n" +
+	"\x1fRespondNotebookTransferResponse\x12\x1f\n" +
+	"\vnotebook_id\x18\x01 \x01(\tR\n" +
+	"notebookId\x12\x1a\n" +
+	"\baccepted\x18\x02 \x01(\bR\baccepted\"@\n" +
+	"\x1dCancelNotebookTransferRequest\x12\x1f\n" +
+	"\vnotebook_id\x18\x01 \x01(\tR\n" +
+	"notebookId\"A\n" +
+	"\x1eCancelNotebookTransferResponse\x12\x1f\n" +
+	"\vnotebook_id\x18\x01 \x01(\tR\n" +
+	"notebookId\"?\n" +
 	"\x13PullNotebookRequest\x12(\n" +
 	"\vnotebook_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\n" +
 	"notebookId\"e\n" +
@@ -3837,7 +4363,7 @@ const file_api_v1_notebook_proto_rawDesc = "" +
 	"\x16PUSH_MATCH_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16PUSH_MATCH_EXPLICIT_ID\x10\x01\x12\x1a\n" +
 	"\x16PUSH_MATCH_DECLARED_ID\x10\x02\x12\x1b\n" +
-	"\x17PUSH_MATCH_DISPLAY_NAME\x10\x032\xcf\b\n" +
+	"\x17PUSH_MATCH_DISPLAY_NAME\x10\x032\xe1\v\n" +
 	"\x0fNotebookService\x12X\n" +
 	"\x11GetNotebookDetail\x12 .api.v1.GetNotebookDetailRequest\x1a!.api.v1.GetNotebookDetailResponse\x12X\n" +
 	"\x11ExportNotebookPDF\x12 .api.v1.ExportNotebookPDFRequest\x1a!.api.v1.ExportNotebookPDFResponse\x12C\n" +
@@ -3850,7 +4376,11 @@ const file_api_v1_notebook_proto_rawDesc = "" +
 	"\fPullNotebook\x12\x1b.api.v1.PullNotebookRequest\x1a\x1c.api.v1.PullNotebookResponse\x12R\n" +
 	"\x0fListMyNotebooks\x12\x1e.api.v1.ListMyNotebooksRequest\x1a\x1f.api.v1.ListMyNotebooksResponse\x12O\n" +
 	"\x0eDeleteNotebook\x12\x1d.api.v1.DeleteNotebookRequest\x1a\x1e.api.v1.DeleteNotebookResponse\x12d\n" +
-	"\x15SetNotebookVisibility\x12$.api.v1.SetNotebookVisibilityRequest\x1a%.api.v1.SetNotebookVisibilityResponse\x12F\n" +
+	"\x15SetNotebookVisibility\x12$.api.v1.SetNotebookVisibilityRequest\x1a%.api.v1.SetNotebookVisibilityResponse\x12U\n" +
+	"\x10TransferNotebook\x12\x1f.api.v1.TransferNotebookRequest\x1a .api.v1.TransferNotebookResponse\x12d\n" +
+	"\x15ListNotebookTransfers\x12$.api.v1.ListNotebookTransfersRequest\x1a%.api.v1.ListNotebookTransfersResponse\x12j\n" +
+	"\x17RespondNotebookTransfer\x12&.api.v1.RespondNotebookTransferRequest\x1a'.api.v1.RespondNotebookTransferResponse\x12g\n" +
+	"\x16CancelNotebookTransfer\x12%.api.v1.CancelNotebookTransferRequest\x1a&.api.v1.CancelNotebookTransferResponse\x12F\n" +
 	"\vSearchBooks\x12\x1a.api.v1.SearchBooksRequest\x1a\x1b.api.v1.SearchBooksResponse\x12C\n" +
 	"\n" +
 	"ImportBook\x12\x19.api.v1.ImportBookRequest\x1a\x1a.api.v1.ImportBookResponseB8Z6github.com/at-ishikawa/langner/gen-protos/api/v1;apiv1b\x06proto3"
@@ -3868,132 +4398,151 @@ func file_api_v1_notebook_proto_rawDescGZIP() []byte {
 }
 
 var file_api_v1_notebook_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_api_v1_notebook_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
+var file_api_v1_notebook_proto_msgTypes = make([]protoimpl.MessageInfo, 61)
 var file_api_v1_notebook_proto_goTypes = []any{
-	(PushAction)(0),                       // 0: api.v1.PushAction
-	(PushMatch)(0),                        // 1: api.v1.PushMatch
-	(*SearchBooksRequest)(nil),            // 2: api.v1.SearchBooksRequest
-	(*BookResult)(nil),                    // 3: api.v1.BookResult
-	(*SearchBooksResponse)(nil),           // 4: api.v1.SearchBooksResponse
-	(*ImportBookRequest)(nil),             // 5: api.v1.ImportBookRequest
-	(*ImportBookResponse)(nil),            // 6: api.v1.ImportBookResponse
-	(*NotebookFile)(nil),                  // 7: api.v1.NotebookFile
-	(*PushNotebookRequest)(nil),           // 8: api.v1.PushNotebookRequest
-	(*PushNotebookResponse)(nil),          // 9: api.v1.PushNotebookResponse
-	(*PushChange)(nil),                    // 10: api.v1.PushChange
-	(*DeleteNotebookRequest)(nil),         // 11: api.v1.DeleteNotebookRequest
-	(*DeleteNotebookResponse)(nil),        // 12: api.v1.DeleteNotebookResponse
-	(*SetNotebookVisibilityRequest)(nil),  // 13: api.v1.SetNotebookVisibilityRequest
-	(*SetNotebookVisibilityResponse)(nil), // 14: api.v1.SetNotebookVisibilityResponse
-	(*PullNotebookRequest)(nil),           // 15: api.v1.PullNotebookRequest
-	(*PullNotebookResponse)(nil),          // 16: api.v1.PullNotebookResponse
-	(*ListMyNotebooksRequest)(nil),        // 17: api.v1.ListMyNotebooksRequest
-	(*ListMyNotebooksResponse)(nil),       // 18: api.v1.ListMyNotebooksResponse
-	(*GetNotebookDetailRequest)(nil),      // 19: api.v1.GetNotebookDetailRequest
-	(*GetNotebookDetailResponse)(nil),     // 20: api.v1.GetNotebookDetailResponse
-	(*NotebookSource)(nil),                // 21: api.v1.NotebookSource
-	(*Attribution)(nil),                   // 22: api.v1.Attribution
-	(*NotebookExample)(nil),               // 23: api.v1.NotebookExample
-	(*StoryEntry)(nil),                    // 24: api.v1.StoryEntry
-	(*StoryMetadata)(nil),                 // 25: api.v1.StoryMetadata
-	(*StoryScene)(nil),                    // 26: api.v1.StoryScene
-	(*Conversation)(nil),                  // 27: api.v1.Conversation
-	(*NotebookWord)(nil),                  // 28: api.v1.NotebookWord
-	(*LearningLogEntry)(nil),              // 29: api.v1.LearningLogEntry
-	(*ExportNotebookPDFRequest)(nil),      // 30: api.v1.ExportNotebookPDFRequest
-	(*ExportNotebookPDFResponse)(nil),     // 31: api.v1.ExportNotebookPDFResponse
-	(*LookupWordRequest)(nil),             // 32: api.v1.LookupWordRequest
-	(*WordDefinition)(nil),                // 33: api.v1.WordDefinition
-	(*MeaningSuggestion)(nil),             // 34: api.v1.MeaningSuggestion
-	(*LookupWordResponse)(nil),            // 35: api.v1.LookupWordResponse
-	(*RegisterDefinitionRequest)(nil),     // 36: api.v1.RegisterDefinitionRequest
-	(*RegisterDefinitionResponse)(nil),    // 37: api.v1.RegisterDefinitionResponse
-	(*DeleteDefinitionRequest)(nil),       // 38: api.v1.DeleteDefinitionRequest
-	(*DeleteDefinitionResponse)(nil),      // 39: api.v1.DeleteDefinitionResponse
-	(*EtymologyOriginForm)(nil),           // 40: api.v1.EtymologyOriginForm
-	(*EtymologyOriginPart)(nil),           // 41: api.v1.EtymologyOriginPart
-	(*EtymologyDefinition)(nil),           // 42: api.v1.EtymologyDefinition
-	(*EtymologyMeaningGroup)(nil),         // 43: api.v1.EtymologyMeaningGroup
-	(*GetEtymologyNotebookRequest)(nil),   // 44: api.v1.GetEtymologyNotebookRequest
-	(*SemanticConceptMember)(nil),         // 45: api.v1.SemanticConceptMember
-	(*ConceptRelation)(nil),               // 46: api.v1.ConceptRelation
-	(*SemanticConcept)(nil),               // 47: api.v1.SemanticConcept
-	(*GetEtymologyNotebookResponse)(nil),  // 48: api.v1.GetEtymologyNotebookResponse
-	nil,                                   // 49: api.v1.PushNotebookResponse.ImportedRowsEntry
-	(*ListMyNotebooksResponse_Entry)(nil), // 50: api.v1.ListMyNotebooksResponse.Entry
-	nil,                                   // 51: api.v1.NotebookWord.FieldSourcesEntry
-	nil,                                   // 52: api.v1.EtymologyOriginPart.FieldSourcesEntry
-	nil,                                   // 53: api.v1.EtymologyDefinition.FieldSourcesEntry
+	(PushAction)(0),                         // 0: api.v1.PushAction
+	(PushMatch)(0),                          // 1: api.v1.PushMatch
+	(*SearchBooksRequest)(nil),              // 2: api.v1.SearchBooksRequest
+	(*BookResult)(nil),                      // 3: api.v1.BookResult
+	(*SearchBooksResponse)(nil),             // 4: api.v1.SearchBooksResponse
+	(*ImportBookRequest)(nil),               // 5: api.v1.ImportBookRequest
+	(*ImportBookResponse)(nil),              // 6: api.v1.ImportBookResponse
+	(*NotebookFile)(nil),                    // 7: api.v1.NotebookFile
+	(*PushNotebookRequest)(nil),             // 8: api.v1.PushNotebookRequest
+	(*PushNotebookResponse)(nil),            // 9: api.v1.PushNotebookResponse
+	(*PushChange)(nil),                      // 10: api.v1.PushChange
+	(*DeleteNotebookRequest)(nil),           // 11: api.v1.DeleteNotebookRequest
+	(*DeleteNotebookResponse)(nil),          // 12: api.v1.DeleteNotebookResponse
+	(*SetNotebookVisibilityRequest)(nil),    // 13: api.v1.SetNotebookVisibilityRequest
+	(*SetNotebookVisibilityResponse)(nil),   // 14: api.v1.SetNotebookVisibilityResponse
+	(*TransferNotebookRequest)(nil),         // 15: api.v1.TransferNotebookRequest
+	(*TransferNotebookResponse)(nil),        // 16: api.v1.TransferNotebookResponse
+	(*NotebookTransfer)(nil),                // 17: api.v1.NotebookTransfer
+	(*ListNotebookTransfersRequest)(nil),    // 18: api.v1.ListNotebookTransfersRequest
+	(*ListNotebookTransfersResponse)(nil),   // 19: api.v1.ListNotebookTransfersResponse
+	(*RespondNotebookTransferRequest)(nil),  // 20: api.v1.RespondNotebookTransferRequest
+	(*RespondNotebookTransferResponse)(nil), // 21: api.v1.RespondNotebookTransferResponse
+	(*CancelNotebookTransferRequest)(nil),   // 22: api.v1.CancelNotebookTransferRequest
+	(*CancelNotebookTransferResponse)(nil),  // 23: api.v1.CancelNotebookTransferResponse
+	(*PullNotebookRequest)(nil),             // 24: api.v1.PullNotebookRequest
+	(*PullNotebookResponse)(nil),            // 25: api.v1.PullNotebookResponse
+	(*ListMyNotebooksRequest)(nil),          // 26: api.v1.ListMyNotebooksRequest
+	(*ListMyNotebooksResponse)(nil),         // 27: api.v1.ListMyNotebooksResponse
+	(*GetNotebookDetailRequest)(nil),        // 28: api.v1.GetNotebookDetailRequest
+	(*GetNotebookDetailResponse)(nil),       // 29: api.v1.GetNotebookDetailResponse
+	(*NotebookSource)(nil),                  // 30: api.v1.NotebookSource
+	(*Attribution)(nil),                     // 31: api.v1.Attribution
+	(*NotebookExample)(nil),                 // 32: api.v1.NotebookExample
+	(*StoryEntry)(nil),                      // 33: api.v1.StoryEntry
+	(*StoryMetadata)(nil),                   // 34: api.v1.StoryMetadata
+	(*StoryScene)(nil),                      // 35: api.v1.StoryScene
+	(*Conversation)(nil),                    // 36: api.v1.Conversation
+	(*NotebookWord)(nil),                    // 37: api.v1.NotebookWord
+	(*LearningLogEntry)(nil),                // 38: api.v1.LearningLogEntry
+	(*ExportNotebookPDFRequest)(nil),        // 39: api.v1.ExportNotebookPDFRequest
+	(*ExportNotebookPDFResponse)(nil),       // 40: api.v1.ExportNotebookPDFResponse
+	(*LookupWordRequest)(nil),               // 41: api.v1.LookupWordRequest
+	(*WordDefinition)(nil),                  // 42: api.v1.WordDefinition
+	(*MeaningSuggestion)(nil),               // 43: api.v1.MeaningSuggestion
+	(*LookupWordResponse)(nil),              // 44: api.v1.LookupWordResponse
+	(*RegisterDefinitionRequest)(nil),       // 45: api.v1.RegisterDefinitionRequest
+	(*RegisterDefinitionResponse)(nil),      // 46: api.v1.RegisterDefinitionResponse
+	(*DeleteDefinitionRequest)(nil),         // 47: api.v1.DeleteDefinitionRequest
+	(*DeleteDefinitionResponse)(nil),        // 48: api.v1.DeleteDefinitionResponse
+	(*EtymologyOriginForm)(nil),             // 49: api.v1.EtymologyOriginForm
+	(*EtymologyOriginPart)(nil),             // 50: api.v1.EtymologyOriginPart
+	(*EtymologyDefinition)(nil),             // 51: api.v1.EtymologyDefinition
+	(*EtymologyMeaningGroup)(nil),           // 52: api.v1.EtymologyMeaningGroup
+	(*GetEtymologyNotebookRequest)(nil),     // 53: api.v1.GetEtymologyNotebookRequest
+	(*SemanticConceptMember)(nil),           // 54: api.v1.SemanticConceptMember
+	(*ConceptRelation)(nil),                 // 55: api.v1.ConceptRelation
+	(*SemanticConcept)(nil),                 // 56: api.v1.SemanticConcept
+	(*GetEtymologyNotebookResponse)(nil),    // 57: api.v1.GetEtymologyNotebookResponse
+	nil,                                     // 58: api.v1.PushNotebookResponse.ImportedRowsEntry
+	(*ListMyNotebooksResponse_Entry)(nil),   // 59: api.v1.ListMyNotebooksResponse.Entry
+	nil,                                     // 60: api.v1.NotebookWord.FieldSourcesEntry
+	nil,                                     // 61: api.v1.EtymologyOriginPart.FieldSourcesEntry
+	nil,                                     // 62: api.v1.EtymologyDefinition.FieldSourcesEntry
 }
 var file_api_v1_notebook_proto_depIdxs = []int32{
 	3,  // 0: api.v1.SearchBooksResponse.books:type_name -> api.v1.BookResult
 	7,  // 1: api.v1.PushNotebookRequest.files:type_name -> api.v1.NotebookFile
-	49, // 2: api.v1.PushNotebookResponse.imported_rows:type_name -> api.v1.PushNotebookResponse.ImportedRowsEntry
+	58, // 2: api.v1.PushNotebookResponse.imported_rows:type_name -> api.v1.PushNotebookResponse.ImportedRowsEntry
 	0,  // 3: api.v1.PushNotebookResponse.action:type_name -> api.v1.PushAction
 	1,  // 4: api.v1.PushNotebookResponse.matched_by:type_name -> api.v1.PushMatch
 	10, // 5: api.v1.PushNotebookResponse.changes:type_name -> api.v1.PushChange
-	7,  // 6: api.v1.PullNotebookResponse.files:type_name -> api.v1.NotebookFile
-	50, // 7: api.v1.ListMyNotebooksResponse.notebooks:type_name -> api.v1.ListMyNotebooksResponse.Entry
-	24, // 8: api.v1.GetNotebookDetailResponse.stories:type_name -> api.v1.StoryEntry
-	21, // 9: api.v1.GetNotebookDetailResponse.sources:type_name -> api.v1.NotebookSource
-	22, // 10: api.v1.NotebookExample.source:type_name -> api.v1.Attribution
-	25, // 11: api.v1.StoryEntry.metadata:type_name -> api.v1.StoryMetadata
-	26, // 12: api.v1.StoryEntry.scenes:type_name -> api.v1.StoryScene
-	27, // 13: api.v1.StoryScene.conversations:type_name -> api.v1.Conversation
-	28, // 14: api.v1.StoryScene.definitions:type_name -> api.v1.NotebookWord
-	29, // 15: api.v1.NotebookWord.learned_logs:type_name -> api.v1.LearningLogEntry
-	23, // 16: api.v1.NotebookWord.example_details:type_name -> api.v1.NotebookExample
-	51, // 17: api.v1.NotebookWord.field_sources:type_name -> api.v1.NotebookWord.FieldSourcesEntry
-	33, // 18: api.v1.LookupWordResponse.definitions:type_name -> api.v1.WordDefinition
-	34, // 19: api.v1.LookupWordResponse.suggestions:type_name -> api.v1.MeaningSuggestion
-	40, // 20: api.v1.EtymologyOriginPart.forms:type_name -> api.v1.EtymologyOriginForm
-	52, // 21: api.v1.EtymologyOriginPart.field_sources:type_name -> api.v1.EtymologyOriginPart.FieldSourcesEntry
-	41, // 22: api.v1.EtymologyDefinition.origin_parts:type_name -> api.v1.EtymologyOriginPart
-	23, // 23: api.v1.EtymologyDefinition.example_details:type_name -> api.v1.NotebookExample
-	53, // 24: api.v1.EtymologyDefinition.field_sources:type_name -> api.v1.EtymologyDefinition.FieldSourcesEntry
-	41, // 25: api.v1.EtymologyMeaningGroup.origins:type_name -> api.v1.EtymologyOriginPart
-	41, // 26: api.v1.SemanticConceptMember.origin:type_name -> api.v1.EtymologyOriginPart
-	45, // 27: api.v1.SemanticConcept.members:type_name -> api.v1.SemanticConceptMember
-	46, // 28: api.v1.SemanticConcept.outgoing_relations:type_name -> api.v1.ConceptRelation
-	41, // 29: api.v1.GetEtymologyNotebookResponse.origins:type_name -> api.v1.EtymologyOriginPart
-	42, // 30: api.v1.GetEtymologyNotebookResponse.definitions:type_name -> api.v1.EtymologyDefinition
-	43, // 31: api.v1.GetEtymologyNotebookResponse.meaning_groups:type_name -> api.v1.EtymologyMeaningGroup
-	47, // 32: api.v1.GetEtymologyNotebookResponse.concepts:type_name -> api.v1.SemanticConcept
-	21, // 33: api.v1.GetEtymologyNotebookResponse.sources:type_name -> api.v1.NotebookSource
-	22, // 34: api.v1.NotebookWord.FieldSourcesEntry.value:type_name -> api.v1.Attribution
-	22, // 35: api.v1.EtymologyOriginPart.FieldSourcesEntry.value:type_name -> api.v1.Attribution
-	22, // 36: api.v1.EtymologyDefinition.FieldSourcesEntry.value:type_name -> api.v1.Attribution
-	19, // 37: api.v1.NotebookService.GetNotebookDetail:input_type -> api.v1.GetNotebookDetailRequest
-	30, // 38: api.v1.NotebookService.ExportNotebookPDF:input_type -> api.v1.ExportNotebookPDFRequest
-	32, // 39: api.v1.NotebookService.LookupWord:input_type -> api.v1.LookupWordRequest
-	36, // 40: api.v1.NotebookService.RegisterDefinition:input_type -> api.v1.RegisterDefinitionRequest
-	38, // 41: api.v1.NotebookService.DeleteDefinition:input_type -> api.v1.DeleteDefinitionRequest
-	44, // 42: api.v1.NotebookService.GetEtymologyNotebook:input_type -> api.v1.GetEtymologyNotebookRequest
-	8,  // 43: api.v1.NotebookService.PushNotebook:input_type -> api.v1.PushNotebookRequest
-	15, // 44: api.v1.NotebookService.PullNotebook:input_type -> api.v1.PullNotebookRequest
-	17, // 45: api.v1.NotebookService.ListMyNotebooks:input_type -> api.v1.ListMyNotebooksRequest
-	11, // 46: api.v1.NotebookService.DeleteNotebook:input_type -> api.v1.DeleteNotebookRequest
-	13, // 47: api.v1.NotebookService.SetNotebookVisibility:input_type -> api.v1.SetNotebookVisibilityRequest
-	2,  // 48: api.v1.NotebookService.SearchBooks:input_type -> api.v1.SearchBooksRequest
-	5,  // 49: api.v1.NotebookService.ImportBook:input_type -> api.v1.ImportBookRequest
-	20, // 50: api.v1.NotebookService.GetNotebookDetail:output_type -> api.v1.GetNotebookDetailResponse
-	31, // 51: api.v1.NotebookService.ExportNotebookPDF:output_type -> api.v1.ExportNotebookPDFResponse
-	35, // 52: api.v1.NotebookService.LookupWord:output_type -> api.v1.LookupWordResponse
-	37, // 53: api.v1.NotebookService.RegisterDefinition:output_type -> api.v1.RegisterDefinitionResponse
-	39, // 54: api.v1.NotebookService.DeleteDefinition:output_type -> api.v1.DeleteDefinitionResponse
-	48, // 55: api.v1.NotebookService.GetEtymologyNotebook:output_type -> api.v1.GetEtymologyNotebookResponse
-	9,  // 56: api.v1.NotebookService.PushNotebook:output_type -> api.v1.PushNotebookResponse
-	16, // 57: api.v1.NotebookService.PullNotebook:output_type -> api.v1.PullNotebookResponse
-	18, // 58: api.v1.NotebookService.ListMyNotebooks:output_type -> api.v1.ListMyNotebooksResponse
-	12, // 59: api.v1.NotebookService.DeleteNotebook:output_type -> api.v1.DeleteNotebookResponse
-	14, // 60: api.v1.NotebookService.SetNotebookVisibility:output_type -> api.v1.SetNotebookVisibilityResponse
-	4,  // 61: api.v1.NotebookService.SearchBooks:output_type -> api.v1.SearchBooksResponse
-	6,  // 62: api.v1.NotebookService.ImportBook:output_type -> api.v1.ImportBookResponse
-	50, // [50:63] is the sub-list for method output_type
-	37, // [37:50] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	17, // 6: api.v1.ListNotebookTransfersResponse.incoming:type_name -> api.v1.NotebookTransfer
+	17, // 7: api.v1.ListNotebookTransfersResponse.outgoing:type_name -> api.v1.NotebookTransfer
+	7,  // 8: api.v1.PullNotebookResponse.files:type_name -> api.v1.NotebookFile
+	59, // 9: api.v1.ListMyNotebooksResponse.notebooks:type_name -> api.v1.ListMyNotebooksResponse.Entry
+	33, // 10: api.v1.GetNotebookDetailResponse.stories:type_name -> api.v1.StoryEntry
+	30, // 11: api.v1.GetNotebookDetailResponse.sources:type_name -> api.v1.NotebookSource
+	31, // 12: api.v1.NotebookExample.source:type_name -> api.v1.Attribution
+	34, // 13: api.v1.StoryEntry.metadata:type_name -> api.v1.StoryMetadata
+	35, // 14: api.v1.StoryEntry.scenes:type_name -> api.v1.StoryScene
+	36, // 15: api.v1.StoryScene.conversations:type_name -> api.v1.Conversation
+	37, // 16: api.v1.StoryScene.definitions:type_name -> api.v1.NotebookWord
+	38, // 17: api.v1.NotebookWord.learned_logs:type_name -> api.v1.LearningLogEntry
+	32, // 18: api.v1.NotebookWord.example_details:type_name -> api.v1.NotebookExample
+	60, // 19: api.v1.NotebookWord.field_sources:type_name -> api.v1.NotebookWord.FieldSourcesEntry
+	42, // 20: api.v1.LookupWordResponse.definitions:type_name -> api.v1.WordDefinition
+	43, // 21: api.v1.LookupWordResponse.suggestions:type_name -> api.v1.MeaningSuggestion
+	49, // 22: api.v1.EtymologyOriginPart.forms:type_name -> api.v1.EtymologyOriginForm
+	61, // 23: api.v1.EtymologyOriginPart.field_sources:type_name -> api.v1.EtymologyOriginPart.FieldSourcesEntry
+	50, // 24: api.v1.EtymologyDefinition.origin_parts:type_name -> api.v1.EtymologyOriginPart
+	32, // 25: api.v1.EtymologyDefinition.example_details:type_name -> api.v1.NotebookExample
+	62, // 26: api.v1.EtymologyDefinition.field_sources:type_name -> api.v1.EtymologyDefinition.FieldSourcesEntry
+	50, // 27: api.v1.EtymologyMeaningGroup.origins:type_name -> api.v1.EtymologyOriginPart
+	50, // 28: api.v1.SemanticConceptMember.origin:type_name -> api.v1.EtymologyOriginPart
+	54, // 29: api.v1.SemanticConcept.members:type_name -> api.v1.SemanticConceptMember
+	55, // 30: api.v1.SemanticConcept.outgoing_relations:type_name -> api.v1.ConceptRelation
+	50, // 31: api.v1.GetEtymologyNotebookResponse.origins:type_name -> api.v1.EtymologyOriginPart
+	51, // 32: api.v1.GetEtymologyNotebookResponse.definitions:type_name -> api.v1.EtymologyDefinition
+	52, // 33: api.v1.GetEtymologyNotebookResponse.meaning_groups:type_name -> api.v1.EtymologyMeaningGroup
+	56, // 34: api.v1.GetEtymologyNotebookResponse.concepts:type_name -> api.v1.SemanticConcept
+	30, // 35: api.v1.GetEtymologyNotebookResponse.sources:type_name -> api.v1.NotebookSource
+	31, // 36: api.v1.NotebookWord.FieldSourcesEntry.value:type_name -> api.v1.Attribution
+	31, // 37: api.v1.EtymologyOriginPart.FieldSourcesEntry.value:type_name -> api.v1.Attribution
+	31, // 38: api.v1.EtymologyDefinition.FieldSourcesEntry.value:type_name -> api.v1.Attribution
+	28, // 39: api.v1.NotebookService.GetNotebookDetail:input_type -> api.v1.GetNotebookDetailRequest
+	39, // 40: api.v1.NotebookService.ExportNotebookPDF:input_type -> api.v1.ExportNotebookPDFRequest
+	41, // 41: api.v1.NotebookService.LookupWord:input_type -> api.v1.LookupWordRequest
+	45, // 42: api.v1.NotebookService.RegisterDefinition:input_type -> api.v1.RegisterDefinitionRequest
+	47, // 43: api.v1.NotebookService.DeleteDefinition:input_type -> api.v1.DeleteDefinitionRequest
+	53, // 44: api.v1.NotebookService.GetEtymologyNotebook:input_type -> api.v1.GetEtymologyNotebookRequest
+	8,  // 45: api.v1.NotebookService.PushNotebook:input_type -> api.v1.PushNotebookRequest
+	24, // 46: api.v1.NotebookService.PullNotebook:input_type -> api.v1.PullNotebookRequest
+	26, // 47: api.v1.NotebookService.ListMyNotebooks:input_type -> api.v1.ListMyNotebooksRequest
+	11, // 48: api.v1.NotebookService.DeleteNotebook:input_type -> api.v1.DeleteNotebookRequest
+	13, // 49: api.v1.NotebookService.SetNotebookVisibility:input_type -> api.v1.SetNotebookVisibilityRequest
+	15, // 50: api.v1.NotebookService.TransferNotebook:input_type -> api.v1.TransferNotebookRequest
+	18, // 51: api.v1.NotebookService.ListNotebookTransfers:input_type -> api.v1.ListNotebookTransfersRequest
+	20, // 52: api.v1.NotebookService.RespondNotebookTransfer:input_type -> api.v1.RespondNotebookTransferRequest
+	22, // 53: api.v1.NotebookService.CancelNotebookTransfer:input_type -> api.v1.CancelNotebookTransferRequest
+	2,  // 54: api.v1.NotebookService.SearchBooks:input_type -> api.v1.SearchBooksRequest
+	5,  // 55: api.v1.NotebookService.ImportBook:input_type -> api.v1.ImportBookRequest
+	29, // 56: api.v1.NotebookService.GetNotebookDetail:output_type -> api.v1.GetNotebookDetailResponse
+	40, // 57: api.v1.NotebookService.ExportNotebookPDF:output_type -> api.v1.ExportNotebookPDFResponse
+	44, // 58: api.v1.NotebookService.LookupWord:output_type -> api.v1.LookupWordResponse
+	46, // 59: api.v1.NotebookService.RegisterDefinition:output_type -> api.v1.RegisterDefinitionResponse
+	48, // 60: api.v1.NotebookService.DeleteDefinition:output_type -> api.v1.DeleteDefinitionResponse
+	57, // 61: api.v1.NotebookService.GetEtymologyNotebook:output_type -> api.v1.GetEtymologyNotebookResponse
+	9,  // 62: api.v1.NotebookService.PushNotebook:output_type -> api.v1.PushNotebookResponse
+	25, // 63: api.v1.NotebookService.PullNotebook:output_type -> api.v1.PullNotebookResponse
+	27, // 64: api.v1.NotebookService.ListMyNotebooks:output_type -> api.v1.ListMyNotebooksResponse
+	12, // 65: api.v1.NotebookService.DeleteNotebook:output_type -> api.v1.DeleteNotebookResponse
+	14, // 66: api.v1.NotebookService.SetNotebookVisibility:output_type -> api.v1.SetNotebookVisibilityResponse
+	16, // 67: api.v1.NotebookService.TransferNotebook:output_type -> api.v1.TransferNotebookResponse
+	19, // 68: api.v1.NotebookService.ListNotebookTransfers:output_type -> api.v1.ListNotebookTransfersResponse
+	21, // 69: api.v1.NotebookService.RespondNotebookTransfer:output_type -> api.v1.RespondNotebookTransferResponse
+	23, // 70: api.v1.NotebookService.CancelNotebookTransfer:output_type -> api.v1.CancelNotebookTransferResponse
+	4,  // 71: api.v1.NotebookService.SearchBooks:output_type -> api.v1.SearchBooksResponse
+	6,  // 72: api.v1.NotebookService.ImportBook:output_type -> api.v1.ImportBookResponse
+	56, // [56:73] is the sub-list for method output_type
+	39, // [39:56] is the sub-list for method input_type
+	39, // [39:39] is the sub-list for extension type_name
+	39, // [39:39] is the sub-list for extension extendee
+	0,  // [0:39] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_notebook_proto_init() }
@@ -4007,7 +4556,7 @@ func file_api_v1_notebook_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_notebook_proto_rawDesc), len(file_api_v1_notebook_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   52,
+			NumMessages:   61,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

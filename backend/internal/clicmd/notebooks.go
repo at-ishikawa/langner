@@ -297,10 +297,11 @@ func newNotebookClient(store *CredentialStore, server string) apiv1connect.Noteb
 func NewNotebooksCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "notebooks",
-		Short: "Manage your own notebooks on a langner server (push / pull / list / set-visibility)",
+		Short: "Manage your own notebooks on a langner server (push / pull / list / set-visibility / transfer)",
 	}
 	cmd.AddCommand(newNotebooksPushCommand(), newNotebooksPullCommand(), newNotebooksListCommand(), newNotebooksDeleteCommand(),
-		newNotebooksSetVisibilityCommand())
+		newNotebooksSetVisibilityCommand(), newNotebooksTransferCommand(), newNotebooksTransfersCommand(),
+		newNotebooksRespondCommand(true), newNotebooksRespondCommand(false), newNotebooksCancelTransferCommand())
 	return cmd
 }
 
