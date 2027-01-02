@@ -350,20 +350,43 @@ func (r *NotebookStore) LoadContent(ctx context.Context, notebookID string) (Not
 	return contents[0], true, nil
 }
 
-// DeleteUserNotebook removes a notebook: its per-notebook membership links
-// (notebook_notes) and its registry row, which deletes its content. It does NOT
-// delete `notes` rows — those are shared across notebooks, and an unreferenced
-// note is harmless. The caller must have authorized the delete.
+// DeleteUserNotebook removes a notebook and its content (DeleteNotebookRows).
+// The caller must have authorized the delete.
 func (r *NotebookStore) DeleteUserNotebook(ctx context.Context, notebookID string) error {
 	return database.RunInTx(ctx, r.db, func(ctx context.Context, tx *sqlx.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM notebook_notes WHERE notebook_id = $1`, notebookID); err != nil {
-			return fmt.Errorf("delete notebook_notes: %w", err)
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM notebooks WHERE notebook_id = $1`, notebookID); err != nil {
-			return fmt.Errorf("delete notebooks row: %w", err)
-		}
-		return nil
+		return DeleteNotebookRows(ctx, tx, []string{notebookID})
 	})
+}
+
+// DeleteNotebookRows removes notebooks inside tx:
+//
+//   - their membership links (notebook_notes);
+//   - their etymology origins and grammar corrections, which have no foreign
+//     key to notebooks. With them go the links from words to those origins
+//     (note_origin_parts), and by cascade their forms, concept memberships,
+//     skips and the learning history on them;
+//   - their registry rows, which delete their content.
+//
+// It does NOT delete `notes` rows: those are shared across notebooks, and an
+// unreferenced note is harmless (account deletion removes the ones left
+// unused).
+func DeleteNotebookRows(ctx context.Context, tx *sqlx.Tx, notebookIDs []string) error {
+	if len(notebookIDs) == 0 {
+		return nil
+	}
+	steps := []struct{ what, query string }{
+		{"notebook_notes", `DELETE FROM notebook_notes WHERE notebook_id = ANY($1)`},
+		{"note_origin_parts", `DELETE FROM note_origin_parts WHERE origin_id IN (SELECT id FROM etymology_origins WHERE notebook_id = ANY($1))`},
+		{"etymology_origins", `DELETE FROM etymology_origins WHERE notebook_id = ANY($1)`},
+		{"grammar_corrections", `DELETE FROM grammar_corrections WHERE notebook_id = ANY($1)`},
+		{"notebooks row", `DELETE FROM notebooks WHERE notebook_id = ANY($1)`},
+	}
+	for _, step := range steps {
+		if _, err := tx.ExecContext(ctx, step.query, notebookIDs); err != nil {
+			return fmt.Errorf("delete %s: %w", step.what, err)
+		}
+	}
+	return nil
 }
 
 // SetVisibility changes a notebook's visibility, keeping its owner. The caller

@@ -94,6 +94,12 @@ export function LandingPage() {
             care of the timing for you.
           </Text>
         </Box>
+
+        <Text mt={{ base: 12, md: 16 }} textAlign="center" fontSize="xs" color="fg.muted">
+          <NextLink href="/privacy" style={{ textDecoration: "underline" }}>
+            Privacy policy
+          </NextLink>
+        </Text>
       </Box>
     </Box>
   );

@@ -2,6 +2,7 @@
 
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import NextLink from "next/link";
 import { Box, Button, Heading, Text, VStack } from "@chakra-ui/react";
 import { login } from "@/lib/auth";
 
@@ -17,6 +18,7 @@ function LoginContent() {
   const searchParams = useSearchParams();
   const error = searchParams.get("error");
   const message = error ? (errorMessages[error] ?? errorMessages.server_error) : null;
+  const deleted = searchParams.get("deleted") === "1";
 
   return (
     <Box
@@ -32,6 +34,11 @@ function LoginContent() {
           Sign in with Google to continue. New here? Your account is created
           automatically — there is no separate sign-up.
         </Text>
+        {deleted && (
+          <Box role="status" w="100%" bg="green.subtle" color="green.fg" borderRadius="md" px={4} py={3} fontSize="sm">
+            Your account and its data were deleted.
+          </Box>
+        )}
         {message && (
           <Box
             role="alert"
@@ -51,6 +58,13 @@ function LoginContent() {
         <Button colorPalette="brand" onClick={() => login()} w="100%">
           Sign in with Google
         </Button>
+        <Text fontSize="xs" color="fg.muted">
+          Read how Langner uses your data in the{" "}
+          <NextLink href="/privacy" style={{ textDecoration: "underline" }}>
+            privacy policy
+          </NextLink>
+          .
+        </Text>
       </VStack>
     </Box>
   );

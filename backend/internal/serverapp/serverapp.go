@@ -319,6 +319,8 @@ func BuildHandler(cfg *config.Config) (http.Handler, *AuthComponents, func(), er
 	// Settings page). Behind the same bearer middleware as /auth/me; the handler
 	// itself 503s when credential storage is unconfigured.
 	mux.HandleFunc("/auth/llm-credential", authSetup.Handler.LLMCredential)
+	// DELETE deletes the signed-in user's account (Settings → Delete account).
+	mux.HandleFunc("/auth/account", authSetup.Handler.Account)
 	mux.HandleFunc("/auth/device/code", authSetup.DeviceHandler.RequestCode)
 	mux.HandleFunc("/auth/device/token", authSetup.DeviceHandler.Token)
 	// Deny is a plain redirect endpoint; the approval PAGE (GET /auth/device) is a
@@ -561,7 +563,8 @@ func corsMiddleware(next http.Handler, allowedOrigins []string) http.Handler {
 			w.Header().Set("Vary", "Origin")
 		}
 		// DELETE is needed for the browser "Remove key" call (DELETE
-		// /auth/llm-credential); the rest of the API is GET/POST (connect RPCs).
+		// /auth/llm-credential) and Delete account (DELETE /auth/account); the
+		// rest of the API is GET/POST (connect RPCs).
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Connect-Protocol-Version, Authorization")
 		w.Header().Set("Access-Control-Max-Age", "3600")

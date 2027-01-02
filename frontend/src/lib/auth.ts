@@ -141,6 +141,28 @@ export async function deleteLlmCredential(provider: string): Promise<void> {
   }
 }
 
+// deleteAccount deletes the signed-in account and everything it owns. The
+// server checks username against the account's, so a slip can't delete it;
+// a refusal (the username doesn't match, a published notebook is still
+// owned) throws the server's message with its error code. On success the
+// in-memory token is dropped; the refresh token went with the account.
+export async function deleteAccount(username: string): Promise<void> {
+  const token = getAccessToken();
+  const res = await fetch(`${API_BASE}/auth/account`, {
+    method: "DELETE",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ username }),
+  });
+  if (!res.ok) {
+    const text = (await res.text()).trim();
+    throw new Error(text || "Your account wasn't deleted. Try again.");
+  }
+  clearAccessToken();
+}
+
 // redirectToSignIn sends the browser to Google sign-in, folding the current
 // location into `next` so the OAuth callback returns the user here. The path is
 // SAME-ORIGIN (reverse-proxied to the backend) so the OAuth state cookie and the

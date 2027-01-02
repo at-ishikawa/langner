@@ -23,3 +23,10 @@ Feature: Login page
     When I open the printed sign-in page and approve the code
     Then I see the heading "Approved"
     And the CLI is logged in
+
+  # covers route: /privacy — public, so it can be read before signing in.
+  Scenario: Read the privacy policy from the login page
+    Given I am on the login page
+    When I follow the "privacy policy" link
+    Then I see the heading "Privacy policy"
+    And I see the text "doesn't store your email address"

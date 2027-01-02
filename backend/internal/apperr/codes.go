@@ -271,6 +271,21 @@ const (
 	NotebookVisibilityInvalid Code = "NBV-103"
 )
 
+// ACC — the account couldn't be deleted. Nothing is deleted when any of these
+// is returned.
+const (
+	// AccountDeleteFailed: an unexpected failure (no database, a database
+	// error) while deleting the account.
+	AccountDeleteFailed Code = "ACC-100"
+	// AccountDeleteConfirmMismatch: the username typed to confirm isn't the
+	// account's username.
+	AccountDeleteConfirmMismatch Code = "ACC-101"
+	// AccountDeletePublishedNotebooks: the account owns notebooks published for
+	// everyone. What happens to those is not decided yet, so they must be made
+	// private or deleted first.
+	AccountDeletePublishedNotebooks Code = "ACC-102"
+)
+
 const (
 	hintRestartQuiz       = "This quiz session has expired — start the quiz again."
 	hintRestartRelearn    = "This Relearn session has expired — start Relearn again."
@@ -280,26 +295,28 @@ const (
 // hints is what the learner can do about a failure, shown before its code (see
 // Message). Only codes the learner can act on have one.
 var hints = map[Code]string{
-	OverrideNotLatest:             "Only the latest answer to a word can be changed.",
-	ActionUnknownID:               hintRestartQuiz,
-	SaveSessionGone:               hintRestartQuiz,
-	SaveGrammarMistakeGone:        hintRestartQuiz,
-	RelearnCardGone:               hintRestartRelearn,
-	RelearnRootFamilyGone:         hintRestartRelearn,
-	RelearnRootFamilyUndrillable:  hintRestartRelearn,
-	RootFamilyNotFound:            hintRestartRootFamily,
-	RootFamilyWordNotInRound:      hintRestartRootFamily,
-	RootFamilyTargetMismatch:      "This round is out of date — start the quiz again.",
-	RootFamilyInvalidLookAlike:    "A look-alike word in your etymology notebook is also a member of its root family; remove it from look_alikes.",
-	PronunciationNoKey:            "It hasn't been generated yet — add an API key in Settings to generate it.",
-	PronunciationGenerationFailed: "Generating it failed — try again in a moment.",
-	PronunciationKeyNoCredits:     "Your API key has no remaining credits — update it in Settings.",
-	PronunciationKeyInvalid:       "Your API key was rejected — update it in Settings.",
-	SentenceGradeFailed:           "Checking them failed — try again in a moment.",
-	SentenceNoKey:                 "Add an LLM API key in Settings to grade answers.",
-	SentenceKeyNoCredits:          "Your API key has no remaining credits — update it in Settings.",
-	SentenceKeyInvalid:            "Your API key was rejected — update it in Settings.",
-	NotebookVisibilityNotOwner:    "Only the notebook's owner can change who sees it.",
-	NotebookVisibilityNotFound:    "No notebook has this id — find yours with langner notebooks list.",
-	NotebookVisibilityInvalid:     "Choose public or private.",
+	AccountDeleteConfirmMismatch:    "Type your username exactly as shown.",
+	AccountDeletePublishedNotebooks: "Make them private with `langner notebooks set-visibility <id> private` or delete them with `langner notebooks delete <id>` first.",
+	OverrideNotLatest:               "Only the latest answer to a word can be changed.",
+	ActionUnknownID:                 hintRestartQuiz,
+	SaveSessionGone:                 hintRestartQuiz,
+	SaveGrammarMistakeGone:          hintRestartQuiz,
+	RelearnCardGone:                 hintRestartRelearn,
+	RelearnRootFamilyGone:           hintRestartRelearn,
+	RelearnRootFamilyUndrillable:    hintRestartRelearn,
+	RootFamilyNotFound:              hintRestartRootFamily,
+	RootFamilyWordNotInRound:        hintRestartRootFamily,
+	RootFamilyTargetMismatch:        "This round is out of date — start the quiz again.",
+	RootFamilyInvalidLookAlike:      "A look-alike word in your etymology notebook is also a member of its root family; remove it from look_alikes.",
+	PronunciationNoKey:              "It hasn't been generated yet — add an API key in Settings to generate it.",
+	PronunciationGenerationFailed:   "Generating it failed — try again in a moment.",
+	PronunciationKeyNoCredits:       "Your API key has no remaining credits — update it in Settings.",
+	PronunciationKeyInvalid:         "Your API key was rejected — update it in Settings.",
+	SentenceGradeFailed:             "Checking them failed — try again in a moment.",
+	SentenceNoKey:                   "Add an LLM API key in Settings to grade answers.",
+	SentenceKeyNoCredits:            "Your API key has no remaining credits — update it in Settings.",
+	SentenceKeyInvalid:              "Your API key was rejected — update it in Settings.",
+	NotebookVisibilityNotOwner:      "Only the notebook's owner can change who sees it.",
+	NotebookVisibilityNotFound:      "No notebook has this id — find yours with langner notebooks list.",
+	NotebookVisibilityInvalid:       "Choose public or private.",
 }
