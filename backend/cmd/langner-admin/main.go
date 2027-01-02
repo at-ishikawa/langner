@@ -11,7 +11,8 @@ import (
 
 // langner-admin is the admin + e2e CLI. It exposes the schema/data lifecycle
 // (migrate), auth account provisioning and test-cookie helpers (auth), and
-// notebook ownership (notebooks set-owner) — the operations an operator or the
+// notebook ownership (notebooks set-owner), the admin account (users set-admin)
+// — the operations an operator or the
 // e2e harness runs, and the answer-grader evaluation (eval), kept out of the
 // end-user langner binary.
 func main() {
@@ -41,6 +42,7 @@ func main() {
 		clicmd.NewMigrateCommand(),
 		clicmd.NewAuthCommand(),
 		clicmd.NewEvalCommand(),
+		clicmd.NewUsersCommand(),
 		notebooksCommand,
 	)
 	if err := rootCommand.Execute(); err != nil {

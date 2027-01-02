@@ -271,6 +271,36 @@ const (
 	NotebookVisibilityInvalid Code = "NBV-103"
 )
 
+// NBT — a notebook's ownership couldn't be transferred, or a transfer request
+// couldn't be answered or withdrawn. Nothing changes when any of these is
+// returned.
+const (
+	// NotebookTransferFailed: an unexpected failure (no database, a database
+	// error).
+	NotebookTransferFailed Code = "NBT-100"
+	// NotebookTransferNotOwner: the notebook exists but the caller doesn't own
+	// it.
+	NotebookTransferNotOwner Code = "NBT-101"
+	// NotebookTransferNotFound: no notebook has the given id.
+	NotebookTransferNotFound Code = "NBT-102"
+	// NotebookTransferInvalid: the notebook id is empty, or the request names
+	// both or neither of a username and the admin.
+	NotebookTransferInvalid Code = "NBT-103"
+	// NotebookTransferUnknownUser: no account has the given username.
+	NotebookTransferUnknownUser Code = "NBT-104"
+	// NotebookTransferToSelf: the new owner would be the current owner.
+	NotebookTransferToSelf Code = "NBT-105"
+	// NotebookTransferNoAdmin: the notebook was handed to the admin, but no
+	// account is the admin.
+	NotebookTransferNoAdmin Code = "NBT-106"
+	// NotebookTransferNoRequest: the caller has no pending request for the
+	// notebook to accept, decline or cancel.
+	NotebookTransferNoRequest Code = "NBT-107"
+	// NotebookTransferStale: the request's sender no longer owns the notebook,
+	// so the request was dropped.
+	NotebookTransferStale Code = "NBT-108"
+)
+
 // ACC — the account couldn't be deleted. Nothing is deleted when any of these
 // is returned.
 const (
@@ -280,9 +310,10 @@ const (
 	// AccountDeleteConfirmMismatch: the username typed to confirm isn't the
 	// account's username.
 	AccountDeleteConfirmMismatch Code = "ACC-101"
-	// AccountDeletePublishedNotebooks: the account owns notebooks published for
-	// everyone. What happens to those is not decided yet, so they must be made
-	// private or deleted first.
+	// AccountDeletePublishedNotebooks: the account owns published notebooks
+	// that other learners have studied. They must be handed to a new owner
+	// first (NBT transfers); published notebooks nobody else studied are
+	// deleted with the account.
 	AccountDeletePublishedNotebooks Code = "ACC-102"
 )
 
@@ -296,7 +327,11 @@ const (
 // Message). Only codes the learner can act on have one.
 var hints = map[Code]string{
 	AccountDeleteConfirmMismatch:    "Type your username exactly as shown.",
-	AccountDeletePublishedNotebooks: "Make them private with `langner notebooks set-visibility <id> private` or delete them with `langner notebooks delete <id>` first.",
+	AccountDeletePublishedNotebooks: "Other learners study them, so hand each to a new owner first: `langner notebooks transfer <id> <username>` (they accept it) or `langner notebooks transfer <id> --admin`.",
+	NotebookTransferUnknownUser:     "Check the username; it is shown in that user's Settings.",
+	NotebookTransferNoAdmin:         "No account is the admin yet — hand it to a user instead.",
+	NotebookTransferNoRequest:       "It may have been accepted, declined or withdrawn already.",
+	NotebookTransferStale:           "Its owner changed since it was sent.",
 	OverrideNotLatest:               "Only the latest answer to a word can be changed.",
 	ActionUnknownID:                 hintRestartQuiz,
 	SaveSessionGone:                 hintRestartQuiz,

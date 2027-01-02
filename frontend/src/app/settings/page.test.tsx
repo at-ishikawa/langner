@@ -28,6 +28,10 @@ vi.mock("@/lib/client", () => ({
     ),
     updateIntervalSettings: vi.fn(),
   },
+  notebookClient: {
+    listNotebookTransfers: vi.fn(() => Promise.resolve({ incoming: [], outgoing: [] })),
+  },
+  messageForActionError: (_: unknown, fallback: string) => fallback,
 }));
 
 describe("SettingsPage", () => {
@@ -40,5 +44,15 @@ describe("SettingsPage", () => {
     expect(screen.getByText("Review schedule")).toBeInTheDocument();
     expect(await screen.findByText(/You are using the default schedule \(adaptive\)/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Adaptive" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("shows the notebook transfers section", async () => {
+    render(
+      <ChakraProvider value={defaultSystem}>
+        <SettingsPage />
+      </ChakraProvider>,
+    );
+    expect(screen.getByText("Notebook transfers")).toBeInTheDocument();
+    expect(await screen.findByText(/No notebook transfers\./)).toBeInTheDocument();
   });
 });

@@ -126,6 +126,18 @@ langner notebooks push --visibility public ./my-notebook/   # push and publish i
 
 If the change can't be made you get a short message with an error code: `NBV-101` (you don't own the notebook), `NBV-102` (no notebook has that id), `NBV-103` (the visibility isn't `public` or `private`).
 
+**Hand a notebook to someone else** - Give a notebook you own to another user by their username (shown in their **Settings**). They are asked to accept it, in **Settings → Notebook transfers** or with `langner notebooks accept-transfer`; you own it until they do, and can withdraw the request. Or hand it to the Langner admin, who takes it at once. The new owner can push updates, change its visibility or delete it; your learning history on it stays yours.
+
+```sh
+langner notebooks transfer <notebook-id> <username>   # they accept or decline
+langner notebooks transfer <notebook-id> --admin      # the admin takes it at once
+langner notebooks transfers                           # requests you received or sent
+langner notebooks accept-transfer <notebook-id>       # or: decline-transfer
+langner notebooks cancel-transfer <notebook-id>       # withdraw your request
+```
+
+If it can't be done you get a short message with an error code: `NBT-101` (you don't own the notebook), `NBT-102` (no notebook has that id), `NBT-104` (no user has that username), `NBT-105` (you already own it), `NBT-106` (no account is the admin yet), `NBT-107` (no pending request for that notebook), `NBT-108` (the request is out of date because the notebook's owner changed). An operator makes an account the admin with `langner-admin users set-admin <username>`.
+
 ### Sources and licenses
 
 A notebook built from openly licensed material can say where each part came from, so readers see the attribution the licenses ask for. Declare the sources once in `index.yml` (in a notebook with several folders such as `flashcards/`, `definitions/` and `etymology/`, each folder's `index.yml` declares its own):
@@ -209,7 +221,7 @@ Browse your vocabulary and etymology notebooks to review what you've been studyi
 
 **AI grading keys** - Answers are graded with your own OpenAI or Gemini API key, saved under **Settings**. Each provider shows the model grading uses — the one you chose, or the provider's default. To change the model, type a new one (or clear the box for the default) and tap **Save**; you don't need to enter the key again. Newer models that only accept their default "temperature" setting work too.
 
-**Your account and privacy** - The **Privacy policy** (linked from the sign-in page, the home page and **Settings**) says what Langner stores, who else receives it (Google to sign you in, your AI provider to grade answers, and the hosting services) and how to delete it. To delete your account, open **Settings → Delete account**, then type your username to confirm. This deletes your learning history, your notebooks, the words you saved from books, your API keys and your settings, and signs you out everywhere, including the CLI. It can't be undone. Notebooks you published for everyone must first be made private (`langner notebooks set-visibility <id> private`) or deleted (`langner notebooks delete <id>`); until then the account isn't deleted.
+**Your account and privacy** - The **Privacy policy** (linked from the sign-in page, the home page and **Settings**) says what Langner stores, who else receives it (Google to sign you in, your AI provider to grade answers, and the hosting services) and how to delete it. To delete your account, open **Settings → Delete account**, then type your username to confirm. This deletes your learning history, your notebooks, the words you saved from books, your API keys and your settings, and signs you out everywhere, including the CLI. It can't be undone. Notebooks you published are deleted too, unless other learners have studied them: so that they don't lose them, hand those to a new owner first (`langner notebooks transfer <id> <username>` or `--admin`, see **Hand a notebook to someone else**); until then the account isn't deleted. **Settings → Notebook transfers** lists the notebooks others asked you to take over, with **Accept** and **Decline**, and your own requests, with **Cancel transfer**.
 
 Test yourself with several quiz modes, all powered by spaced repetition:
 

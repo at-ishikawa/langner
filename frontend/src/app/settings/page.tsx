@@ -7,6 +7,7 @@ import { Card } from "@/components/Card";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ReviewScheduleSettings } from "@/components/ReviewScheduleSettings";
 import { DeleteAccount } from "@/components/DeleteAccount";
+import { NotebookTransfers } from "@/components/NotebookTransfers";
 import { useSession } from "@/components/SessionProvider";
 import {
   setLlmCredential,
@@ -227,6 +228,11 @@ export default function SettingsPage() {
           {error}
         </Box>
       )}
+
+      <Box mt={8}>
+        <SectionLabel>Notebook transfers</SectionLabel>
+        <NotebookTransfers />
+      </Box>
 
       <Box mt={8}>
         <SectionLabel>Account</SectionLabel>

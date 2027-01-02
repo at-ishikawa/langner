@@ -567,7 +567,7 @@ func (h *AuthHandler) Account(w http.ResponseWriter, r *http.Request) {
 		var published *auth.PublishedNotebooksError
 		if errors.As(err, &published) {
 			fail(http.StatusConflict,
-				fmt.Sprintf("%s You still have notebooks published for everyone: %s.", msgAccountNotDeleted, strings.Join(published.Names, ", ")), err)
+				fmt.Sprintf("%s Other learners study notebooks you published: %s.", msgAccountNotDeleted, strings.Join(published.Names, ", ")), err)
 			return
 		}
 		fail(http.StatusInternalServerError, msgAccountNotDeleted, err)
