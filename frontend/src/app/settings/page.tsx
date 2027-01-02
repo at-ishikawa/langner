@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import NextLink from "next/link";
 import { Box, Button, Heading, Input, Text, VStack } from "@chakra-ui/react";
 import { Card } from "@/components/Card";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ReviewScheduleSettings } from "@/components/ReviewScheduleSettings";
+import { DeleteAccount } from "@/components/DeleteAccount";
 import { useSession } from "@/components/SessionProvider";
 import {
   setLlmCredential,
@@ -241,6 +243,19 @@ export default function SettingsPage() {
             Log out
           </Button>
         </Card>
+        <Box mt={3}>
+          <DeleteAccount
+            username={user.username}
+            onDeleted={() => {
+              window.location.href = "/login?deleted=1";
+            }}
+          />
+        </Box>
+        <Text fontSize="xs" color="fg.muted" mt={3}>
+          <NextLink href="/privacy" style={{ textDecoration: "underline" }}>
+            Privacy policy
+          </NextLink>
+        </Text>
       </Box>
     </Box>
   );

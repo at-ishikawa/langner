@@ -3,12 +3,15 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/auth"
 	"github.com/at-ishikawa/langner/internal/inference"
 	"github.com/at-ishikawa/langner/internal/inference/factory"
@@ -506,6 +509,73 @@ func (h *AuthHandler) LLMCredential(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// accountDeleteRequest is the DELETE body for /auth/account: the account's
+// username, typed by the user to confirm.
+type accountDeleteRequest struct {
+	Username string `json:"username"`
+}
+
+// msgAccountNotDeleted is what the user sees, before the error code, when the
+// account couldn't be deleted.
+const msgAccountNotDeleted = "Your account wasn't deleted."
+
+// Account handles DELETE: it deletes the signed-in user's account and
+// everything they own (auth.UserRepository.DeleteAccount) once the body names
+// the account's username. On success the user's refresh tokens are gone with
+// the account, so the SPA signs out. A failure answers with a plain message
+// and an error code (ACC-1xx), and nothing is deleted.
+func (h *AuthHandler) Account(w http.ResponseWriter, r *http.Request) {
+	sess, ok := auth.SessionFromContext(r.Context())
+	if !ok {
+		http.Error(w, "authentication required", http.StatusUnauthorized)
+		return
+	}
+	if r.Method != http.MethodDelete {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	fail := func(status int, summary string, err error) {
+		code := apperr.CodeOf(err)
+		if code == apperr.Unknown {
+			code = apperr.AccountDeleteFailed
+		}
+		slog.ErrorContext(r.Context(), msgAccountNotDeleted, "code", code, "error", err, "user_id", sess.UserID)
+		http.Error(w, apperr.Message(summary, code), status)
+	}
+	if h.users == nil {
+		fail(http.StatusServiceUnavailable, msgAccountNotDeleted, apperr.Errorf(apperr.AccountDeleteFailed, "no user storage"))
+		return
+	}
+	var req accountDeleteRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	user, err := h.users.FindByID(r.Context(), sess.UserID)
+	if err != nil {
+		fail(http.StatusInternalServerError, msgAccountNotDeleted, apperr.Errorf(apperr.AccountDeleteFailed, "find user: %w", err))
+		return
+	}
+	if strings.TrimSpace(req.Username) != user.Username {
+		fail(http.StatusBadRequest, msgAccountNotDeleted+" The username doesn't match.",
+			apperr.Errorf(apperr.AccountDeleteConfirmMismatch, "typed username does not match"))
+		return
+	}
+	if err := h.users.DeleteAccount(r.Context(), sess.UserID); err != nil {
+		var published *auth.PublishedNotebooksError
+		if errors.As(err, &published) {
+			fail(http.StatusConflict,
+				fmt.Sprintf("%s You still have notebooks published for everyone: %s.", msgAccountNotDeleted, strings.Join(published.Names, ", ")), err)
+			return
+		}
+		fail(http.StatusInternalServerError, msgAccountNotDeleted, err)
+		return
+	}
+	h.invalidateCredential(sess.UserID)
+	slog.InfoContext(r.Context(), "account deleted", "user_id", sess.UserID)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *AuthHandler) clearCookie(w http.ResponseWriter, name string) {

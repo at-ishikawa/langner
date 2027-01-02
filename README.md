@@ -209,6 +209,8 @@ Browse your vocabulary and etymology notebooks to review what you've been studyi
 
 **AI grading keys** - Answers are graded with your own OpenAI or Gemini API key, saved under **Settings**. Each provider shows the model grading uses — the one you chose, or the provider's default. To change the model, type a new one (or clear the box for the default) and tap **Save**; you don't need to enter the key again. Newer models that only accept their default "temperature" setting work too.
 
+**Your account and privacy** - The **Privacy policy** (linked from the sign-in page, the home page and **Settings**) says what Langner stores, who else receives it (Google to sign you in, your AI provider to grade answers, and the hosting services) and how to delete it. To delete your account, open **Settings → Delete account**, then type your username to confirm. This deletes your learning history, your notebooks, the words you saved from books, your API keys and your settings, and signs you out everywhere, including the CLI. It can't be undone. Notebooks you published for everyone must be made private or deleted first; until then the account isn't deleted.
+
 Test yourself with several quiz modes, all powered by spaced repetition:
 
 **Vocabulary Quizzes**
