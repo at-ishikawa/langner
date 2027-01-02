@@ -9,6 +9,7 @@ import (
 
 	"github.com/at-ishikawa/langner/internal/apperr"
 	"github.com/at-ishikawa/langner/internal/database"
+	"github.com/at-ishikawa/langner/internal/notebook"
 )
 
 // PublishedNotebooksError is returned by DeleteAccount when the account owns
@@ -23,8 +24,8 @@ func (e *PublishedNotebooksError) Error() string {
 
 // DeleteAccount deletes a user and everything they own, in one transaction:
 //
-//   - their private notebooks (membership links and registry rows; a
-//     notebook's content goes with its registry row);
+//   - their private notebooks with all their content
+//     (notebook.DeleteNotebookRows);
 //   - the user row, which deletes every per-user table with it (learning
 //     history, skips, Roots logs, settings, library, highlights, LLM keys,
 //     CLI sessions, graded answers — all ON DELETE CASCADE);
@@ -59,18 +60,15 @@ func (r *UserRepository) DeleteAccount(ctx context.Context, userID int64) error 
 			return apperr.Errorf(apperr.AccountDeleteFailed, "list the account's notes: %w", err)
 		}
 
-		steps := []struct {
-			what  string
-			query string
-		}{
-			{"notebook links", `DELETE FROM notebook_notes WHERE notebook_id IN (SELECT notebook_id FROM notebooks WHERE owner_user_id = $1)`},
-			{"notebooks", `DELETE FROM notebooks WHERE owner_user_id = $1`},
-			{"user", `DELETE FROM users WHERE id = $1`},
+		var owned []string
+		if err := tx.SelectContext(ctx, &owned, `SELECT notebook_id FROM notebooks WHERE owner_user_id = $1`, userID); err != nil {
+			return apperr.Errorf(apperr.AccountDeleteFailed, "list the account's notebooks: %w", err)
 		}
-		for _, step := range steps {
-			if _, err := tx.ExecContext(ctx, step.query, userID); err != nil {
-				return apperr.Errorf(apperr.AccountDeleteFailed, "delete %s: %w", step.what, err)
-			}
+		if err := notebook.DeleteNotebookRows(ctx, tx, owned); err != nil {
+			return apperr.Errorf(apperr.AccountDeleteFailed, "delete the account's notebooks: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, userID); err != nil {
+			return apperr.Errorf(apperr.AccountDeleteFailed, "delete user: %w", err)
 		}
 		if len(noteIDs) == 0 {
 			return nil

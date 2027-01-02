@@ -94,6 +94,18 @@ func TestDeleteAccount_DeletesTheUserTheirNotebooksAndTheirUnusedNotes_LivePostg
 	sharedNote := noteIDs[0]
 	logAnswer(t, f, f.otherID, sharedNote)
 	catalogNotes := countRows(t, f, `SELECT count(*) FROM notebook_notes WHERE notebook_id = 'idioms'`)
+	// History keys earlier use leaves under the notebook's id (they have no
+	// foreign key to notebooks): a grammar item the owner answered, with its
+	// log, and an origin row.
+	var correctionID int64
+	require.NoError(t, f.db.Get(&correctionID,
+		`INSERT INTO grammar_corrections (notebook_id, sense_id) VALUES ($1, 'c-1') RETURNING id`, nbID))
+	_, err := f.db.Exec(`INSERT INTO learning_logs (user_id, correction_id, status, learned_at, quality, response_time_ms, quiz_type, interval_days, source_notebook_id, concept_key)
+		VALUES ($1, $2, 'understood', now(), 4, 1000, 'grammar', 6, '', '')`, f.ownerID, correctionID)
+	require.NoError(t, err)
+	_, err = f.db.Exec(`INSERT INTO etymology_origins (notebook_id, session_title, origin, type, language, sense, meaning)
+		VALUES ($1, 'Unit 1', 'lumen', 'root', 'Latin', '', 'light')`, nbID)
+	require.NoError(t, err)
 
 	rec := deleteAccount(t, f, f.ownerID, usernameOf(t, f, f.ownerID))
 
@@ -102,6 +114,8 @@ func TestDeleteAccount_DeletesTheUserTheirNotebooksAndTheirUnusedNotes_LivePostg
 	assert.Equal(t, 0, countRows(t, f, `SELECT count(*) FROM notebooks WHERE notebook_id = $1`, nbID))
 	assert.Equal(t, 0, countRows(t, f, `SELECT count(*) FROM content_indexes WHERE notebook_id = $1`, nbID), "the notebook's content goes with it")
 	assert.Equal(t, 0, countRows(t, f, `SELECT count(*) FROM notebook_notes WHERE notebook_id = $1`, nbID))
+	assert.Equal(t, 0, countRows(t, f, `SELECT count(*) FROM etymology_origins WHERE notebook_id = $1`, nbID), "the notebook's origins go with it")
+	assert.Equal(t, 0, countRows(t, f, `SELECT count(*) FROM grammar_corrections WHERE notebook_id = $1`, nbID))
 	assert.Equal(t, 0, countRows(t, f, `SELECT count(*) FROM learning_logs WHERE user_id = $1`, f.ownerID))
 	// The note another learner studied stays, with that learner's history;
 	// the owner's other notes are gone.
